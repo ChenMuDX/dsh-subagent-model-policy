@@ -4,18 +4,24 @@
 
 [![npm](https://img.shields.io/npm/v/%40lienze%2Fdsh-subagent-model-policy.svg?style=flat-square)](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy) [![npm downloads](https://img.shields.io/npm/dm/%40lienze%2Fdsh-subagent-model-policy.svg?style=flat-square)](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy) [![GitHub](https://img.shields.io/badge/GitHub-ChenMuDX%2Fdsh--subagent--model--policy-blue.svg?style=flat-square&logo=github)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![GitHub stars](https://img.shields.io/github/stars/ChenMuDX/dsh-subagent-model-policy.svg?style=flat-square)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE) [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/chenmudx/dsh-subagent-model-policy)
 
-Author: lez · Version `0.4.0` · Target host DeepSeek Harness `>=0.2.2-rc.1` (minimum supported) · Node `>=24.12.0`.
+Author: lez · Version `0.5.0` · Target host DeepSeek Harness `>=0.2.2-rc.1` (minimum supported) · Node `>=24.12.0`.
 
-> This release uses a numeric version. 0.4.1 fixes candidate reading on DSH 0.2.3 (confirmed on the web instance); the desktop re-check of the project-level policy, shared model pool and preset capability cards introduced in 0.4.0 is still pending. The three-panel interaction was accepted by the user in the real `desktop` app; desktop re-verification of the 0.4.0 project-level strategy, shared model pool and preset capability cards is still pending. Real depth/liveness overflow and similar boundaries remain deferred. Do not describe it as measured for those boundaries.
+> **Key changes in 0.5.0** (implemented 2026-11-27, direct picking added 2026-12-02):
+> - **One shared strategy library**: strategies, the model pool and the capability cards belong to the workspace; the session and the project each pick one entry. Clicking a row in one layer's list makes that layer effective; when both layers point at the same strategy, clicking it in the other layer's list hands the decision to that layer and the other layer's selection is kept. "Edit" only changes content, not the selection.
+> - **The model pool is the single source**: removing a model removes it from every strategy that listed it in the same write — no more "needs adjustment" dangling references; a fixed strategy whose target was removed stays in the library until re-targeted and is skipped until then.
+> - **Plugin switch**: a session-level switch on the strategy page. Off means "DSH default" (the host decides for this session); turning it back on returns to following the project.
+> - **Panel rearranged**: the home page answers only "what does this session delegate with next" and keeps only the two scope entries plus the plugin switch; picking and switching happen inside the target scope's list, with no separate "use" button and without clearing the other layer's selection. The effective layer is highlighted and strategy names open the editor; pool ticks go into a draft with a live impact preview; the enable-scope, new-session default and limits sections are removed from the panel (the backend actions remain).
+> - **Selection indicator**: the pick circle is enlarged to a 20px outer ring with a 10px inner dot, matching the prototype.
+> - **Upgrading from 0.3.x**: on the first workspace read, the strategies, pool and cards of the old session library merge into the shared library and the enabled strategy becomes the session pointer; sessions outside a workspace behave as before.
 
-Manage the model selection policy for subagents in the current session: candidate model pool, session-level concurrency and recursion limits, and the recorded policy and actual response evidence at creation time. Disabled by default; installing it does not change the main model, other sessions' model selection, or host authorization.
+Manage the model selection policy for subagents in the current session: one shared strategy library per workspace, a pointer for the session and one for the project, and the model pool as the single source of candidates. Disabled by default; installing it does not change the main model, other sessions' model selection, or host authorization.
 
 ## Install
 
 Install from the DeepSeek Harness plugin manager:
 
 ```text
-@lienze/dsh-subagent-model-policy@0.4.1
+@lienze/dsh-subagent-model-policy@0.5.0
 ```
 
 After installing or updating, reload the plugin and page the way your Harness does; a source change is not a running instance. If your Harness manages profiles through the CLI, add the same package specifier to that profile.
@@ -26,7 +32,7 @@ The `@lienze` scope is the publishing account's scope. Internal identifiers keep
 
 Follow these steps for a first complete setup; the sections below remain the source of truth for each behavior.
 
-1. **Install and enable the plugin**: finish installing and enabling `@lienze/dsh-subagent-model-policy@0.4.1` in the host's "Plugins" panel, then reload the plugin and page the way your Harness does.
+1. **Install and enable the plugin**: finish installing and enabling `@lienze/dsh-subagent-model-policy@0.5.0` in the host's "Plugins" panel, then reload the plugin and page the way your Harness does.
 
 ![The host "Plugins" panel: install, enable and configure plugins](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/host-plugin-manager.png)
 
@@ -34,47 +40,52 @@ Follow these steps for a first complete setup; the sections below remain the sou
 
 ![The host "Subagent" configuration: run limits and model selection](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/host-subagent-config.png)
 
-3. **Configure candidates and create a policy**: click the "Subagent Model Policy" button in the session title bar, or the entry with the same name in the right sidebar tabs, to open the three-page panel (the policy switch inside starts off; the main model and host authorization are unaffected by installing). On the "Model pool" page tick the candidates allowed into policies and save — this forms the session pool; then on the "Choose strategy" page create a policy — a fixed model picks one from the session pool, agent choice ticks a subset and adds routing rules — and turn the switch on before saving. Set it as the "New-session default" to let new sessions carry it automatically; an enabled policy takes effect on the next main-agent model call. Sessions in the same project (registered workspace) share the model pool and capability cards; an enabled session strategy wins, and without one an enabled project strategy applies. While a project strategy is applied, new sessions in that project no longer import the "New-session default".
+3. **Build the model pool**: click the "Subagent Model Policy" button in the session title bar. On the "Model pool" page, select candidate models, review or edit their capability cards if needed, and save the pool. The panel previews the impact on existing strategies before saving; sessions in the same workspace share the pool and capability cards.
 
-![The plugin's "Model pool" page: tick candidates to form the session pool](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/plugin-pool.png)
+![Model pool: select candidate models and review capability cards](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/modelPool-v0.5.0.png)
 
-4. **Delegate and read evidence**: whether to delegate is still decided by the task. After a delegation, the "Execution insights" page shows the policy captured at creation time and the actual response route; `assistant/message` is the actual-response evidence, `request/header` only the intended request route.
+4. **Create a strategy**: on the "Strategy" page, open the session or project selection list and choose "New strategy". Enter a name and choose a selection mode: fixed model selects one model from the pool; capability-card-based choice selects candidates from the pool and supplies routing rules. Saving a new strategy adds it to the shared library but does not select it automatically.
+
+![Create a strategy: choose a fixed model or capability-card-based selection](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/stEdit-v0.5.0.png)
+
+5. **Select a strategy**: return to the target scope's list and click a strategy row to select it; there is no separate "Use" button. The adjacent "Edit" action changes the strategy without selecting it. The session and project can each select a strategy; even when both point to the same one, clicking it in the other scope's list hands the decision to that scope while retaining the other selection.
+
+![Session strategy selection: click the strategy row; editing is separate](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/stSelect-v0.5.0.png)
+
+6. **Delegate and read evidence**: whether to delegate is still decided by the task. After a delegation, the "Execution insights" page shows the policy captured at creation time and the actual response route; `assistant/message` is the actual-response evidence, `request/header` only the intended request route.
 
 ### First-use questions
 
 - **Nothing changed after saving**: saving a still-disabled policy only updates the strategy library; new content of an enabled policy takes effect on the next main-agent model call, and already-created subagents keep their creation-time policy.
 - **The expected model is missing**: the pool only shows candidates the host currently allows; enable the model on the host side first — the plugin does not manage API keys or authorization.
 - **A "model mismatch" error at delegation**: under a fixed policy a mismatch fails instead of silently switching; if a native entry is refused because it cannot name the target model, use `delegate_with_policy`.
-- **Switching or stopping a policy**: turn the switch off — the policy is kept, the main model does not change and already-created subagents are not terminated; the enabled policy and the source of the "New-session default" must be closed or changed before deletion.
+- **Switching or stopping a policy**: click another strategy in the "Session" or "Project" list to change the selection; when both layers use the same one, clicking it in the other layer's list switches the decision over while that layer keeps its selection. Or move the plugin switch to "DSH default" — the policy is kept, the main model does not change and already-created subagents are not terminated; turning it off also drops this session's own choice, and turning it back on returns to following the project. An enabled policy must be closed before deletion.
 
 ## Entry points
 
 The "Subagent Model Policy" button in the session title bar, or the entry with the same name in the right sidebar tabs. The panel has three pages:
 
-- **Choose strategy**: policy switch, new-session default switch, strategy library and in-page editing.
-- **Model pool**: candidate selection, refresh candidates, ability cards, session concurrency/recursion limits.
-- **Execution insights**: real creations and response evidence recorded by this plugin.
+- **Strategy**: the effective policy (its name opens the editor), the "Session" and "Project" scope entries (picking happens directly in that scope's strategy list), and the plugin switch.
+- **Model pool**: candidate ticks (into a draft, with a live impact preview before saving) and ability cards.
+- **Insights**: real creations and response evidence recorded by this plugin.
 
 ## Policy semantics
 
 - **Fixed model**: delegation only uses the selected model; a mismatch fails instead of silently switching.
-- **Agent choice**: the agent picks from the session pool's candidate subset and must supply an exact provider/model when delegating.
-- The legacy "follow parent model" policy is kept read-only; saving as fixed or agent choice converts it explicitly.
-- After saving an enabled policy, the new content takes effect on the next main-agent model call; saving a disabled policy only updates the strategy library.
-- Saving without changes does not create a new revision; the UI does not show internal revision numbers.
-- The enabled policy and the source strategy of the new-session default cannot be deleted; close the policy or change/clear the default first.
-- Setting a new-session default does not raise a top banner; only the "New-session default" summary updates.
-- Closing the policy does not delete it, does not change the main model, and does not terminate subagents already created.
+- **Agent choice**: the agent picks from the pool's candidate subset and must supply an exact provider/model when delegating.
+- **One shared strategy library**: every session and the project in a workspace share it; the session and the project each hold a pointer, and a separate deciding-layer marker says which layer owns the decision. Picking in one layer's list makes that layer effective; when both layers point at the same strategy, clicking it in the other layer's list hands the decision to that layer and keeps that layer's selection. When neither is usable the host decides.
+- **The project default is not rewritten**: picking the strategy that already is the project default only changes this session's decision source and does not create a new shared-library revision; picking in the "Session" list leaves the project default alone.
+- **Plugin switch off = "DSH default"**: the host decides for this session and neither pointer applies; turning it off also drops the session's own choice, and turning it back on returns to following the project.
+- After saving an enabled policy, the new content takes effect on the next main-agent model call; saving a disabled policy only updates the library, picking makes it effective. Already-created subagents keep their creation-time policy.
+- Saving without changes does not create a new revision.
+- A strategy still selected by the session or project cannot be deleted. Pick a different strategy in the corresponding list first; handing the decision to the other layer does not remove that layer's selection.
 
 ## Model pool and limits
 
 - The model pool only lists candidates the host currently allows; selecting them does not widen host authorization, and the plugin does not manage API keys, connections or official authorization.
-- Removing a referenced model from the pool no longer blocks saving; an enabled strategy with usable references narrows its effective content, a removed fixed target or last candidate disables it, and a disabled strategy is marked "needs adjustment" with its references kept.
-- "Refresh candidates" only revalidates and reports recoveries/invalidations; it never removes candidates. The only way to remove one is to untick it and save.
+- **The model pool is the single source**: removing a model removes it from every strategy that listed it (including defaults and fixed targets) in the same write, leaving no dangling references; a fixed strategy whose target was removed stays in the library, is skipped until re-targeted, and the effective layer falls through to the next one.
 - Model rows show the thinking levels and ability cards provided by the host; when the host provides none, no level names are guessed. Built-in preset cards fill blank entries that match a preset and mark them "preset"; saved user content (including deliberately blank cards) is never overwritten. Any candidate can open, edit or restore its preset without being added to the pool.
-- Concurrent subagent count and maximum recursion depth are shared session settings and do not change when switching policies; actual delegation is constrained by both the host ceiling and this session's limits.
-- With no saved session limits, the Host limits apply and no save is required before enabling; saved limits remain a stricter upper bound.
-- Saving an enabled policy, enabling a policy and saving limits share the host capacity gate; when host capacity cannot be read, writes are refused with the reason and the enabled content is preserved.
+- **Limits follow the Host**: concurrency and recursion are bounded by the host ceiling; this version does not manage limit details in the panel. When the host concurrent capacity cannot be read, picking is refused with the reason.
 
 ## Agent tools
 
@@ -96,9 +107,9 @@ Local creations through native `subagent`, `subagent_fork`, `workflow` and `spaw
 
 ## Scope and deferred items
 
-- Covers the strategy library, model pool, defaults and session limits inside the current session; sessions in the same registered workspace share the model pool, capability cards and an enabled project strategy. Does not modify host authorization, the main model, official profile configuration or native tool parameters.
+- Covers the shared strategy library, model pool and defaults inside the current session; sessions in the same registered workspace share the strategy library, model pool, capability cards and the project pointer. Does not modify host authorization, the main model, official profile configuration or native tool parameters.
 - After the host revokes authorization, subsequent requests of already-bound sub-agents are refused by the host; the plugin does not fall back silently.
-- The three-panel interaction was accepted by the user in the real `desktop` app; real depth/liveness overflow, complete legacy data migration and strategy-version switching remain deferred. Passing synthetic tests does not mean these scenarios were measured. Cross-session behavior of project-level strategies and desktop re-verification of the preset capability cards still await user confirmation.
+- 0.5.0 was reinstalled into the Web profile on 2026-12-02 and verified file by file; the real Web visual and interaction acceptance, the desktop install and its acceptance are still pending. Real depth/liveness overflow remains deferred; passing synthetic tests does not mean these scenarios were measured. A 0.3.x storage migrates automatically on the first workspace read; sessions outside a workspace behave as before.
 
 ## Uninstall
 

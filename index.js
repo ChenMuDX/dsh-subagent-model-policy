@@ -13,20 +13,32 @@ import {
   recomputeActiveAfterPoolSave, applyPoolRemovalOutcome, poolRemovalImpactCounts,
   resolveProjectScope, readProjectRecord, readPresetCards, buildPresetIndex, resolveEntrySource,
   cardOf, setCard, readCardEntries, readPoolEntriesLenient, applyPresetOnAdd, applySubmittedCards, restorePresetCard,
+  readStoredStrategies, readSavedLimits, readPointer, pruneLibraryToPool, pruneStrategyToPool,
+  poolImpactPreview, usableStrategy,
 } from './management.js';
 
 export const name = 'lez-subagent-policy';
 export const inject = ['agents','sessions','commands','tools','systemPrompt','subagents','subagentModelSelection','sessionProjections','storageDomain','llm'];
 const blob = z.unknown();
+// F-66 (0.5.0): the session record keeps the plugin's own switch, the session
+// pointer and the session limits next to its old library. The old library is
+// the migration seed only; inside a workspace the shared record is the source.
 const storedPolicy = z.object({
   revision: z.number().int().nonnegative(),
   policy: z.object({ enabled: z.boolean() }).passthrough(),
   library: z.unknown().optional(),
+  pluginOn: z.boolean().optional(),
+  active: z.unknown().optional(),
+  limits: z.unknown().optional(),
+  // F-66: which layer decides this session — its own pointer or the project
+  // pointer. Both pointers may name the same strategy; this picks the owner.
+  effectiveScope: z.enum(['session','project']).optional(),
 }).passthrough();
 const storedGlobal = z.object({ revision: z.number().int().nonnegative(), default: z.unknown().nullable() });
-// F-58: one shared record per project. Its shape mirrors a session record, so
-// the same library rules apply; `applied` says whether the project record
-// currently governs the sessions inside that project.
+// F-58/F-66: the project record keeps the project limits and the old library
+// (the migration seed). `applied` is still written for compatibility, but the
+// precedence never reads it any more: the project pointer lives in the shared
+// workspace record.
 const storedProject = z.object({
   applied: z.boolean(),
   path: z.string(),
@@ -34,13 +46,17 @@ const storedProject = z.object({
   revision: z.number().int().nonnegative(),
   policy: z.unknown(),
   library: z.unknown(),
+  limits: z.unknown().optional(),
 }).passthrough();
-// F-61: the shared pool of one workspace. It carries the model pool and the
-// capability cards only; the strategies stay with the session that owns them.
+// F-61/F-66: the shared record of one workspace. It carries the model pool and
+// the capability cards; F-66 adds the strategies and the project-level
+// pointer, so one record holds the whole shared library.
 const storedPool = z.object({
   revision: z.number().int().nonnegative(),
   pool: z.unknown(),
   cards: z.unknown().optional(),
+  strategies: z.unknown().optional(),
+  projectStrategyId: z.string().optional(),
 }).passthrough();
 const spec = {
   name: 'lez_subagent_policy',
@@ -71,9 +87,9 @@ const COVERAGE = [
 ];
 const ACTIONS = new Set([
   'read','save','reset',
-  'pool.save','pool.note','pool.sync','pool.preset','limits.save',
-  'strategy.save','strategy.enable','strategy.delete','strategy.close',
-  'strategy.default','default.clear','scope.save',
+  'pool.save','pool.note','pool.sync','pool.preset','pool.preview','limits.save',
+  'strategy.save','strategy.enable','strategy.delete','strategy.close','scope.effective',
+  'strategy.default','default.clear','scope.save','scope.pick','plugin.toggle',
 ]);
 
 const packageJsonUrl = () => new URL('./package.json', import.meta.url);
@@ -134,6 +150,17 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
   const unknownCapacity = reason => ({ maxActive: null, maxActiveKnown: false, maxActiveReason: reason });
   const reasonOf = error => String(error?.message ?? error);
   function readHostCapacity() {
+    // F-66 (0.5.0): the Host's own concurrency ceiling is a public getter on
+    // the subagents service (`ctx.subagents.maxActiveSubagents`, documented as
+    // the live limit shared by all descendants). Read it first: the settings
+    // route cannot deliver it here, because the Host's Config schema is
+    // wrapped in `anyOf` and the settings service only projects plain object
+    // schemas, so that namespace produces no descriptor at all.
+    const runtime = ctx.subagents;
+    const direct = runtime && typeof runtime.maxActiveSubagents === 'number' ? runtime.maxActiveSubagents : null;
+    if (Number.isSafeInteger(direct) && direct >= 1) {
+      return { maxActive: direct, maxActiveKnown: true, namespace: SETTINGS_NS };
+    }
     if (typeof ctx.get !== 'function') return unknownCapacity('当前上下文不支持可选服务读取');
     let settings;
     try { settings = ctx.get('settings'); }
@@ -143,10 +170,14 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     try { descriptors = settings.describe({ redactSecrets: true }); }
     catch (error) { return unknownCapacity(`settings.describe 调用失败：${reasonOf(error)}`); }
     if (!Array.isArray(descriptors)) return unknownCapacity('settings.describe 未返回描述数组');
-    // Never guess across namespaces: another plugin may expose a same-named field.
-    const matches = descriptors.filter(item => item && typeof item === 'object' && item.ns === SETTINGS_NS && item.applies === 'live');
-    if (!matches.length) return unknownCapacity(`未找到 ns=${SETTINGS_NS} 且 applies=live 的配置描述`);
-    if (matches.length > 1) return unknownCapacity(`ns=${SETTINGS_NS} 且 applies=live 的配置描述不唯一（${matches.length} 条）`);
+    // The settings docs define the descriptor ns as the profile's local entry
+    // id — `include:subagent` here, not the bare row id. Accept the loader's
+    // `include:` form and the bare row id, never a foreign namespace: the match
+    // must stay unambiguous (a second match is refused, not guessed).
+    const matches = descriptors.filter(item => item && typeof item === 'object' && item.applies === 'live'
+      && (item.ns === SETTINGS_NS || item.ns === 'include:' + SETTINGS_NS));
+    if (!matches.length) return unknownCapacity(`未找到 ns 以 ${SETTINGS_NS} 结尾且 applies=live 的配置描述`);
+    if (matches.length > 1) return unknownCapacity(`ns 以 ${SETTINGS_NS} 结尾且 applies=live 的配置描述不唯一（${matches.length} 条）`);
     const active = matches[0].value?.maxActiveSubagents;
     if (!Number.isSafeInteger(active) || active < 1) return unknownCapacity('value.maxActiveSubagents 不是正安全整数');
     return {
@@ -316,6 +347,17 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     if(!stored) return null;
     try { return readProjectRecord(stored); } catch { return null; }
   }
+  /**
+   * F-66: the version of the shared project record itself. Both directions of
+   * `scope.save` write that record — turning the scope on and turning it off —
+   * so its own version is the one a caller has to send. A record that does not
+   * exist yet has version 0.
+   */
+  function projectRevisionOf(project) {
+    if(!project) return 0;
+    const revision = projects.get(projectKey(project))?.revision;
+    return Number.isSafeInteger(revision) && revision >= 0 ? revision : 0;
+  }
   function baseline(agent) {
     const h=session(agent)?.requestHeader()?.config;
     return h ? {provider:h.provider,model:h.model} : {provider:agent.options?.provider,model:agent.options?.model};
@@ -330,150 +372,163 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     if(!p?.enabled && !(p.models||[]).length && p.mode==='inherit') return emptyLegacyView(p);
     return legacyLibrary(p);
   }
-  // Single record for both the effective policy and the library: one put writes
-  // both, so the active policy can never be saved while the library update fails.
-  // F-58: when a project record is applied, it governs every session inside
-  // that project; the session's own record stays untouched and returns when the
-  // project scope is closed.
-  // F-61: the model pool and the capability cards belong to the workspace, not
-  // to one session: every session of a registered workspace shares one copy.
-  // The strategies stay with the session (session-first precedence, ADR-030).
-  function sharedProject(id) {
+  // ---------------------------------------------------------------------
+  // F-66 (0.5.0): one shared strategy library per workspace.
+  //
+  // The shared record (the `pools` table) holds the strategies, the model pool
+  // and the capability cards plus the project-level pointer. The session
+  // record keeps only the plugin's own switch, its pointer and its limits; its
+  // old library stays as the migration seed. A session outside any workspace
+  // keeps its own library and its own pool exactly as before.
+  // ---------------------------------------------------------------------
+  function workspaceOf(id) {
     const scope = projectScopeFor(id);
     return scope.available && scope.project ? scope.project : null;
   }
-  /**
-   * F-61: the shared pool of one workspace. Sessions inside a workspace read
-   * and write one pool; a session outside any workspace keeps its own pool in
-   * its session record.
-   *
-   * The shared record holds the pool entries and the capability cards only.
-   * The strategies, the limits and the enabled state stay with the session
-   * that owns them (ADR-030: an enabled session strategy wins over the
-   * project's). Only the pool is shared.
-   */
-  function poolScope(id) {
-    const scope = projectScopeFor(id);
-    return scope.available && scope.project ? scope.project : null;
-  }
-  function sharedPoolRecord(project) {
-    if(!project) return null;
-    const stored = poolRecords.get(projectKey(project));
-    if(!stored) return null;
+  /** The session record: the switch, the pointer, the limits, the old library. */
+  function sessionRecordOf(id) {
+    const stored = policies.get(id);
+    if (!stored) return null;
+    let limits = null;
+    try { limits = readSavedLimits(stored.limits); } catch { limits = null; }
+    if (!limits && stored.library) { try { limits = readSavedLimits(stored.library.limits); } catch { limits = null; } }
     return {
       revision: stored.revision ?? 0,
-      pool: readPoolEntriesLenient(Array.isArray(stored.pool) ? stored.pool : []),
-      cards: readCardEntries(Array.isArray(stored.cards) ? stored.cards : []),
+      policy: stored.policy,
+      library: stored.library,
+      pluginOn: stored.pluginOn !== false,
+      limits,
+      effectiveScope: stored.effectiveScope === 'project' ? 'project' : 'session',
     };
   }
   /**
-   * The pool and cards in effect for a session. Before the shared record
-   * exists, the session's own pool is the seed; the first write creates the
-   * shared record from it.
+   * The session pointer: the strategy this session selected for itself. A
+   * record written before F-66 has no pointer yet; its legacy library's active
+   * strategy is the migration seed for it.
    */
-  function effectivePool(id, library) {
-    const project = poolScope(id);
-    if(!project) return null;
-    const shared = sharedPoolRecord(project);
-    if(shared) return { ...shared, project, exists: true };
+  function sessionPointerOf(id) {
+    const stored = policies.get(id);
+    if (!stored) return null;
+    const pointer = readPointer(stored.active);
+    if (pointer) return pointer;
+    const active = stored.library?.active;
+    if (active && typeof active.strategyId === 'string' && active.strategyId) {
+      return {
+        strategyId: active.strategyId,
+        snapshot: active.snapshot ?? null,
+        appliedAt: active.appliedAt ?? null,
+        version: active.snapshot?.version ?? null,
+      };
+    }
+    return null;
+  }
+  function projectStrategies(project) {
+    const record = projectRecord(project);
+    if (!record?.library) return [];
+    try { return readStoredStrategies(record.library.strategies ?? []); } catch { return []; }
+  }
+  function sessionStrategies(id) {
+    const stored = policies.get(id);
+    if (!stored?.library) return [];
+    try { return readStoredStrategies(stored.library.strategies ?? []); } catch { return []; }
+  }
+  function projectActiveStrategyId(project) {
+    const id = projectRecord(project)?.library?.active?.strategyId;
+    return typeof id === 'string' ? id : '';
+  }
+  function projectLimitsOf(project) {
+    const stored = project ? projects.get(projectKey(project)) : null;
+    if (!stored) return null;
+    try { return readSavedLimits(stored.limits ?? stored.library?.limits); } catch { return null; }
+  }
+  function mergeStrategies(...lists) {
+    const seen = new Set(), merged = [];
+    for (const list of lists) for (const strategy of list) {
+      if (seen.has(strategy.id)) continue;
+      seen.add(strategy.id);
+      merged.push(strategy);
+    }
+    return merged;
+  }
+  /**
+   * The shared library of one workspace. A record written before F-66 has no
+   * strategies yet: they are merged from the project record and from the
+   * current session record (the project first) and the project pointer comes
+   * from the project record's active strategy. The merge happens on read; the
+   * next write persists it.
+   */
+  function readShared(project, sessionId) {
+    const key = projectKey(project);
+    const stored = poolRecords.get(key);
+    let pool = readPoolEntriesLenient(stored && Array.isArray(stored.pool) ? stored.pool : []);
+    let cards = readCardEntries(stored && Array.isArray(stored.cards) ? stored.cards : []);
+    let strategies = [];
+    let projectStrategyId = '';
+    let migrated = false;
+    if (stored && Array.isArray(stored.strategies)) {
+      try { strategies = readStoredStrategies(stored.strategies); } catch { strategies = []; }
+      projectStrategyId = typeof stored.projectStrategyId === 'string' ? stored.projectStrategyId : '';
+    } else {
+      migrated = true;
+      strategies = mergeStrategies(projectStrategies(project), sessionStrategies(sessionId));
+      projectStrategyId = projectActiveStrategyId(project);
+      // A storage from before F-61 (0.3.x) has no shared pool record: the pool
+      // and the cards live in the session's own library. They are the seed, the
+      // same precedence F-61 used, so the merged strategies keep their models
+      // instead of being pruned to nothing on the first workspace read.
+      if (!stored) {
+        const seed = seedSharedPool(project, sessionId);
+        pool = seed.pool;
+        cards = seed.cards;
+      }
+    }
+    // F-66: the model pool is the single source, so a strategy never keeps a
+    // reference the pool no longer holds. The pruning is applied on read and
+    // persisted by the next write.
+    const pruned = pruneLibraryToPool({ strategies }, pool).strategies;
     return {
-      revision: 0,
-      pool: library?.pool ?? [],
-      cards: library?.cards ?? [],
-      project,
-      exists: false,
+      key, project, revision: stored?.revision ?? 0, pool, cards,
+      strategies: pruned, projectStrategyId, exists: Boolean(stored), migrated,
     };
   }
   /**
-   * Merge the shared pool into a session's library. The strategies and the
-   * enabled state are untouched: only the pool membership and the card text
-   * come from the shared copy, and the enabled content narrows to the models
-   * the shared pool still holds (F-50: a reference outside the pool is
-   * 「需调整」).
+   * The pool and the cards of a pre-F-61 storage: the session's own library is
+   * the seed (the F-61 precedence), the project record's library as the
+   * fallback. Both reads are lenient: a 0.3.x record may lack either field.
    */
-  function mergeSharedPool(library, shared) {
-    if(!shared || !library) return library;
-    // The shared copy is the source of the pool membership and of the card
-    // text. A session keeps the cards it wrote before the shared pool existed,
-    // so the two are merged rather than replaced.
-    const cards = shared.cards.length ? shared.cards : (library.cards ?? []);
-    const merged = { ...library, pool: shared.pool, ...(cards.length ? { cards } : {}) };
-    if(!merged.active?.snapshot) return merged;
-    const snapshot = merged.active.snapshot;
-    const poolKeys = new Set(shared.pool.map(routeKey));
-    const models = (snapshot.models || []).filter((route) => poolKeys.has(routeKey(route)));
-    const modelsInfo = (snapshot.modelsInfo || []).filter((info) => poolKeys.has(routeKey(info)));
-    const next = { ...clone(snapshot), models, modelsInfo, capturedAt: snapshot.capturedAt };
-    return { ...merged, active: { ...merged.active, snapshot: refreshSnapshotInfo(next, shared.pool) } };
-  }
-  /** The pool's own version counter, shown to the panel for pool edits. */
-  function poolRevisionOf(id, library) {
-    const shared=effectivePool(id,library);
-    return shared ? shared.revision : (policies.get(id)?.revision ?? 0);
-  }
-  function recordView(id, agent, editTarget) {
-    const scope = projectScopeFor(id);
-    if(editTarget==='session') return {...sessionRecordView(id,agent),scope};
-    if(editTarget==='project' && !scope.available) fail(scope.reason);
-    const project = scope.applied || editTarget==='project' ? projectRecord(scope.project) : null;
-    if(editTarget==='project' && !project) return {revision:0,policy:buildPolicy(emptyLibrary({now:0}),hostDepth()),library:null,explicit:false,absent:true,scope};
-    if(project && (project.applied || editTarget==='project')) {
-      try {
-        const library = readLibrary(project.library);
-        return {revision:project.revision, policy:buildPolicy(library,hostDepth()), library, explicit:true, scope};
-      } catch(error) {
-        return {revision:project.revision, policy:project.policy, library:null, explicit:false, scope,
-          issue:`项目级策略库无法读取，暂按已保存内容展示：${String(error.message ?? error)}`};
-      }
+  function seedSharedPool(project, sessionId) {
+    const stored = policies.get(sessionId);
+    if (stored?.library && ((Array.isArray(stored.library.pool) && stored.library.pool.length) || (Array.isArray(stored.library.cards) && stored.library.cards.length))) {
+      return { pool: readPoolEntriesLenient(stored.library.pool), cards: readCardEntries(stored.library.cards) };
     }
-    const stored=policies.get(id);
-    if(!stored) return {revision:0, policy:defaults(hostDepth(),officialRoutes(agent)), library:null, explicit:false, absent:true, scope};
-    if(stored.library!==undefined) {
-      try {
-        const library=readLibrary(stored.library);
-        return {revision:stored.revision, policy:buildPolicy(library,hostDepth()), library, explicit:true, scope};
-      } catch(error) {
-        return {revision:stored.revision, policy:stored.policy, library:null, explicit:false, scope, issue:`已保存的策略库无法读取，暂按旧版策略展示：${String(error.message ?? error)}`};
-      }
-    }
-    return {revision:stored.revision, policy:stored.policy, library:null, explicit:false, scope};
+    const record = project ? projectRecord(project) : null;
+    if (record?.library) return { pool: readPoolEntriesLenient(record.library.pool), cards: readCardEntries(record.library.cards) };
+    return { pool: [], cards: [] };
+  }
+  function writeShared(project, value) {
+    return poolRecords.put(projectKey(project), {
+      revision: value.revision,
+      strategies: value.strategies ?? [],
+      pool: value.pool ?? [],
+      cards: value.cards ?? [],
+      projectStrategyId: value.projectStrategyId ?? '',
+    });
   }
   /**
-   * F-61: the effective library of a session — its own strategies with the
-   * workspace's shared pool. The session's own pool copy stays on disk but is
-   * not the source while a shared pool exists.
+   * The session's own record, ignoring any workspace. A legacy record (the
+   * v1 policy shape) is read as a legacy library view and never rewritten by
+   * a read.
    */
-  /**
-   * Derive the pool-dependent state of a shared library: the descriptions and
-   * the effective content follow the shared pool, so a model another session
-   * removed is no longer offered here. Nothing is persisted by this step.
-   */
-  function deriveSharedPool(library) {
-    if(!library.active?.snapshot) return library;
-    const snapshot=library.active.snapshot;
-    const poolKeys=new Set(library.pool.map(routeKey));
-    const models=(snapshot.models||[]).filter(route=>poolKeys.has(routeKey(route)));
-    const fixedGone=snapshot.type==='fixed'
-      && !models.some(route=>sameRoute(route,{provider:snapshot.fixedProvider,model:snapshot.fixedModel}));
-    if(fixedGone || !models.length) {
-      const strategies=library.strategies.map(strategy=>strategy.id===library.active.strategyId
-        ? {...clone(strategy),poolRemovalStop:true}
-        : clone(strategy));
-      return {...library,active:null,strategies};
-    }
-    const modelsInfo=(snapshot.modelsInfo||[]).filter(info=>poolKeys.has(routeKey(info)));
-    const next={...clone(snapshot),models,modelsInfo,capturedAt:snapshot.capturedAt};
-    const refreshed=refreshSnapshotInfo(next,library.pool);
-    return {...library,active:{...library.active,snapshot:refreshed}};
-  }
-  // The session's own record, ignoring any applied project scope. Used when the
-  // project scope is seeded from the session.
   function sessionRecordView(id, agent) {
     const stored=policies.get(id);
     if(!stored) return {revision:0, policy:defaults(hostDepth(),officialRoutes(agent)), library:null, explicit:false, absent:true};
     if(stored.library!==undefined) {
       try {
         const library=readLibrary(stored.library);
+        // F-66: the session record carries its own limits next to the library.
+        let limits=null;
+        try { limits=readSavedLimits(stored.limits); } catch { limits=null; }
+        if(limits) library.limits=limits;
         return {revision:stored.revision, policy:buildPolicy(library,hostDepth()), library, explicit:true};
       } catch(error) {
         return {revision:stored.revision, policy:stored.policy, library:null, explicit:false, issue:`已保存的策略库无法读取：${String(error.message ?? error)}`};
@@ -481,20 +536,121 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     }
     return {revision:stored.revision, policy:stored.policy, library:null, explicit:false};
   }
-  // This is the policy for FUTURE delegations, not an existing child's own LLM binding.
-  function recordFor(agent) {
-    const id=rootId(agent), own=mergedView(sessionRecordView(id,agent),id);
-    if(own.policy?.enabled) return {...own,source:'session',sourceKey:id};
-    const fallback=mergedView(recordView(id,agent),id);
-    return fallback.scope?.applied && fallback.policy?.enabled
-      ? {...fallback,source:'project',sourceKey:projectKey(fallback.scope.project)}
-      : {...own,source:'host',sourceKey:id};
+  /** The library the panel edits: the shared one inside a workspace. */
+  function contentView(id, agent) {
+    const project = workspaceOf(id);
+    if (project) {
+      const shared = readShared(project, id);
+      const library = {
+        version: 1,
+        strategies: shared.strategies,
+        pool: shared.pool,
+        ...(shared.cards.length ? { cards: shared.cards } : {}),
+        limits: null,
+        active: null,
+        initialized: null,
+      };
+      return {
+        library: withEffectiveCards(library), revision: shared.revision, explicit: true,
+        absent: !shared.exists, shared, project, issue: null,
+      };
+    }
+    const view = sessionRecordView(id, agent);
+    return { ...view, library: view.library ? withEffectiveCards(view.library) : view.library };
+  }
+  /** The library the effective snapshot is built from (shared case). */
+  function sharedLibraryView(shared, limits, active, session) {
+    const legacyPolicy = session?.library?.legacyPolicy;
+    return {
+      version: 1,
+      strategies: shared.strategies,
+      pool: shared.pool,
+      ...(shared.cards.length ? { cards: shared.cards } : {}),
+      limits: limits ?? null,
+      active: active ?? null,
+      initialized: null,
+      ...(legacyPolicy ? { legacyPolicy } : {}),
+    };
   }
   /**
-   * The library a session actually works with: the record it would use anyway,
-   * with the workspace's shared pool merged in (F-61). The record choice — and
-   * therefore its version — is unchanged; only the pool and the card text come
-   * from the shared copy.
+   * The effective policy of a session. F-66: the plugin's own switch comes
+   * first, then the session pointer, then the project pointer, then the Host.
+   * A pointer counts only when its strategy still exists in the shared library
+   * and can still run; the pointer itself is never rewritten because of it.
+   */
+  function recordFor(agent) {
+    const id = rootId(agent);
+    const scope = projectScopeFor(id);
+    const sessionRec=sessionRecordOf(id);
+    const pluginOn = sessionRec ? sessionRec.pluginOn !== false : true;
+    const project = scope.available && scope.project ? scope.project : null;
+    const shared = project ? readShared(project, id) : null;
+    const base = {
+      sourceKey: id, revision: sessionRec?.revision ?? 0,
+      sessionRevision: sessionRec?.revision ?? 0, project, shared, session: sessionRec,
+    };
+    if (!pluginOn) {
+      return { ...base, source: 'off', policy: defaults(hostDepth(), officialRoutes(agent)), snapshot: null, library: null, strategyId: '' };
+    }
+    if (shared) {
+      const limits = sessionRec?.limits ?? null;
+      const pointer = sessionPointerOf(id);
+      const pointed = pointer ? shared.strategies.find((row) => row.id === pointer.strategyId) : null;
+      const projectStrategy = shared.projectStrategyId
+        ? shared.strategies.find((row) => row.id === shared.projectStrategyId)
+        : null;
+      // F-66: both layers may point at the same strategy, so the owner of the
+      // decision is its own state: `effectiveScope`. With 'project' the project
+      // pointer decides and the session keeps its own choice; as soon as the
+      // project has no usable strategy the session's own pointer applies again.
+      const preferProject = sessionRec?.effectiveScope === 'project';
+      const sessionUsable = usableStrategy(pointed, shared.pool);
+      const projectUsable = usableStrategy(projectStrategy, shared.pool);
+      const projectView = () => {
+        const strategy = pruneStrategyToPool(projectStrategy, shared.pool);
+        const projectLimits = projectLimitsOf(project) ?? limits;
+        const snapshot = snapshotForStrategy(strategy, shared.pool, { now: null, limits: projectLimits });
+        const active = { strategyId: strategy.id, appliedAt: null, snapshot };
+        const library = sharedLibraryView(shared, projectLimits, active, sessionRec);
+        return {
+          ...base, source: 'project', sourceKey: shared.key, revision: shared.revision,
+          strategyId: strategy.id, appliedAt: null, snapshot,
+          policy: buildPolicy(library, hostDepth()), library,
+        };
+      };
+      if (preferProject && projectUsable) return projectView();
+      if (sessionUsable) {
+        const strategy = pruneStrategyToPool(pointed, shared.pool);
+        const snapshot = snapshotForStrategy(strategy, shared.pool, { now: pointer.appliedAt ?? null, limits });
+        const active = { strategyId: strategy.id, appliedAt: pointer.appliedAt ?? null, snapshot };
+        const library = sharedLibraryView(shared, limits, active, sessionRec);
+        return {
+          ...base, source: 'session', sourceKey: shared.key, revision: shared.revision,
+          strategyId: strategy.id, appliedAt: pointer.appliedAt ?? null, snapshot,
+          policy: buildPolicy(library, hostDepth()), library,
+        };
+      }
+      if (projectUsable) return projectView();
+      const library = sharedLibraryView(shared, limits, null, sessionRec);
+      return {
+        ...base, source: 'host', sourceKey: shared.key, revision: shared.revision,
+        policy: buildPolicy(library, hostDepth()), snapshot: null, strategyId: '', library,
+      };
+    }
+    // Outside a workspace the session's own library is the activity library.
+    const own = mergedView(sessionRecordView(id, agent), id);
+    if (own.policy?.enabled) {
+      return {
+        ...own, source: 'session', sourceKey: id, revision: own.revision, sessionRevision: own.revision,
+        snapshot: own.library?.active?.snapshot ?? null, strategyId: own.library?.active?.strategyId ?? '',
+      };
+    }
+    return { ...own, source: 'host', sourceKey: id, revision: own.revision, sessionRevision: own.revision, snapshot: null, strategyId: '' };
+  }
+  /**
+   * The library a session actually works with: the record it would use anyway.
+   * F-66: inside a workspace this is the shared library; the session's own
+   * record keeps only the switch, the pointer and the limits.
    */
   function effectiveCard(entry, matchRoute=entry) {
     if(entry.source==='user' || entry.purpose?.trim() || entry.note?.trim()) return entry;
@@ -507,33 +663,34 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     return {...library,pool,...(active?.snapshot ? {active:{...active,snapshot:refreshSnapshotInfo(active.snapshot,pool)}} : {})};
   }
   function mergedView(base, id) {
-    const shared=effectivePool(id,base.library);
-    if(!shared && !base.library) return base;
-    // A session without its own record still uses the workspace's shared pool.
-    // A legacy record (policy only) keeps its legacy view: the strategies and
-    // the enabled state stay as they were saved.
+    if(!base.library) return base;
+    // Outside a workspace the session's own library is the activity library:
+    // there is no shared pool to merge into it any more (F-66).
     let parsed;
-    try {
-      parsed=base.library
-        ? readLibrary(base.library)
-        : base.policy ? materializeLegacy(base.policy) : emptyLibrary({now:Date.now()});
-    }
+    try { parsed = readLibrary(base.library); }
     catch { return base; }
-    const library=withEffectiveCards(mergeSharedPool(parsed,shared));
+    const library=withEffectiveCards(parsed);
     return {...base,library,explicit:Boolean(base.library),policy:buildPolicy(library,hostDepth())};
   }
-  function workingLibrary(id, agent, editTarget) {
-    if(editTarget === 'session') return mergedView(sessionRecordView(id,agent), id);
-    return mergedView(recordView(id,agent,editTarget), id);
+  /**
+   * The pool's version counter. F-66: inside a workspace the pool and the
+   * strategies share one record, so the shared record's revision is the
+   * version; outside a workspace it is the session record's own revision.
+   */
+  function poolRevisionOf(id) {
+    const project = workspaceOf(id);
+    if(project) return readShared(project, id).revision;
+    return policies.get(id)?.revision ?? 0;
   }
   function effectiveChanged(agent, previous) {
     const current=recordFor(agent);
-    return current.source!==previous.source || current.sourceKey!==previous.sourceKey || current.revision!==previous.revision;
+    return current.source!==previous.source || current.sourceKey!==previous.sourceKey
+      || current.revision!==previous.revision || current.sessionRevision!==previous.sessionRevision;
   }
   function activeMeta(record) {
-    if(record.library?.active) {
-      const snap=record.library.active.snapshot;
-      return {strategyId:record.library.active.strategyId, strategyName:snap.name, strategyVersion:snap.version, strategyType:snap.type};
+    const snap=record.snapshot ?? record.library?.active?.snapshot;
+    if(snap) {
+      return {strategyId:record.strategyId || record.library?.active?.strategyId || snap.strategyId || '', strategyName:snap.name, strategyVersion:snap.version, strategyType:snap.type};
     }
     if(!record.library && record.policy?.enabled) {
       return {strategyId:'legacy', strategyName:record.policy.mode==='inherit'?'旧版跟随策略':'旧版会话策略', strategyVersion:record.revision, strategyType:record.policy.mode};
@@ -649,9 +806,11 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     return result;
   }
   async function snapshot(agent,editTarget) {
-    const id=rootId(agent), record=workingLibrary(id,agent,editTarget), effective=recordFor(agent), current=currentSelection(), authz=authorization(agent,current);
-    // F-61: the working library already carries the workspace's shared pool.
-    const library=record.library ?? viewLibrary(record);
+    const id=rootId(agent), effective=recordFor(agent), current=currentSelection(), authz=authorization(agent,current);
+    // F-66: the library the panel edits. Inside a workspace this is the shared
+    // library; outside it is the session's own library.
+    const view=contentView(id,agent);
+    const library=view.library ?? viewLibrary(view);
     // F-64: seeing the Host's live list does not widen a seeded session's
     // execution authorization. Child sessions do not get this catalog overlay.
     const displayRoutes=id===agent.id && session(agent)?.header?.origin!=='subagent'
@@ -660,7 +819,14 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     const global=globalState();
     const def=readDefaultSafe(global);
     const ceilings=hostCeilings();
-    const active=library.active ? {strategyId:library.active.strategyId,appliedAt:library.active.appliedAt,snapshot:clone(library.active.snapshot)} : null;
+    // The active content is the one that is really in effect, wherever it came
+    // from: the session pointer, the project pointer or the session's own
+    // library.
+    const active=effective.snapshot
+      ? {strategyId:effective.strategyId || effective.snapshot.strategyId || '', appliedAt:effective.appliedAt ?? null, snapshot:clone(effective.snapshot)}
+      : library.active
+        ? {strategyId:library.active.strategyId, appliedAt:library.active.appliedAt, snapshot:clone(library.active.snapshot)}
+        : null;
     const strategies=library.strategies.map(strategy=>{
       // F-50: two separate states instead of one merged badge. `needsAdjust`
       // still means references outside the saved pool; `pendingRecovery` means
@@ -671,11 +837,11 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         const row=catalog.get(routeKey(route));
         return !row?.authorized || !row?.available;
       });
-      // F-59: poolRemovalStop marks a strategy disabled because its last
-      // reference / fixed target was removed from the pool (panel badge 「已停用」);
-      // it expires when the strategy is enabled again. Optional field: absent
-      // everywhere else.
-      return {...clone(strategy),needsAdjust:strategyNeedsAdjust(strategy,library.pool),pendingRecovery:pendingRefs.length>0,...(strategy.poolRemovalStop===true?{poolRemovalStop:true}:{})};
+      // F-66: a fixed strategy without models cannot run: its target left the
+      // pool. The empty model list IS the state, so there is no disable marker
+      // any more — the panel reads `blocked` instead.
+      const blocked=strategy.type==='fixed' && !usableStrategy(strategy,library.pool);
+      return {...clone(strategy),needsAdjust:strategyNeedsAdjust(strategy,library.pool),pendingRecovery:pendingRefs.length>0,blocked};
     });
     const pool=library.pool.map(entry=>{
       const row=catalog.get(routeKey(entry));
@@ -712,27 +878,59 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     else if(!authz.routes.length && !current?.issue) diagnostics.push(current?.enabled
       ? '当前会话没有官方显式模型选择授权快照，且该会话不满足兜底条件（例如 fork/种子会话）；可使用跟随模式。'
       : '官方子智能体模型选择未启用；当前只能使用跟随模式。');
-    if(record.issue) diagnostics.push(record.issue);
+    if(view.issue) diagnostics.push(view.issue);
     if(def.issue) diagnostics.push(def.issue);
     const libraryConflict=limitsConflict(library.limits,{...ceilings,activeKnown:ceilings.maxActiveKnown});
-    if(libraryConflict?.depthOver) diagnostics.push(`已保存的本会话限制超出宿主深度上限 ${ceilings.maxDepth}；新的启用/保存生效会被拒绝，已启用内容不会自动停用。`);
-    if(libraryConflict?.activeOver) diagnostics.push(`已保存的本会话限制超出宿主并发子智能体数量 ${Math.min(PLUGIN_MAX_ACTIVE,ceilings.maxActive)}；新的启用/保存生效会被拒绝，已启用内容不会自动停用。`);
+    if(libraryConflict?.depthOver) diagnostics.push(`已保存的本会话限制超出宿主深度上限 ${ceilings.maxDepth}；按宿主上限生效（限制跟随宿主），已启用内容继续运行。`);
+    if(libraryConflict?.activeOver) diagnostics.push(`已保存的本会话限制超出宿主并发子智能体数量 ${Math.min(PLUGIN_MAX_ACTIVE,ceilings.maxActive)}；按宿主上限生效（限制跟随宿主），已启用内容继续运行。`);
     if(!ceilings.maxActiveKnown) diagnostics.push(`无法确认宿主并发子智能体数量（${ceilings.maxActiveReason}）；新的限制保存与启用/保存生效会被拒绝，已启用内容继续运行。`);
-    const scope = record.scope ?? projectScopeFor(id);
+    const scope = projectScopeFor(id);
+    const sessionRec=sessionRecordOf(id);
+    const pointer=sessionPointerOf(id);
     const scopeView = {
       available: Boolean(scope?.available),
       applied: Boolean(scope?.applied),
       project: scope?.project ? {id:scope.project.id, path:scope.project.path, title:scope.project.title} : null,
       reason: scope?.reason ?? '',
+      // F-66: the shared project record's own version. It is written for
+      // compatibility only; the precedence never reads it.
+      projectRevision: projectRevisionOf(scope?.project),
+      // F-66: the plugin's own switch for this session. Off means the Host
+      // decides (the panel says 「DSH默认」), whatever both pointers say.
+      pluginOn: sessionRec ? sessionRec.pluginOn !== false : true,
+      // F-66: the shared library's own version — the version every content
+      // write (strategies, pool, project pointer) is checked against. Outside
+      // a workspace it is the session record's version.
+      libraryRevision: effective.shared ? effective.shared.revision : (sessionRec?.revision ?? 0),
+      // The session record's version: the one the pointer and the switch are
+      // checked against.
+      sessionRevision: sessionRec?.revision ?? 0,
+      // F-66: the two pointers. They name an entry of the shared library; the
+      // panel shows them even when the entry can no longer run.
+      sessionStrategyId: pointer?.strategyId ?? '',
+      projectStrategyId: effective.shared?.projectStrategyId ?? '',
+      // F-66: which layer owns the decision when both point at the same entry.
+      effectiveScope: sessionRec ? sessionRec.effectiveScope : 'session',
     };
-    return {sessionId:agent.id,rootId:id,inherited:id!==agent.id,revision:record.revision,canEdit:id===agent.id,
+    // F-66: the label names the object the panel edits. An explicit target is
+    // what the user asked for. Without one the label follows the source that
+    // is really in effect, so it never says 「session」 while the answer comes
+    // from the project record.
+    const managementEditTarget = editTarget ?? (effective.source==='project' ? 'project' : 'session');
+    // F-66: the limits of the record the panel edits. The project record keeps
+    // the project's limits, the session record the session's; the effective
+    // policy uses the limits of the layer that is really in effect.
+    const targetLimits=managementEditTarget==='project'
+      ? projectLimitsOf(scope?.project)
+      : (sessionRec?.limits ?? library.limits ?? null);
+    return {sessionId:agent.id,rootId:id,inherited:id!==agent.id,revision:view.revision,canEdit:id===agent.id,
       ...(packageMeta && packageMeta.version ? {version:packageMeta.version} : {}),
       ...(packageMeta && packageMeta.repository ? {repository:packageMeta.repository} : {}),
       policy:clone(effective.policy), effective:{source:effective.source,revision:effective.revision,...activeMeta(effective)}, candidates,ceilings:{maxDepth:ceilings.maxDepth},
       host:ceilings, preview:preview(agent,effective,authz),coverage:COVERAGE, scope:scopeView,
       authorization:{hostEnabled:current?.enabled===true,hostAllowed:current?.enabled===true ? current.allowedModels.length : 0,
         sessionFrozen:authz.frozen, source:authz.source},
-      management:{editTarget:editTarget ?? 'session',explicit:!!record.explicit, poolRevision:poolRevisionOf(agent.id,library), strategies, pool, limits:library.limits?clone(library.limits):null,
+      management:{editTarget:managementEditTarget,explicit:!!view.explicit, poolRevision:poolRevisionOf(id), strategies, pool, limits:targetLimits?clone(targetLimits):null,
         active:active?clone(active):null, initialized:library.initialized?clone(library.initialized):null, scope:scopeView},
       defaultSetting,
       runs:await Promise.all(rows.map(auditView)),diagnostics};
@@ -746,71 +944,147 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
   }
   function rejectUnknown(request, allowed) {
     for(const key of Object.keys(request)) {
-      if(key==='editTarget' && ['read','strategy.save','strategy.enable','strategy.delete','strategy.close','pool.save','pool.note','pool.sync','pool.preset','limits.save','strategy.default','default.clear','scope.save'].includes(request.action ?? 'read')) {
+      if(key==='editTarget' && ['read','strategy.save','strategy.enable','strategy.delete','strategy.close','pool.save','pool.note','pool.sync','pool.preset','pool.preview','limits.save','strategy.default','default.clear','scope.save','scope.pick','scope.effective','plugin.toggle'].includes(request.action ?? 'read')) {
         if(!['session','project'].includes(request.editTarget)) fail('编辑目标无效');
       } else if(!allowed.includes(key)) fail(`请求存在未知字段：${key}`);
     }
   }
-  // F-58: where a write lands. With an applied project scope the shared
-  // project record is the target, so every session in that project edits the
-  // same library; otherwise the session's own record is written.
-  function targetStore(agent,editTarget) {
-    const scope = projectScopeFor(agent.id);
-    if(editTarget==='project' && !scope.available) fail(scope.reason);
-    if(scope.project && (editTarget==='project' || (!editTarget && scope.applied))) {
-      const key = projectKey(scope.project);
-      const info = scope.project;
-      return {
-        key,
-        revision: () => projectRecord(info)?.revision ?? 0,
-        get: () => projects.get(key),
-        put: (value) => projects.put(key, {
-          applied: scope.applied,
-          path: info.path,
-          title: info.title,
-          revision: value.revision,
-          policy: value.policy,
-          library: value.library,
-        }),
-      };
+  /**
+   * F-66: the version a pool write is checked against. The pool and the
+   * strategies share one record now, so both numbers must name the same
+   * version; a client that sends one of them only is still accepted.
+   */
+  function poolExpectedRevision(request) {
+    const hasPool=Number.isSafeInteger(request.expectedPoolRevision);
+    const hasExpected=Number.isSafeInteger(request.expectedRevision);
+    if(hasPool && request.expectedPoolRevision<0) fail('expectedPoolRevision 无效');
+    if(!hasPool) return expectedRevision(request);
+    if(hasExpected) {
+      if(request.expectedRevision<0) fail('expectedRevision 无效');
+      if(request.expectedRevision!==request.expectedPoolRevision) fail('版本冲突：模型池与策略库版本不一致，请刷新后重试');
     }
-    return {
-      key: agent.id,
-      revision: () => policies.get(agent.id)?.revision ?? 0,
-      get: () => policies.get(agent.id),
-      put: (value) => policies.put(agent.id, value),
-    };
+    return request.expectedPoolRevision;
   }
-  async function mutate(agent, request, operation, signal) {
+  /**
+   * F-66: a content write — the strategies, the model pool, the capability
+   * cards or the project pointer. Inside a workspace it lands in the shared
+   * record and is checked against that record's own version; outside a
+   * workspace it lands in the session's own record as before.
+   */
+  async function mutateContent(agent, request, operation, signal) {
     ensureRoot(agent);
     return enqueue(async()=>{
       if(closed) fail('插件已卸载');
       signal?.throwIfAborted();
-      const store = targetStore(agent,request.editTarget);
-      const stored=store.get();
-      const revision=stored?.revision ?? 0;
-      if(expectedRevision(request)!==revision) fail('版本冲突：策略已在其他位置更新，请刷新后重试');
-      const record=recordView(agent.id,agent,request.editTarget);
-      if(record.issue) fail(record.issue);
-      const library=record.library ?? (record.absent ? emptyLibrary({now:Date.now()}) : materializeLegacy(record.policy));
-      const outcome=await operation({record,revision,library,signal});
+      const id=agent.id;
+      const project=workspaceOf(id);
+      const view=contentView(id,agent);
+      if(view.issue) fail(view.issue);
+      const revision=view.revision;
+      const expected=request.action?.startsWith('pool.') ? poolExpectedRevision(request) : expectedRevision(request);
+      if(expected!==revision) fail('版本冲突：策略库已在其他位置更新，请刷新后重试');
+      const library=view.library ?? (view.absent ? emptyLibrary({now:Date.now()}) : materializeLegacy(view.policy));
+      const outcome=await operation({library,revision,view,signal});
       signal?.throwIfAborted();
       if(closed) fail('插件已卸载');
       if(outcome === false) return snapshot(agent,request.editTarget);
       const nextLibrary=outcome.library ?? library;
-      const nextPolicy=outcome.policy ?? buildPolicy(nextLibrary,hostDepth());
-      await store.put({revision:revision+1,policy:nextPolicy,library:nextLibrary});
+      if(project) {
+        // F-66: the shared record is the single source. The session record
+        // keeps no mirror of the pool any more.
+        await writeShared(project,{
+          revision:revision+1,
+          strategies:nextLibrary.strategies ?? [],
+          pool:nextLibrary.pool ?? [],
+          cards:nextLibrary.cards ?? [],
+          projectStrategyId:view.shared?.projectStrategyId ?? '',
+        });
+      } else {
+        await putSessionLibrary(id,revision+1,nextLibrary);
+      }
       return snapshot(agent,request.editTarget);
+    });
+  }
+  /**
+   * F-66: a session write — the session pointer, the plugin switch or the
+   * session limits. It lands in the session record and is checked against
+   * that record's own version.
+   */
+  async function mutateSession(agent, request, operation, signal) {
+    ensureRoot(agent);
+    return enqueue(async()=>{
+      if(closed) fail('插件已卸载');
+      signal?.throwIfAborted();
+      const id=agent.id;
+      const stored=policies.get(id);
+      const revision=stored?.revision ?? 0;
+      if(expectedRevision(request)!==revision) fail('版本冲突：策略已在其他位置更新，请刷新后重试');
+      const outcome=await operation({stored,revision,signal});
+      signal?.throwIfAborted();
+      if(closed) fail('插件已卸载');
+      if(outcome === false) return snapshot(agent,request.editTarget);
+      await putSession(id,{revision:revision+1,...outcome});
+      return snapshot(agent,request.editTarget);
+    });
+  }
+  /**
+   * Write the session record. The old library is kept exactly as it was: it
+   * is the migration seed, and inside a workspace it is not the source any
+   * more.
+   */
+  function putSession(id, value) {
+    const stored=policies.get(id) ?? {};
+    // A field the write does not change is kept exactly as it was: the pointer
+    // and the switch live in the same record.
+    const pluginOn=value.pluginOn!==undefined ? value.pluginOn : stored.pluginOn;
+    const active=value.active!==undefined ? value.active : stored.active;
+    const limits=value.limits!==undefined ? value.limits : stored.limits;
+    const library=value.library!==undefined ? value.library : stored.library;
+    const effectiveScope=value.effectiveScope!==undefined ? value.effectiveScope : stored.effectiveScope;
+    return policies.put(id,{
+      revision:value.revision,
+      policy:value.policy ?? stored.policy ?? defaults(hostDepth(),[]),
+      ...(library!==undefined ? {library} : {}),
+      ...(pluginOn!==undefined ? {pluginOn} : {}),
+      ...(active!==undefined ? {active} : {}),
+      ...(limits!==undefined ? {limits} : {}),
+      ...(effectiveScope!==undefined ? {effectiveScope} : {}),
+    });
+  }
+  /** Write the session's own library (the case outside any workspace). */
+  function putSessionLibrary(id, revision, library) {
+    const stored=policies.get(id) ?? {};
+    return policies.put(id,{
+      revision,
+      policy:buildPolicy(library,hostDepth()),
+      library,
+      ...(stored.pluginOn===false ? {pluginOn:false} : {}),
+      ...(stored.active!==undefined ? {active:stored.active} : {}),
+      limits:library.limits ?? null,
     });
   }
   async function preflight(policy, signal) {
     if(policy.enabled && policy.mode!=='inherit') for(const route of policy.models) await ctx.llm.resolveModelInfo(route.provider,route.model,signal);
   }
   function hostAuth(agent) { return authorization(agent); }
-  // Strategy ownership stays local to its edit target; only reads of saved
-  // pool membership and card text follow the workspace's shared record.
-  function savedPoolFor(agent, library) {
-    return effectivePool(agent.id,library)?.pool ?? library.pool;
+  /**
+   * The strategies that are really in effect for this session: the session
+   * pointer and the project pointer. Inside a workspace they name entries of
+   * the shared library.
+   */
+  function pointedStrategyIds(agent) {
+    const project=workspaceOf(agent.id);
+    if(!project) return [];
+    const shared=readShared(project,agent.id);
+    const ids=[];
+    const pointer=sessionPointerOf(agent.id);
+    if(pointer) ids.push(pointer.strategyId);
+    if(shared.projectStrategyId) ids.push(shared.projectStrategyId);
+    return ids;
+  }
+  /** The limits that apply to the effective strategy of this session. */
+  function effectiveLimitsFor(agent) {
+    return recordFor(agent).library?.limits ?? null;
   }
 
   function strategyFields(draft) {
@@ -818,17 +1092,24 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       fixedModel:draft.fixedModel,strategyText:draft.strategyText,...(draft.routingDefault?{routingDefault:draft.routingDefault}:{})};
   }
   async function saveStrategy(agent, request, {signal}={}) {
-    return mutate(agent, request, async ({library,signal:innerSignal})=>{
+    return mutateContent(agent, request, async ({library,view,signal:innerSignal})=>{
       const draft=readStrategyDraft(request.strategy);
       const existing=draft.id ? library.strategies.find(strategy=>strategy.id===draft.id) : null;
       if(draft.id && !existing) fail(`策略不存在：${draft.id}`);
       assertStrategyNameFree(library,draft.name,draft.id);
-      const pool=savedPoolFor(agent,library);
-      validateStrategyRefs(draft,pool,existing);
+      const pool=library.pool;
+      // F-66: the pool is the single source, so a reference outside it is
+      // never exempt.
+      validateStrategyRefs(draft,pool);
       const changed=!existing || !sameStrategyContent(existing,draft);
-      const isActive=!!(existing && library.active && library.active.strategyId===existing.id);
-      // A saved strategy that is not the enabled one only updates the library:
-      // existing stale references may still be kept, and no enable-level gate runs.
+      const shared=Boolean(view.shared);
+      // The strategy that is really in effect: the session pointer, the
+      // project pointer or the session's own active strategy.
+      const isActive=!!existing && (shared
+        ? pointedStrategyIds(agent).includes(existing.id)
+        : library.active?.strategyId===existing.id);
+      // A saved strategy that is not the effective one only updates the library:
+      // no enable-level gate runs.
       if(!isActive) {
         if(!changed) return false;
         if(existing) {
@@ -842,20 +1123,23 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         }
         return {library};
       }
-      // A re-save with identical content and an already aligned snapshot version
-      // writes nothing, so it must not depend on live Host capacity or current
-      // model availability: this no-op check comes before those live gates.
-      if(!changed && library.active.snapshot.version===existing.version) return false;
-      // Saving the enabled strategy takes effect on the next model call: validate
-      // the exact next content, then rebuild the active snapshot in the same
-      // single-record write. Any failure here leaves the stored active state intact.
-      // Older data whose snapshot version lags still needs one alignment write, so
-      // it keeps this live validation.
+      // A re-save with identical content writes nothing, so it must not depend
+      // on live Host capacity or current model availability: this no-op check
+      // comes before those live gates. Inside a workspace the effective content
+      // is derived from the shared strategy on every read, so there is no
+      // stored snapshot that could lag behind.
+      const aligned=shared ? true : library.active?.snapshot?.version===existing.version;
+      if(!changed && aligned) return false;
+      // Saving the effective strategy takes effect on the next model call:
+      // validate the exact next content, then rebuild the active snapshot in
+      // the same single-record write. Any failure here leaves the stored state
+      // intact.
       const host=hostCeilings(), authz=hostAuth(agent);
       const available=await availabilityOf(draft.models,innerSignal);
-      validateForUse(draft,pool,library.limits,{authorized:authz.routes,available:[...available],ceiling:host.maxDepth,hostActive:host.maxActive,hostActiveKnown:host.maxActiveKnown,hostActiveReason:host.maxActiveReason});
+      const limits=shared ? effectiveLimitsFor(agent) : library.limits;
+      validateForUse(draft,pool,limits,{authorized:authz.routes,available:[...available],ceiling:host.maxDepth,hostActive:host.maxActive,hostActiveKnown:host.maxActiveKnown,hostActiveReason:host.maxActiveReason});
       let version=existing.version+(changed?1:0);
-      if(changed && library.active.snapshot.version>=version) version=library.active.snapshot.version+1;
+      if(!shared && changed && library.active.snapshot.version>=version) version=library.active.snapshot.version+1;
       const candidate=changed?{...draft,version}:{...existing,version};
       const catalog=await modelCatalog(agent,{...library,pool},authz,innerSignal);
       const applied=buildSnapshotFor({...library,pool},candidate,catalog,Date.now());
@@ -867,15 +1151,41 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         // A converted legacy strategy no longer reads its old policy copy.
         if(library.legacyPolicy && (existing.id===LEGACY_STRATEGY_ID || existing.id===LEGACY_INHERIT_ID)) library.legacyPolicy=null;
       }
-      library.active={strategyId:existing.id,appliedAt:Date.now(),snapshot:applied};
+      // Outside a workspace the enabled strategy lives in the session's own
+      // library; inside a workspace the effective content is derived from the
+      // shared strategy, so the pointer picks the new content up on its own.
+      if(!shared) library.active={strategyId:existing.id,appliedAt:Date.now(),snapshot:applied};
       return {library};
     }, signal);
   }
+  /**
+   * F-66: select a strategy. Inside a workspace the selection is the session
+   * pointer (a write to the session record); outside a workspace it is the
+   * session's own active strategy.
+   */
   async function enableStrategy(agent, request, signal) {
-    return mutate(agent, request, async ({library,signal:innerSignal})=>{
+    const project=workspaceOf(agent.id);
+    if(project) {
+      return mutateSession(agent, request, async ({signal:innerSignal})=>{
+        const shared=readShared(project,agent.id);
+        const strategy=shared.strategies.find(row=>row.id===request.id);
+        if(!strategy) fail(`策略不存在：${String(request.id)}`);
+        const authz=hostAuth(agent);
+        const available=await availabilityOf(strategy.models,innerSignal);
+        const host=hostCeilings();
+        const limits=effectiveLimitsFor(agent);
+        validateForUse(strategy,shared.pool,limits,{authorized:authz.routes,available:[...available],ceiling:host.maxDepth,hostActive:host.maxActive,hostActiveKnown:host.maxActiveKnown,hostActiveReason:host.maxActiveReason});
+        const catalog=await modelCatalog(agent,{pool:shared.pool},authz,innerSignal);
+        const applied=buildSnapshotFor({pool:shared.pool},strategy,catalog,Date.now());
+        const pointer=sessionPointerOf(agent.id);
+        if(pointer && pointer.strategyId===strategy.id && sameSnapshotContent(pointer.snapshot,applied)) return false;
+        return {active:{strategyId:strategy.id,appliedAt:Date.now(),snapshot:applied,version:strategy.version}};
+      }, signal);
+    }
+    return mutateContent(agent, request, async ({library,signal:innerSignal})=>{
       const strategy=library.strategies.find(row=>row.id===request.id);
       if(!strategy) fail(`策略不存在：${String(request.id)}`);
-      const pool=savedPoolFor(agent,library);
+      const pool=library.pool;
       const authz=hostAuth(agent);
       const available=await availabilityOf(strategy.models,innerSignal);
       const host=hostCeilings();
@@ -883,10 +1193,6 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       const catalog=await modelCatalog(agent,{...library,pool},authz,innerSignal);
       const applied=buildSnapshotFor({...library,pool},strategy,catalog,Date.now());
       if(library.active && library.active.strategyId===strategy.id && sameSnapshotContent(library.active.snapshot,applied)) return false;
-      // F-59: enabling a previously pool-removal-stopped strategy expires its
-      // stop mark — the panel's 「已停用」 badge never sticks once the user
-      // explicitly enables the strategy again.
-      delete strategy.poolRemovalStop;
       if(library.legacyPolicy && (strategy.id===LEGACY_STRATEGY_ID || strategy.id===LEGACY_INHERIT_ID)) {
         const legacyStrategy=legacyLibrary(library.legacyPolicy).strategies[0];
         if(!sameStrategyContent(legacyStrategy,strategy)) library.legacyPolicy=null;
@@ -896,12 +1202,15 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     }, signal);
   }
   async function deleteStrategy(agent, request, signal) {
-    return mutate(agent, request, async ({library})=>{
+    return mutateContent(agent, request, async ({library,view})=>{
       const id=request.id;
       if(typeof id!=='string' || !id || id.length>120) fail('策略 id 无效');
       const strategy=library.strategies.find(row=>row.id===id);
       if(!strategy) fail(`策略不存在：${id}`);
-      if(library.active?.strategyId===id) fail(`「${strategy.name}」是当前启用策略，请先关闭策略再删除`);
+      // F-66: a strategy that is in use cannot be deleted: the session pointer
+      // or the project pointer still names it.
+      const inUse=view.shared ? pointedStrategyIds(agent).includes(id) : library.active?.strategyId===id;
+      if(inUse) fail(`「${strategy.name}」是当前启用策略，请先关闭策略再删除`);
       const def=globalState().default;
       if(def && typeof def==='object' && def.sourceId===id) fail(`「${strategy.name}」是新会话默认的来源策略，请先更改或清除新会话默认再删除`);
       library.strategies=library.strategies.filter(row=>row.id!==id);
@@ -909,63 +1218,33 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       return {library};
     }, signal);
   }
+  /**
+   * F-66: clear the selection. Inside a workspace the session pointer is
+   * cleared (the project pointer stays); outside a workspace the session's
+   * own active strategy is cleared.
+   */
   async function closeStrategy(agent, request, signal) {
-    return mutate(agent, request, async ({library})=>{
+    const project=workspaceOf(agent.id);
+    if(project) {
+      return mutateSession(agent, request, async ()=>{
+        if(!sessionPointerOf(agent.id)) fail('当前没有启用中的策略');
+        return {active:null};
+      }, signal);
+    }
+    return mutateContent(agent, request, async ({library})=>{
       if(!library.active) fail('当前没有启用中的策略');
       library.active=null;
       return {library};
     }, signal);
   }
   /**
-   * F-61: a pool write. With a workspace the pool and the cards land in that
-   * workspace's shared record, so every session inside it sees the change.
-   * Without a workspace they stay in the session's own library.
+   * F-61/F-66: a pool write. With a workspace the pool, the cards and the
+   * strategies land in that workspace's shared record, so every session inside
+   * it sees the change. Without a workspace they stay in the session's own
+   * library.
    */
-  async function mutatePool(agent, request, operation, signal) {
-    ensureRoot(agent);
-    return enqueue(async()=>{
-      if(closed) fail('插件已卸载');
-      signal?.throwIfAborted();
-      const record=workingLibrary(agent.id,agent,request.editTarget);
-      if(record.issue) fail(record.issue);
-      const library=record.library ?? (record.absent ? emptyLibrary({now:Date.now()}) : materializeLegacy(record.policy));
-      const shared=effectivePool(agent.id,library);
-      // F-61: the pool has its own version counter, so a pool write in one
-      // session does not invalidate a strategy write in another.
-      const expectedPool=Number.isSafeInteger(request.expectedPoolRevision) ? request.expectedPoolRevision : expectedRevision(request);
-      const revision=shared ? shared.revision : (policies.get(agent.id)?.revision ?? 0);
-      if(expectedPool!==revision) fail('版本冲突：模型池已在其他位置更新，请刷新后重试');
-      const outcome=await operation({record,revision,library,signal});
-      signal?.throwIfAborted();
-      if(closed) fail('插件已卸载');
-      if(outcome === false) return snapshot(agent,request.editTarget);
-      const nextLibrary=outcome.library ?? library;
-      if(shared) {
-        await poolRecords.put(projectKey(shared.project),{
-          revision:revision+1,
-          pool:nextLibrary.pool,
-          cards:nextLibrary.cards ?? [],
-        });
-        // The session record keeps a mirror of the shared pool so the legacy
-        // paths that read the session's own pool stay consistent. Its own
-        // revision is untouched: the strategies have their own counter.
-        const stored=policies.get(agent.id);
-        if(stored && stored.library!==undefined) {
-          const own=readLibrary(stored.library);
-          await policies.put(agent.id,{
-            revision:stored.revision,
-            policy:stored.policy,
-            library:{...own,pool:nextLibrary.pool, ...(nextLibrary.cards?{cards:nextLibrary.cards}:{})},
-          });
-        }
-      } else {
-        await policies.put(agent.id,{revision:revision+1,policy:buildPolicy(nextLibrary,hostDepth()),library:nextLibrary});
-      }
-      return snapshot(agent,request.editTarget);
-    });
-  }
   async function savePool(agent, request, signal) {
-    return mutatePool(agent, request, async ({library,signal:innerSignal})=>{
+    return mutateContent(agent, request, async ({library,view,signal:innerSignal})=>{
       const next=readPoolEntries(request.pool);
       const authz=hostAuth(agent);
       const available=await availabilityOf(next,innerSignal);
@@ -989,25 +1268,43 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       // F-63: the capability card is stored in its own collection, so a card
       // can outlive the pool membership and the pool entries stay a mirror.
       applySubmittedCards(library,next);
-      // F-59: additions are still gated on live authorization/availability;
-      // removals no longer fail because of enabled-strategy references. The
-      // enabled strategy's effective content is recomputed in this same write:
-      // narrowed to `references ∩ pool`, or disabled (active cleared and the
-      // strategy marked) when its last reference / fixed target is gone. The
-      // legacy copy's models set narrows too; its other fields stay as saved.
+      // F-59/F-66: additions are still gated on live authorization/availability;
+      // removals never fail because of strategy references. The pool is the
+      // single source, so a route that leaves the pool is removed from every
+      // strategy of the library in this same write: an auto strategy narrows to
+      // the remaining candidates, a fixed strategy whose target left keeps its
+      // row without models and cannot run until a new target is saved.
       validatePoolSave(next,library.pool,library.active?library.active.snapshot:null,{authorized:authz.routes,available:[...available]});
-      library.pool=next;
-      const outcome=recomputeActiveAfterPoolSave(library,next);
       const impacts=poolRemovalImpactCounts(library,next);
-      applyPoolRemovalOutcome(library,outcome,next);
-      // Saved descriptions reach the next model call without changing the saved
-      // strategy or its version; the referenced model set is protected above.
-      if(library.active) library.active={...library.active,snapshot:refreshSnapshotInfo(library.active.snapshot,next)};
+      library.pool=next;
+      library.strategies=pruneLibraryToPool(library,next).strategies;
+      if(!view.shared) {
+        // Outside a workspace the session's own library holds the enabled
+        // strategy, so its effective content is recomputed here. Inside a
+        // workspace the effective content is derived from the shared strategy
+        // on every read, so the pointer picks the pruned content up on its own
+        // and the pointer itself is never rewritten.
+        const outcome=recomputeActiveAfterPoolSave(library,next);
+        applyPoolRemovalOutcome(library,outcome,next);
+        if(library.active) library.active={...library.active,snapshot:refreshSnapshotInfo(library.active.snapshot,next)};
+      }
       return {library, impacts};
     }, signal);
   }
+  /**
+   * F-66: the impact a candidate pool would have on the shared strategies. The
+   * panel shows it before the pool is saved.
+   */
+  async function previewPool(agent, request, signal) {
+    ensureRoot(agent);
+    const id=agent.id;
+    const view=contentView(id,agent);
+    if(view.issue) fail(view.issue);
+    const next=readPoolEntries(request.pool);
+    return { ...poolImpactPreview(view.library ?? emptyLibrary({now:Date.now()}), next) };
+  }
   async function savePoolNote(agent, request, signal) {
-    return mutatePool(agent, request, async ({library})=>{
+    return mutateContent(agent, request, async ({library})=>{
       const route={provider:request.provider,model:request.model};
       readRoutes([route],'模型');
       if(typeof request.purpose!=='string' || request.purpose.length>500) fail('简短用途无效或过长');
@@ -1033,7 +1330,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
   }
   // F-62: restore one model's capability card to the preset content.
   async function savePoolPreset(agent, request, signal) {
-    return mutatePool(agent, request, async ({library})=>{
+    return mutateContent(agent, request, async ({library})=>{
       const route={provider:request.provider,model:request.model};
       readRoutes([route],'模型');
       const preset=restorePresetCard(library,route,presetIndex);
@@ -1058,19 +1355,63 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
   // a manual uncheck + pool save, so a sync never writes and never bumps the
   // revision (returning `false` from the operation reads without writing).
   async function savePoolSync(agent, request, signal) {
-    return mutate(agent, request, async () => false, signal);
+    return mutateContent(agent, request, async () => false, signal);
   }
+  /**
+   * F-66: the delegation limits. They belong to a record, not to the shared
+   * library: the session record keeps the session's own limits, the project
+   * record the project's. `editTarget` still chooses between them.
+   */
   async function saveLimits(agent, request, signal) {
-    return mutate(agent, request, async ({library})=>{
-      const limits=request.limits;
-      if(!limits || typeof limits!=='object' || Array.isArray(limits) || Object.keys(limits).some(key=>!['maxDepth','maxActive'].includes(key))) fail('限制参数无效');
-      // Read the live Host value on every write; no cache, no fallback to 8/32.
-      const host=hostCeilings();
-      if(!Number.isSafeInteger(limits.maxDepth) || limits.maxDepth<0 || limits.maxDepth>host.maxDepth) fail(`最大递归深度必须是 0–${host.maxDepth} 的整数`);
-      assertHostActive(limits.maxActive,host);
-      library.limits={maxDepth:limits.maxDepth,maxActive:limits.maxActive};
-      return {library};
-    }, signal);
+    const limits=request.limits;
+    if(!limits || typeof limits!=='object' || Array.isArray(limits) || Object.keys(limits).some(key=>!['maxDepth','maxActive'].includes(key))) fail('限制参数无效');
+    // Read the live Host value on every write; no cache, no fallback to 8/32.
+    const host=hostCeilings();
+    if(!Number.isSafeInteger(limits.maxDepth) || limits.maxDepth<0 || limits.maxDepth>host.maxDepth) fail(`最大递归深度必须是 0–${host.maxDepth} 的整数`);
+    assertHostActive(limits.maxActive,host);
+    const value={maxDepth:limits.maxDepth,maxActive:limits.maxActive};
+    return enqueue(async()=>{
+      if(closed) fail('插件已卸载');
+      signal?.throwIfAborted();
+      const id=agent.id;
+      const stored=policies.get(id);
+      if(request.editTarget==='project') {
+        const scope=projectScopeFor(id);
+        if(!scope.available) fail(scope.reason);
+        const key=projectKey(scope.project);
+        const existing=projects.get(key);
+        const projectRevision=existing?.revision ?? 0;
+        if(expectedRevision(request)!==projectRevision) fail('版本冲突：策略已在其他位置更新，请刷新后重试');
+        await projects.put(key,{
+          ...(existing ?? {applied:false, path:scope.project.path, title:scope.project.title, policy:null, library:null}),
+          applied:Boolean(existing?.applied),
+          path:scope.project.path,
+          title:scope.project.title,
+          revision:projectRevision+1,
+          limits:value,
+        });
+        return snapshot(agent,request.editTarget);
+      }
+      const revision=stored?.revision ?? 0;
+      if(expectedRevision(request)!==revision) fail('版本冲突：策略已在其他位置更新，请刷新后重试');
+      if(!workspaceOf(id)) {
+        // Outside a workspace the session's own library is the activity
+        // library, so its limits live there.
+        let library;
+        try {
+          library=stored?.library!==undefined
+            ? readLibrary(stored.library)
+            : stored ? materializeLegacy(stored.policy) : emptyLibrary({now:Date.now()});
+        } catch(error) {
+          fail(`已保存的策略库无法读取：${String(error.message ?? error)}`);
+        }
+        library.limits=value;
+        await putSessionLibrary(id,revision+1,library);
+        return snapshot(agent,request.editTarget);
+      }
+      await putSession(id,{revision:revision+1,limits:value});
+      return snapshot(agent,request.editTarget);
+    });
   }
   async function setDefault(agent, request, signal) {
     ensureRoot(agent);
@@ -1079,15 +1420,20 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       signal?.throwIfAborted();
       const global=globalState();
       if(request.expectedDefaultRevision!==global.revision) fail('默认版本冲突：新会话默认已在其他位置更新，请刷新后重试');
-      const stored=targetStore(agent,request.editTarget).get();
-      if(expectedRevision(request)!==(stored?.revision ?? 0)) fail('版本冲突：策略已在其他位置更新，请刷新后重试');
       if(typeof request.id!=='string' || !request.id) fail('策略 id 无效');
-      const record=recordView(agent.id,agent,request.editTarget);
-      if(record.issue) fail(record.issue);
-      const library=record.explicit ? readLibrary(record.library) : record.absent ? emptyLibrary({now:Date.now()}) : materializeLegacy(record.policy);
+      // F-66: the strategy comes from the library the panel is editing — the
+      // shared one inside a workspace, the session's own one outside it.
+      const view=contentView(agent.id,agent);
+      if(view.issue) fail(view.issue);
+      const revision=view.revision;
+      if(expectedRevision(request)!==revision) fail('版本冲突：策略已在其他位置更新，请刷新后重试');
+      const library=view.library ?? (view.absent ? emptyLibrary({now:Date.now()}) : materializeLegacy(view.policy));
       const strategy=library.strategies.find(row=>row.id===request.id);
       if(!strategy) fail(`策略不存在：${request.id}`);
       if(strategy.type==='inherit') fail('跟随类型不能设为新会话默认；请先保存为固定或 Agent 自选策略');
+      // F-66: the pool is the single source, so a strategy whose candidates
+      // were all removed from the pool has nothing left to capture.
+      if(!(strategy.models||[]).length) fail(`策略「${strategy.name}」没有可用模型（引用已从模型池移出），无法设为新会话默认`);
       // A new session can only be born inside the Host's live allow-list, so a
       // default that names a revoked model would be born broken. Use this
       // session's effective authorization (live for a live root; snapshot ∩ live
@@ -1097,7 +1443,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       // stale pool references always reject.
       const authz=hostAuth(agent);
       const selection=currentSelection();
-      const savedPool=savedPoolFor(agent,library);
+      const savedPool=library.pool;
       validateDefaultRefs(strategy,savedPool,{authorized:selection?.enabled===true ? authz.routes : null});
       const catalog=await modelCatalog(agent,{...library,pool:savedPool},authz,signal);
       const pool=savedPool.map(entry=>({...entry,name:catalog.get(routeKey(entry))?.name || entry.model}));
@@ -1121,13 +1467,22 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
   }
   async function saveLegacy(agent, request, reset=false, signal) {
     ensureRoot(agent);
+    const project=workspaceOf(agent.id);
     return enqueue(async()=>{
       if(closed) fail('插件已卸载');
       signal?.throwIfAborted();
-      const stored=policies.get(agent.id);
-      const revision=stored?.revision ?? 0;
+      const id=agent.id;
+      const stored=policies.get(id);
+      const view=contentView(id,agent);
+      const revision=view.revision;
       if(expectedRevision(request)!==revision) fail('版本冲突：策略已在其他位置更新，请刷新后重试');
-      if(!stored || stored.library===undefined) {
+      let library;
+      if(project) {
+        // Inside a workspace the shared library is the source: the legacy flow
+        // writes its strategies there and records its selection as the session
+        // pointer.
+        library=view.library ?? emptyLibrary({now:Date.now()});
+      } else if(!stored || stored.library===undefined) {
         const next=reset ? defaults(hostDepth(),officialRoutes(agent)) : validatePolicy(request.policy,hostDepth(),officialRoutes(agent));
         // The old v1 save entry must not write a live-child limit beyond the
         // real Host capacity either; reset is an explicit close, not a limit write.
@@ -1136,11 +1491,17 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         signal?.throwIfAborted();
         await policies.put(agent.id,{revision:revision+1,policy:next});
         return snapshot(agent);
+      } else {
+        library=readLibrary(stored.library);
       }
-      const library=readLibrary(stored.library);
       if(reset) {
         library.active=null;
-        await policies.put(agent.id,{revision:revision+1,policy:buildPolicy(library,hostDepth()),library});
+        if(project) {
+          await writeShared(project,{revision:revision+1,strategies:library.strategies,pool:library.pool,cards:library.cards??[],projectStrategyId:view.shared?.projectStrategyId??''});
+          await putSession(id,{revision:(policies.get(id)?.revision ?? 0)+1,active:null,limits:library.limits??null});
+          return snapshot(agent);
+        }
+        await putSessionLibrary(id,revision+1,library);
         return snapshot(agent);
       }
       const policy=validatePolicy(request.policy,hostDepth(),officialRoutes(agent));
@@ -1177,12 +1538,11 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         const available=await availabilityOf(additions,signal);
         validatePoolSave([...pool.values()],library.pool,null,{authorized:officialRoutes(agent),available:[...available]});
       }
-      // F-61: with a shared pool the pool belongs to the workspace, so this
+      // F-61/F-66: with a shared pool the pool belongs to the workspace, so this
       // legacy write must not replace it with the session's own copy. The
       // models it adds are already in the shared pool or are added through the
       // pool commands.
-      const sharedPool=effectivePool(agent.id,library);
-      if(!sharedPool) library.pool=[...pool.values()];
+      if(!project) library.pool=[...pool.values()];
       library.limits={maxDepth:policy.maxDepth,maxActive:policy.maxActive};
       if(!policy.enabled) library.active=null;
       else {
@@ -1205,28 +1565,85 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
           if(legacyForm) strategy.legacy=true; else delete strategy.legacy;
         }
         const catalog=await modelCatalog(agent,library,hostAuth(agent),signal);
-        // F-61: the snapshot describes the models of the pool in effect, which
+        // F-66: the snapshot describes the models of the pool in effect, which
         // is the workspace's shared pool when there is one.
-        const effectivePoolEntries=sharedPool ? sharedPool.pool : library.pool;
-        library.active={strategyId:strategy.id,appliedAt:Date.now(),snapshot:buildSnapshotFor({...library,pool:effectivePoolEntries},strategy,catalog,Date.now())};
+        library.active={strategyId:strategy.id,appliedAt:Date.now(),snapshot:buildSnapshotFor({...library,pool:library.pool},strategy,catalog,Date.now())};
       }
       signal?.throwIfAborted();
-      await policies.put(agent.id,{revision:revision+1,policy:buildPolicy(library,hostDepth()),library});
+      if(project) {
+        await writeShared(project,{revision:revision+1,strategies:library.strategies,pool:library.pool,cards:library.cards??[],projectStrategyId:view.shared?.projectStrategyId??''});
+        const pointer=library.active
+          ? {strategyId:library.active.strategyId,appliedAt:library.active.appliedAt,snapshot:library.active.snapshot,version:library.active.snapshot?.version??null}
+          : null;
+        await putSession(id,{revision:(policies.get(id)?.revision ?? 0)+1,active:pointer,limits:library.limits??null});
+        return snapshot(agent);
+      }
+      await putSessionLibrary(id,revision+1,library);
       return snapshot(agent);
     });
   }
 
-  // F-58: turn the project scope on or off for this session's project.
-  //
-  // On: the session's own library (pool, strategies, limits and the enabled
-  // strategy) becomes the project's shared record, so the strategy applies to
-  // every session inside that project. The session's own record is kept.
-  // Off: the sessions go back to their own records; the project record stays
-  // on disk so it can be turned on again without losing anything.
+  /**
+   * F-66: the pointer of one strategy, with the checks `scope.save` makes:
+   * the strategy must exist in the shared library, it must still be able to
+   * run, and it must pass the live Host gates of this session.
+   */
+  async function checkedPick(agent, shared, target, signal) {
+    const strategy=shared.strategies.find(row=>row.id===target);
+    if(!strategy) fail(`策略不存在：${target}`);
+    if(!usableStrategy(strategy,shared.pool)) fail(`「${strategy.name}」当前没有可用模型，无法选用；请先在模型池中重新指定`);
+    const authz=hostAuth(agent);
+    const available=await availabilityOf(strategy.models,signal);
+    const host=hostCeilings();
+    validateForUse(strategy,shared.pool,effectiveLimitsFor(agent),{authorized:authz.routes,available:[...available],ceiling:host.maxDepth,hostActive:host.maxActive,hostActiveKnown:host.maxActiveKnown,hostActiveReason:host.maxActiveReason});
+    return {strategy,authz};
+  }
+  async function sessionPointerFor(agent, shared, target, signal) {
+    const {strategy,authz}=await checkedPick(agent,shared,target,signal);
+    const catalog=await modelCatalog(agent,{pool:shared.pool},authz,signal);
+    const applied=buildSnapshotFor({pool:shared.pool},strategy,catalog,Date.now());
+    return {strategyId:strategy.id,appliedAt:Date.now(),snapshot:applied,version:strategy.version};
+  }
+  /**
+   * F-66: the project pointer names an entry of the shared library. The
+   * project layer is not bound to one session, so it checks the strategy
+   * itself — it must exist and it must still be able to run.
+   */
+  function projectPointerFor(shared, target) {
+    const strategy=shared.strategies.find(row=>row.id===target);
+    if(!strategy) fail(`策略不存在：${target}`);
+    if(!usableStrategy(strategy,shared.pool)) fail(`「${strategy.name}」当前没有可用模型，无法选用；请先在模型池中重新指定`);
+    return strategy.id;
+  }
+  async function putProjectChoice(project,shared,projectStrategyId) {
+    await writeShared(project,{revision:shared.revision+1,strategies:shared.strategies,pool:shared.pool,cards:shared.cards,projectStrategyId});
+    // The project record keeps the `applied` flag for compatibility only;
+    // the precedence never reads it.
+    const key=projectKey(project);
+    const existing=projects.get(key);
+    await projects.put(key,{
+      ...(existing ?? {path:project.path,title:project.title,policy:null,library:null}),
+      applied:Boolean(projectStrategyId),
+      path:project.path,
+      title:project.title,
+      revision:(existing?.revision ?? 0)+1,
+    });
+  }
+  /**
+   * F-66: the two pointers.
+   *
+   * `scope:'session'` writes the session pointer — the strategy this session
+   * uses for itself — and is checked against the session record's own version.
+   * `scope:'project'` writes the project pointer and is checked against the
+   * shared record's own version. `id` names an entry of the shared library;
+   * without it the pointer of that layer is cleared.
+   */
   async function saveScope(agent, request, signal) {
     ensureRoot(agent);
     const scope = request.scope;
     if(scope !== 'session' && scope !== 'project') fail('范围只能是 session 或 project');
+    const target=request.id;
+    if(target!==undefined && (typeof target!=='string' || !target || target.length>120)) fail('策略 id 无效');
     return enqueue(async()=>{
       if(closed) fail('插件已卸载');
       signal?.throwIfAborted();
@@ -1236,42 +1653,139 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         if(scope === 'session') return snapshot(agent);
         fail(info.reason);
       }
-      const key = projectKey(info.project);
-      const existing = projectRecord(info.project);
-      const visibleRevision = request.editTarget ? recordView(agent.id,agent,request.editTarget).revision : existing?.applied ? existing.revision : (policies.get(agent.id)?.revision ?? 0);
-      if(expectedRevision(request)!==visibleRevision) fail('版本冲突：策略已在其他位置更新，请刷新后重试');
-      if(scope === 'project') {
-        if(existing && existing.applied) return snapshot(agent);
-        if(existing) {
-          await projects.put(key,{...existing,applied:true,path:info.project.path,title:info.project.title,revision:existing.revision+1});
+      if(scope === 'session') {
+        // The session pointer: a write to the session record.
+        const stored=policies.get(agent.id);
+        const revision=stored?.revision ?? 0;
+        if(expectedRevision(request)!==revision) fail('版本冲突：策略已在其他位置更新，请刷新后重试');
+        if(target===undefined) {
+          if(!sessionPointerOf(agent.id)) return snapshot(agent);
+          await putSession(agent.id,{revision:revision+1,active:null});
           return snapshot(agent);
         }
-        // First activation only: seed from this session. A later activation
-        // must not overwrite the shared edits saved by another session.
-        const own = workingLibrary(agent.id, agent);
-        if(own.issue) fail(own.issue);
-        const library = own.explicit ? own.library : own.absent ? emptyLibrary({now:Date.now()}) : materializeLegacy(own.policy);
-        await projects.put(key, {
-          applied: true,
-          path: info.project.path,
-          title: info.project.title,
-          revision: (existing?.revision ?? 0) + 1,
-          policy: buildPolicy(library, hostDepth()),
-          library,
-        });
+        const shared=readShared(info.project,agent.id);
+        const pointer=await sessionPointerFor(agent,shared,target,signal);
+        await putSession(agent.id,{revision:revision+1,active:pointer});
         return snapshot(agent);
       }
-      if(!existing || !existing.applied) return snapshot(agent);
-      await projects.put(key, {
-        applied: false,
-        path: info.project.path,
-        title: info.project.title,
-        revision: existing.revision + 1,
-        policy: existing.policy,
-        library: existing.library,
-      });
+      // The project pointer: a write to the shared record.
+      const shared=readShared(info.project,agent.id);
+      const revision=shared.revision;
+      if(expectedRevision(request)!==revision) fail('版本冲突：策略库已在其他位置更新，请刷新后重试');
+      let projectStrategyId=shared.projectStrategyId;
+      if(target===undefined) projectStrategyId='';
+      else projectStrategyId=projectPointerFor(shared,target);
+      if(projectStrategyId===shared.projectStrategyId) return snapshot(agent);
+      await putProjectChoice(info.project,shared,projectStrategyId);
       return snapshot(agent);
     });
+  }
+
+  /**
+   * F-66: pick a strategy out of a list.
+   *
+   * The pick writes the pointer of that layer AND hands the decision of THIS
+   * session to the same layer, so the click takes effect at once. The other
+   * layer is never written: a session pick leaves the project pointer and the
+   * project default alone, a project pick leaves the session pointer alone.
+   *
+   * `expectedRevision` is the version of the record the picked layer writes:
+   * the session record for `scope:'session'`, the shared record for
+   * `scope:'project'`. The handover of the decision is a consequence of the
+   * same click, so it is not a second version the client has to know.
+   */
+  async function pickScope(agent, request, signal) {
+    ensureRoot(agent);
+    const scope=request.scope;
+    if(scope!=='session' && scope!=='project') fail('范围只能是 session 或 project');
+    const target=request.id;
+    if(typeof target!=='string' || !target || target.length>120) fail('策略 id 无效');
+    return enqueue(async()=>{
+      if(closed) fail('插件已卸载');
+      signal?.throwIfAborted();
+      const id=agent.id;
+      const stored=policies.get(id);
+      // F-66: while the plugin's own switch is off the Host decides, so a pick
+      // cannot take effect. The panel offers no pick in that state either.
+      if(stored && stored.pluginOn===false) fail('插件开关已关闭，选用不会生效；请先打开插件开关');
+      const info=projectScopeFor(id);
+      if(scope==='project') {
+        // The project layer exists only inside a workspace.
+        if(!info.available || !info.project) fail(info.reason || '项目级不可用');
+        const shared=readShared(info.project,id);
+        if(expectedRevision(request)!==shared.revision) fail('版本冲突：策略库已在其他位置更新，请刷新后重试');
+        // Unlike scope.save, a pick activates the strategy in this session now.
+        const {strategy}=await checkedPick(agent,shared,target,signal);
+        const projectStrategyId=strategy.id;
+        // The project default is this one already: only the owner of the
+        // decision changes, so the shared record stays as it is. A different
+        // default is written once, into the shared record.
+        if(projectStrategyId!==shared.projectStrategyId) {
+          await putProjectChoice(info.project,shared,projectStrategyId);
+        }
+        // The project layer decides for this session from now on; the session
+        // pointer stays as it is.
+        await putSession(id,{revision:(policies.get(id)?.revision ?? 0)+1,effectiveScope:'project'});
+        return snapshot(agent,request.editTarget);
+      }
+      // The session layer: the pointer of this session, nothing else.
+      const revision=stored?.revision ?? 0;
+      if(expectedRevision(request)!==revision) fail('版本冲突：策略已在其他位置更新，请刷新后重试');
+      if(!info.project) {
+        // Outside a workspace the session's own library is the activity
+        // library, so the pick enables the strategy there. The legacy record
+        // is materialized exactly as the enable path materializes it.
+        const view=sessionRecordView(id,agent);
+        if(view.issue) fail(view.issue);
+        const library=view.library ?? (view.absent ? emptyLibrary({now:Date.now()}) : materializeLegacy(view.policy));
+        const strategy=library.strategies.find(row=>row.id===target);
+        if(!strategy) fail(`策略不存在：${target}`);
+        if(!usableStrategy(strategy,library.pool)) fail(`「${strategy.name}」当前没有可用模型，无法选用；请先在模型池中重新指定`);
+        const authz=hostAuth(agent);
+        const available=await availabilityOf(strategy.models,signal);
+        const host=hostCeilings();
+        validateForUse(strategy,library.pool,library.limits,{authorized:authz.routes,available:[...available],ceiling:host.maxDepth,hostActive:host.maxActive,hostActiveKnown:host.maxActiveKnown,hostActiveReason:host.maxActiveReason});
+        const catalog=await modelCatalog(agent,{...library,pool:library.pool},authz,signal);
+        const applied=buildSnapshotFor({...library,pool:library.pool},strategy,catalog,Date.now());
+        library.active={strategyId:strategy.id,appliedAt:Date.now(),snapshot:applied};
+        await putSession(id,{revision:revision+1,policy:buildPolicy(library,hostDepth()),library,limits:library.limits ?? null,effectiveScope:'session'});
+        return snapshot(agent,request.editTarget);
+      }
+      const shared=readShared(info.project,id);
+      const pointer=await sessionPointerFor(agent,shared,target,signal);
+      await putSession(id,{revision:revision+1,active:pointer,effectiveScope:'session'});
+      return snapshot(agent,request.editTarget);
+    });
+  }
+
+  /**
+   * F-66: the plugin's own switch for this session. Off means the Host
+   * decides (the panel says 「DSH默认」), whatever both pointers say.
+   */
+  /**
+   * F-66: hand the decision to the project layer, or take it back. Both
+   * pointers stay as they are; only the owner of the decision changes. The
+   * project decides while it has a usable strategy, and the session's own
+   * pointer applies again as soon as it does not.
+   */
+  async function setEffectiveScope(agent, request, signal) {
+    const target = request.effective;
+    if (target !== 'session' && target !== 'project') fail('生效范围只能是 session 或 project');
+    return mutateSession(agent, request, async ()=>{
+      return { effectiveScope: target };
+    }, signal);
+  }
+  async function togglePlugin(agent, request, signal) {
+    if(typeof request.pluginOn!=='boolean') fail('pluginOn 必须是布尔值');
+    return mutateSession(agent, request, async ({stored})=>{
+      if(request.pluginOn) return {pluginOn:true};
+      // F-66: turning the plugin off also drops the session's own choice.
+      // With 恢复继承 removed, off→on is the only way back to following the
+      // project, so no invisible pointer may survive the switch — in the
+      // workspace pointer and in the session's own library alike.
+      const library = stored?.library ? {...stored.library, active:null} : undefined;
+      return {pluginOn:false, active:null, ...(library!==undefined?{library}:{})};
+    }, signal);
   }
 
   // A brand-new, non-seed, non-fork root imports the default ONCE, closed.
@@ -1288,8 +1802,12 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       // session follows that project strategy, so the global default is
       // skipped — the chain is session > project > default > Host. Outside
       // such a project the default imports exactly as before.
+      // F-66: inside a workspace the shared library is the single strategy
+      // source, so the global template is not copied into it: a new session
+      // selects from the shared library instead.
       const scope = projectScopeFor(agent.id);
       if(scope.applied) return;
+      if(scope.available && scope.project) return;
       const global=globalState();
       const def=readDefaultSafe(global).value;
       const now=Date.now();
@@ -1303,7 +1821,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     });
   }
 
-  ctx.commands.register({name:'subagent-policy',description:'查看或由用户配置当前会话的子智能体模型策略',recordInput:true,input:{hint:'JSON action: read / save / strategy.save / pool.save / limits.save …'},
+  ctx.commands.register({name:'subagent-policy',description:'查看或由用户配置当前会话的子智能体模型策略',recordInput:true,input:{hint:'JSON action: read / save / strategy.save / pool.save / limits.save / scope.save / scope.pick（scope.save 的 expectedRevision 是项目记录的版本，scope.pick 是被选用那一层的版本）…'},
     async handler(inv){
       try {
         if(inv.rawInput.length>40000) fail('请求过长');
@@ -1347,12 +1865,24 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
           } else if(action==='pool.preset') {
             rejectUnknown(request,['action','expectedRevision','expectedPoolRevision','provider','model']);
             value=await savePoolPreset(inv.agent,request,inv.signal);
+          } else if(action==='pool.preview') {
+            rejectUnknown(request,['action','expectedRevision','expectedPoolRevision','pool']);
+            value=await previewPool(inv.agent,request,inv.signal);
           } else if(action==='limits.save') {
             rejectUnknown(request,['action','expectedRevision','limits']);
             value=await saveLimits(inv.agent,request,inv.signal);
           } else if(action==='scope.save') {
-            rejectUnknown(request,['action','expectedRevision','scope']);
+            rejectUnknown(request,['action','expectedRevision','scope','id']);
             value=await saveScope(inv.agent,request,inv.signal);
+          } else if(action==='scope.pick') {
+            rejectUnknown(request,['action','expectedRevision','scope','id']);
+            value=await pickScope(inv.agent,request,inv.signal);
+          } else if(action==='scope.effective') {
+            rejectUnknown(request,['action','expectedRevision','effective']);
+            value=await setEffectiveScope(inv.agent,request,inv.signal);
+          } else if(action==='plugin.toggle') {
+            rejectUnknown(request,['action','expectedRevision','pluginOn']);
+            value=await togglePlugin(inv.agent,request,inv.signal);
           } else if(action==='strategy.default') {
             rejectUnknown(request,['action','expectedRevision','expectedDefaultRevision','id']);
             if(!Number.isSafeInteger(request.expectedDefaultRevision) || request.expectedDefaultRevision<0) fail('expectedDefaultRevision 无效');
@@ -1364,7 +1894,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
             value=await clearDefault(inv.agent,request,inv.signal);
           }
         }
-        if(request.editTarget && value.management.editTarget!==request.editTarget) value=await snapshot(inv.agent,request.editTarget);
+        if(request.editTarget && value?.management && value.management.editTarget!==request.editTarget) value=await snapshot(inv.agent,request.editTarget);
         return {kind:'success',text:JSON.stringify(value)};
       } catch(error){return {kind:'error',text:error instanceof SyntaxError?'策略请求不是合法 JSON':String(error.message ?? error)};}
     }});

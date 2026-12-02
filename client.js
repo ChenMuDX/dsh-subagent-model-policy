@@ -9,256 +9,166 @@ window.__ModuleLoader__.load({
     const KIND = 'lez-subagent-policy';
     const NS = 'lez.subagentPolicy';
     const en = {
-      title: 'Subagent Model Policy', open: 'Open subagent model policy', description: 'Strategies, model pool and delegation recursion limits in this session.',
+      title: 'Subagent Model Policy', open: 'Open subagent model policy',
+      description: 'Strategies, model pool, ability cards and delegation insights for this session.',
       versionLabel: 'Package version: {version}', repoLink: 'GitHub', repoLinkLabel: 'GitHub repository: {repo} (opens in a new tab)',
-      scope: 'Current session', loading: 'Reading…', saving: 'Saving…', refreshing: 'Refreshing…', busy: 'Working…',
+      loading: 'Reading…', saving: 'Saving…',
       refresh: 'Refresh server state', cancel: 'Cancel wait', retry: 'Try again', error: 'Request failed', serverError: 'The Host returned no result.',
       noModelsSelected: 'No models selected', badResponse: 'The Host returned an invalid policy snapshot.', missingCommand: 'The Host did not recognize /subagent-policy.', staleResponse: 'A response for a different session was rejected.',
-      conflict: 'Version conflict', conflictHelp: 'The server has a newer revision. Your draft is preserved. Load the server version to continue.', loadServer: 'Load server version', mustRefresh: 'Refresh is required before another write.',
+      conflict: 'Version conflict, not written', conflictWhy: 'The strategy library was updated elsewhere while you were editing; your draft was not written.', conflictMine: 'Your draft', conflictTheirs: 'Latest saved', conflictDrop: 'Discard my draft and load the latest', conflictCopy: 'Copy my draft content', conflictCopied: 'Draft content copied.', conflictCopyManual: 'The clipboard is unavailable; copy the draft content manually.', conflictNone: '(none)', conflictLine: '{label}: {value}',
       readOnly: 'This session cannot edit the policy. The inherited snapshot is read-only.', noSession: 'Select a session to view its policy.', noSnapshot: 'No policy snapshot loaded.',
-      navLabel: 'Policy management pages', pageStrategies: 'Choose strategy', pageModels: 'Model pool', pageRecords: 'Execution insights',
-      sessionTitle: 'Strategy switch', policyLabelOn: 'Strategy switch: enabled', policyLabelOff: 'Strategy switch: not enabled',
-      closedSummary: 'Not enabled; the Host default applies (usually follows the parent model).',
-      activeLine: 'Enabled “{name}” · {type} · {target}', targetFixed: '{name}', targetAuto: '{count} candidates',
-      strategies: 'Strategies', countSuffix: '{count} saved', newStrategy: 'New strategy', emptyStrategies: 'No strategies yet. Create one.',
-      activeBadge: 'Currently enabled', defaultBadge: 'New-session default', defaultStaleBadge: 'New-session default (source not updated)', adjustBadge: 'Needs adjustment', stateOff: 'Not enabled',
-      projectScopeBadge: 'Project scope',
-      stoppedBadge: 'Disabled',
-      poolRemovalStopFixed: 'Disabled (the fixed model left the session pool)', poolRemovalStopAuto: 'Disabled (every referenced model left the session pool)',
-      poolRemovalStopHint: '{reason}: {models} left the session pool and no longer applies; the strategy is kept and can be enabled again after the references are adjusted.',
-      poolRemovedHint: 'Removed from the model pool: {models}; the reference is kept and must be adjusted before enabling.',
-      poolNarrowedHint: 'Currently enabled: the effective content is narrowed to the remaining candidates {models}; it takes effect on the next main-Agent model call.',
-      effectiveContent: 'Currently effective content: {models} ({count} candidate(s)).', effectiveContentFixed: 'Currently effective content: {models} ({count} fixed model).',
-      legacyBadge: 'Legacy follow (read-only)', legacyHint: 'This legacy strategy followed the parent model. Saving it as fixed or Agent-chosen converts it explicitly.',
-      edit: 'Edit', editLabel: 'Edit strategy: {name}', enable: 'Enable', enableLabel: 'Enable strategy: {name}', disable: 'Disable', disableLabel: 'Disable strategy: {name}',
-      setDefault: 'Set as new-session default', setDefaultLabel: 'Set as new-session default: {name}', delete: 'Delete', deleteLabel: 'Delete strategy: {name}',
-      deleteActiveHint: 'Currently enabled; close it before deleting.', deleteDefaultHint: 'Source of the new-session default; change or clear the default before deleting.',
-      newStrategyTitle: 'New strategy', editStrategyTitle: 'Edit strategy', back: '← Back to strategies', backModels: '← Back to models', unsavedBadge: 'Not saved', savedBadge: 'Saved',
-      detailSubNew: 'Saving still does not enable it; after enabling, it takes effect on the next main-Agent model call.',
-      detailSubSaved: 'Saving only updates the strategy library; after enabling, it takes effect on the next main-Agent model call.',
-      detailSubActive: 'Currently enabled in this session; saving takes effect on the next main-Agent model call.',
-      detailSubStopped: '{reason}: it no longer applies; it can be enabled again after the references are adjusted.',
-      convertedHint: 'This legacy strategy followed the parent model. Saving as fixed or Agent-chosen is an explicit conversion.',
-      nameLabel: 'Strategy name', namePlaceholder: 'e.g. Implementation default', typeLabel: 'Strategy type', typeFixed: 'Fixed model', typeAuto: 'Agent chooses',
-      typeHintFixed: 'Delegations use only the selected model; no automatic replacement.', typeHintAuto: 'Pick candidates from the pool and describe the choice; no scoring or silent fallback.',
-      fixedPanel: 'Fixed model', fixedHint: 'Choose one model from the saved session pool.', autoPanel: 'Candidate subset', autoHint: 'Pick candidates from the session pool; the agent decides only inside this subset.',
-      noPoolFixed: 'The session pool is empty. Add and save models on the model pool page first.', noPoolAuto: 'The session pool is empty. Add and save models on the model pool page first.',
-      routingLabel: 'Default model', routingNone: 'No default model', routingEmpty: 'Select candidates first', routingHint: 'Used only when the routing LLM cannot pick a candidate from the capability cards. Leave it unset to refuse such a delegation.', routingRulesLine: 'Routing rules: {value}', routingDefaultLine: 'Default model: {value}', rulesEmpty: 'Not provided', defaultUnset: 'Not set', errRouting: 'Pick the default model from the checked candidates.',
-      sourceLabel: 'Decision source', sourceLlm: 'LLM capability-card selection', sourceDefault: 'Default model fallback',
-      textLabel: 'Routing rules', textHint: 'The routing LLM uses the task, routing rules and selected candidates’ capability cards to choose a model. If it cannot choose, it uses the default model; if no default model is available, delegation is refused.', textCount: '{count}/{max}',
-      saveStrategy: 'Save strategy', discard: 'Discard changes', cancelEdit: 'Cancel',
+      navLabel: 'Policy management pages', pageStrategies: 'Strategy', pageModels: 'Model pool', pageRecords: 'Insights',
+      policyLabelOn: 'Plugin policy: enabled', policyLabelOff: 'Plugin policy: disabled',
+      resultOff: 'DSH default', resultHost: 'Decided by the Host',
+      tagSession: 'This session only', tagProject: 'Project-wide',
+      scopeSessionTitle: 'This session', scopeProjectTitle: 'Project',
+      scopeFollowOff: 'DSH default', scopeFollowProject: 'Follows the project', scopeNoChoice: 'No separate choice',
+      scopeNoProject: 'No registered workspace', scopeNotEnabled: 'Not enabled',
+      scopeUnavailable: 'This session belongs to no registered workspace, so the project scope is unavailable.',
+      pickChoose: 'Choose', pickChange: 'Change',
+      pluginTitle: 'Plugin', pluginOnHint: 'This plugin configures subagent model selection.', pluginOffHint: 'DSH default (usually follows the parent model): the plugin steps aside and the Host decides.',
+      homeNotice: 'Concurrency and recursion: follow the Host settings.',
+      pluginOnNotice: 'Plugin policy enabled.', pluginOffNotice: "Switched to the DSH default; this session's delegations are decided by the Host.",
+      useSessionDone: 'Now used by this session only.', useProjectDone: 'Applied to the project.',
+      pickTitleSession: 'Choose a strategy for this session', pickTitleProject: 'Choose a strategy for the project',
+      pickEmpty: 'The strategy library is still empty.', pickInUse: 'In use',
+      statusBlocked: 'The fixed target left the model pool; pick a new one',
+      backPick: '‹ Back', back: '‹ Back to the strategy list', backModels: '‹ Back to the model pool',
+      newStrategy: 'New strategy', edit: 'Edit', editLabel: 'Edit strategy: {name}', delete: 'Delete', deleteLabel: 'Delete strategy: {name}',
+      deleteActiveHint: 'Currently in use; stop using it before deleting.', deleteDefaultHint: 'Source of the new-session default; change or clear the default before deleting.',
+      libraryShared: 'The strategy library is shared within the project. ',
+      useHintSession: 'This strategy is in use by this session; saving also affects it. ',
+      useHintProject: 'This strategy is in use by the project; saving also affects it. ',
+      useHintBoth: 'This strategy is in use by this session and the project; saving affects both. ',
+      saveNoEnable: 'Saving only stores it in the strategy library; nothing is enabled. ',
+      libraryVersionLine: 'Library version v{version}.',
+      fixedBlockedHint: 'The fixed target left the model pool. Pick a new model.',
+      saveDone: 'Saved to the strategy library.',
+      newStrategyTitle: 'New strategy', editStrategyTitle: 'Edit strategy',
+      nameLabel: 'Strategy name', namePlaceholder: 'e.g. Implementation default', typeLabel: 'Selection mode', typeFixed: 'Fixed model', typeAuto: 'Agent chooses',
+      fixedPanel: 'Fixed model', autoPanel: 'Candidates', poolOnlyHint: 'Only models saved in the model pool can be selected.',
+      noPoolFixed: 'The model pool is empty. Add and save models on the model pool page first.', noPoolAuto: 'The model pool is empty. Add and save models on the model pool page first.',
+      routingLabel: 'Default model when no candidate fits', routingNone: 'No default; refuse the delegation when nothing fits', routingEmpty: 'Select candidates first', routingHint: 'Used only when the routing LLM cannot pick a candidate from the capability cards; leave it unset to refuse such a delegation.',
+      textLabel: 'Routing rules', textHint: 'The routing LLM picks a model from the task, the routing rules and the candidates’ capability cards.', textCount: '{count}/{max}',
+      saveStrategy: 'Save', discard: 'Discard unsaved changes?',
       formError: 'Correct the marked fields before saving.', errNameEmpty: 'Enter a strategy name.', errNameLong: 'The strategy name is too long.', errNameDup: 'Another strategy already uses this name.',
-      errFixed: 'Select one fixed model.', errModels: 'Select at least one candidate.', errText: 'The selection note is too long.',
-      staleRef: 'Outside the pool', staleRefHint: 'The reference is kept; adjust it before enabling.',
-      unavailableRef: 'Currently unavailable, usable again after recovery', unavailableGroupHint: 'The candidates below stay in the pool but are currently unavailable; they sit at the bottom of the list and return to their position after recovery.',
-      pendingBadge: 'Recovering', pendingRecoveryHint: 'Referenced models are currently unavailable and usable again after recovery: {models}.',
-      warningPendingRecovery: '“{name}” references currently unavailable models ({models}); it can be enabled after recovery. Not enabled; the references are kept.',
-      modelsTitle: 'Model pool', modelsSub: 'Select the models this session allows as strategy candidates.', modelCount: '{count} candidates', modelCountUnavailable: '{count} candidates · {unavailable} unavailable',
-      selectAll: 'Select all', clearAll: 'Clear all', selectedCount: 'Selected {count}', savedCount: 'Saved: {count} models',
-      poolDirty: 'Unsaved model-pool changes; they take effect only after saving.', poolImpact: 'The pool matches the saved state.',
-      poolImpactRemove: 'On save, remove: {items}.', poolImpactProtect: 'The enabled strategy references some of these removals: a partial removal narrows its effective content to the remaining candidates, and removing every reference (or the fixed target) switches that strategy to disabled.',
-      poolImpactAdd: 'On save, add: {items}; no strategy is changed automatically.', poolError: 'The model pool was not saved.',
-      savePool: 'Save model pool', discardPool: 'Discard pool changes', emptyModels: 'No candidates are available in this session.',
-      poolSync: 'Refresh candidates',
+      errFixed: 'Select one fixed model.', errModels: 'Select at least one candidate.', errText: 'The selection note is too long.', errRouting: 'Pick the default model from the checked candidates.',
+      convertedHint: 'This legacy strategy followed the parent model. Saving as fixed or Agent-chosen is an explicit conversion.',
+      legacyBadge: 'Legacy follow (read-only)',
+      pendingRecoveryHint: 'Referenced models are currently unavailable and usable again after recovery: {models}.',
+      modelsTitle: 'Model pool',
+      poolCaptionSession: 'Used by this session only. ', poolCaptionProject: 'The model pool and ability cards are shared within {title}. ',
+      poolDirty: 'Unsaved model-pool changes; they take effect only after saving.',
+      savePool: 'Save model pool', discardPool: 'Discard changes', emptyModels: 'No candidates are available in this session.',
+      poolSaved: 'Model pool saved.', poolSavedAffected: 'Model pool saved: {list}.', poolImpactBlockedName: '{name} (needs a new target)', poolImpactNarrowedName: '{name} (narrowed to the remaining candidates)',
+      poolNoChanges: 'No model-pool changes to save.',
+      poolPreviewTitle: 'After saving, {count} strategies will change.', poolPreviewBlocked: '{name}: the fixed target was removed; pick a new one before it can run.', poolPreviewNarrowed: '{name}: narrowed to the remaining candidates.', poolPreviewSource: 'The model pool is the single source: removed models leave these strategies in the same write, so no broken reference is kept.', poolPreviewInUse: '{count} of them are in use.',
       poolGroupCount: '{count} candidates · {selected} selected',
-      poolGroupSelect: 'Select group',
-      poolGroupClear: 'Clear group',
-      poolGroupSelectLabel: 'Select all {provider} candidates',
-      poolGroupClearLabel: 'Clear all {provider} candidates',
-      poolSynced: 'Revalidated: {count} candidate(s) currently unavailable ({names}); they are kept at the bottom of the list and return to their position after recovery.', poolSyncedNone: 'Revalidated: all candidates are currently available.',
-      unavailableKeptHint: 'Currently not authorized or unavailable; usable again after recovery.',
       poolToggleLabel: 'Model pool: {name}', poolToggleLabelStale: 'Model pool: {name} (currently unavailable)', abilityCard: 'Ability card', abilityCardLabel: 'Open ability card: {name} ({provider})', abilityTitle: 'Ability card',
-      purposeLabel: 'Short description', noteLabel: 'Ability card', noPurpose: 'No ability card yet',
-      presetBadge: 'Preset', userSourceBadge: 'User written', presetSourceHint: 'Filled from a preset card; editing it keeps your text.', presetSourceEmpty: 'This model has no preset card.',
+      noPurpose: 'No ability card yet', presetBadge: 'Preset', userSourceBadge: 'User written', presetSourceHint: 'Filled from a preset card; editing it keeps your text.', presetSourceEmpty: 'This model has no preset card.',
       presetDefaultLabel: 'Default capability card', restorePreset: 'Enable default capability', presetMissing: 'This model has no default capability card.', presetRestored: 'Default capability card enabled; it takes effect on the next main-Agent model call.',
+      cardKeepHint: 'Saving a card does not change pool membership; clearing also saves as your content.',
       noteHintUseCase: 'Describe use cases and limits only; do not record prices or performance conclusions.',
       noteHintEffect: 'Saving the note only: it takes effect on the next main-Agent model call.',
       saveNote: 'Save note', discardNote: 'Discard note changes', noteSaved: 'Ability card saved; it takes effect on the next main-Agent model call.',
       reasoningLine: 'Reasoning levels: {names}', reasoningDefault: ' (default {name})', reasoningNone: 'Reasoning levels: —',
       unavailableHint: 'Currently not authorized or available; it cannot be added to the pool.',
-      limitsTitle: 'Subagent concurrency and recursion', sharedBadge: 'Shared by session',
-      limitsSub: 'Shared by the whole session; an actual delegation must satisfy both the Host and session limits.',
-      hostCeiling: 'Host ceilings: maximum recursion depth {depth}; concurrent subagents {active} (read from the Host).',
-      hostCeilingUnknown: 'Host depth ceiling: {depth}. The Host concurrent-subagent ceiling cannot be read or verified right now.{reason} This plugin does not guess it; the Host still enforces its own capacity.',
-      hostCeilingReason: ' Host reason: {reason}.',
-      hostCapacityUnknown: 'The Host concurrent-subagent ceiling is currently unavailable. Until it can be read, saving session limits, enabling a strategy and saving an enabled strategy are blocked; read-only viewing, closing a strategy, saving a non-enabled strategy, and pool or note edits remain available.',
-      hostCapacityReason: 'Host reason: {reason}',
-      hostCapacityUnknownBlocked: 'The Host concurrent-subagent ceiling is currently unavailable, so this action is blocked. Refresh after the Host can report it; read-only viewing, closing, saving a non-enabled strategy, and pool or note edits remain available.',
-      hostCapacityZero: 'The Host reports a concurrent-subagent ceiling of 0; a session limit cannot be saved until the Host reports a positive ceiling.',
-      hostLimitBlocked: 'The saved session limits (depth {depth} · concurrency {active}) exceed the current Host ceiling (depth {ceilingDepth} · concurrency {ceilingActive}). Adjust and save the limits on the model pool page first.',
-      maxDepth: 'Maximum recursion depth', maxActive: 'Concurrent subagents',
-      depthHint: '0–{max}; 0 disables further delegation', depthHintHost: '0–{max} (Host value); 0 disables further delegation',
-      activeHint: '1–{max} (Host ceiling {host})', activeHintHost: '1–{max} (Host value)', activeHintUnknown: 'Unavailable while the Host concurrent-subagent ceiling cannot be read.',
-      savedLimits: 'Saved: depth {depth} · concurrency {active}', noSavedLimits: 'No session limits saved; no session limit is attached, and enabling does not require saving one.',
-      effectiveActive: 'Upper bound while enabled: depth {depth} · concurrency {active} (session limit {local}; Host ceiling {host}).',
-      effectiveUnknown: 'Upper bound while enabled: depth {depth} · concurrency {active}; the Host concurrent-subagent ceiling is currently unknown and cannot be verified. The Host still enforces its own capacity.',
-      effectiveHostOnly: 'Active: no session limits attached; only the Host limits apply (depth {depth} · concurrency {active}).',
-      effectiveHostOnlyUnknown: 'Active: no session limits attached; the Host concurrent-subagent ceiling is currently unavailable, and the Host still enforces its own capacity.',
-      effectiveClosed: 'Currently closed: session limits do not intervene; only Host limits apply.', limitsDirty: 'Unsaved limit changes; they take effect only after saving.',
-      saveLimits: 'Save session limits', discardLimits: 'Discard limit changes', limitError: 'Correct the marked limits before saving.',
-      errDepth: 'Depth must be an integer from 0 through {max}.', errActive: 'Concurrent subagents must be an integer from 1 through {max}.',
-      hostConflict: 'Saved session limits (depth {depth} · concurrency {active}) exceed the current Host ceiling (depth {ceilingDepth} · concurrency {ceilingActive}). New enable requests are rejected; enabled content is not stopped automatically. Adjust and save the limits on the model pool page.',
-      hostConflictActive: ' Enabled content is not stopped or reverted automatically.',
-      defaultTitle: 'New-session default', defaultLabelOn: 'New-session default: set', defaultLabelOff: 'New-session default: not set',
-      effectiveTitle:'Effective strategy for this session', editTitle:'Editing', sessionTarget:'This session', projectTarget:'Project', hostTarget:'Host default', scopeTitle: 'Enable scope', scopeLabelOn: 'Enable scope: every session in the project', scopeLabelOff: 'Enable scope: this session only',
-      scopeSession: 'This session only. Project: {title} (turning it on makes the project’s sessions share it).',
-      scopeProjectOn: 'Every session in the project: {path}. The project record is shared; this session’s own record is kept.',
-      scopeProjectHint: 'Only sessions without an enabled strategy use the project strategy. Turning this off keeps the shared record.',
-      scopeDefaultSkipped: 'While the project strategy is applied, new sessions in this project follow it and skip the new-session default. Sessions outside the project still use the default.',
-      scopeUnavailable: 'This session belongs to no registered workspace, so the project scope is unavailable. The session scope still works.',
-      noDefault: 'Choose a strategy in the strategy pool.',
-      defaultSummary: 'Set to “{name}” · {type}', defaultLimitsInline: ' · depth {depth} · concurrency {active}',
-      defaultConflict: 'The limits stored with the default (depth {depth} · concurrency {active}) exceed the current Host ceiling (depth {ceilingDepth} · concurrency {ceilingActive}): adjust before use. The original values are kept and are not widened automatically.',
-      defaultUnauthorized: 'The new-session default contains models the Host no longer authorizes: {models}. New sessions skip these models; the default itself is unchanged. Update or clear the default to remove this warning.',
-      defaultUnavailable: 'The new-session default references models the Host currently reports as unavailable: {models}. Availability can change and does not block import; new sessions still import them and they can be used after recovery, and the default itself is unchanged.',
-      defaultSkipped: 'This new session skipped {count} default model(s) the Host no longer authorizes: {models}. The default itself is unchanged.',
-      defaultSkippedCovered: 'This new session skipped {count} default model(s) the Host no longer authorizes (listed under the new-session default above). The default itself is unchanged.',
-      listSeparator: ', ',
-      defaultLimitsUnknown: 'The stored concurrency limit cannot be verified while the Host concurrent-subagent ceiling is unavailable.',
-      warningNoDefaultRestore: 'Choose a strategy card and click “Set as new-session default” first.',
-      warningNoActiveRestore: 'Choose and enable a strategy in the strategy pool first.',
-      warningNeedsAdjust: '“{name}” references models outside the session pool; edit the strategy before enabling it. Not enabled.',
-      warningNoLegacy: 'Legacy follow strategies cannot be enabled here; save them as fixed or Agent-chosen.',
-      recordsTitle: 'Execution insights', recordsSub: 'Real subagent creations recorded by this plugin; no sample tasks and no statistics.',
+      unavailableKeptHint: 'Currently not authorized or unavailable; usable again after recovery.',
+      recordsTitle: 'Insights', recordsSub: 'The requested model is not the actual response; only a response with evidence counts as the actual model.',
       recordsHint: 'Records keep the strategy name from creation, even if the strategy is later renamed or deleted.',
-      noRecords: 'No execution insights yet.', task: 'Task', status: 'Status', statusAdmitted: 'Admitted', statusStarted: 'Started', statusDisposed: 'Released',
+      noRecords: 'No execution insights yet.', status: 'Status', statusAdmitted: 'Admitted', statusStarted: 'Started', statusDisposed: 'Released',
       requested: 'Requested model', actual: 'Actual model', evidence: 'Evidence', recordedAt: 'Recorded at', noRequest: 'Not recorded', noActual: 'Not confirmed',
-      evidencePending: 'pending (no response yet)', evidenceRequested: 'request/header (no response yet)', legacyStrategyName: 'Legacy session strategy', legacyFollowName: 'Legacy follow strategy',
-      savedStrategy: 'Saved “{name}”. After enabling, it takes effect on the next main-Agent model call.', savedActive: 'Saved; it takes effect on the next main-Agent model call.',
+      evidencePending: 'pending (no response yet)', evidenceRequested: 'request/header (no response yet)', legacyStrategyName: 'Legacy session strategy',
+      sourceLabel: 'Decision source', sourceLlm: 'LLM capability-card selection', sourceDefault: 'Default model fallback',
+      listSeparator: ', ',
       deletedNotice: 'Deleted “{name}”.',
-      poolSaved: 'Model pool saved: {count} selected; it takes effect on the next main-Agent model call.',
-      poolSavedAffected: 'Model pool saved: {count} selected; affected strategies: {affected} (narrowed {narrowed} / stopped {stopped} / needs adjustment {adjust}); it takes effect on the next main-Agent model call.',
-      poolNoChanges: 'No model-pool changes to save.',
-      limitsSaved: 'Session limits saved: depth {depth} · concurrency {active}; it takes effect on the next main-Agent model call.',
+      deleteConfirm: 'Delete “{name}”? This does not affect the current session.',
       noChanges: 'No changes to save.', draftPreserved: 'Server state refreshed; unsaved drafts were preserved.', refreshed: 'Server state refreshed.', readCancelled: 'Reading cancelled; the panel will read again when reopened.',
       writeCancelled: 'Waiting cancelled; the Host may have applied the write. Refresh to confirm.',
-      deleteConfirm: 'Delete “{name}”? This does not affect the current session.',
+      mustRefresh: 'Refresh is required before another write.',
+      hostCapacityUnknownBlocked: 'The Host concurrent-subagent ceiling is currently unavailable, so enabling a strategy is blocked. Refresh after the Host can report it.',
+      hostLimitBlocked: 'The saved session limits (depth {depth} · concurrency {active}) exceed the current Host ceiling (depth {ceilingDepth} · concurrency {ceilingActive}); enabling is blocked.',
     };
     const zh = {
-      title: '子智能体模型策略', open: '打开子智能体模型策略', description: '当前会话内的策略、候选池与并发递归限制。',
+      title: '子智能体模型策略', open: '打开子智能体模型策略',
+      description: '本会话的策略、模型池、能力卡与执行洞察。',
       versionLabel: '包版本号：{version}', repoLink: 'GitHub', repoLinkLabel: 'GitHub 仓库：{repo}（在新标签页打开）',
-      scope: '当前会话', loading: '正在读取…', saving: '正在保存…', refreshing: '正在刷新…', busy: '处理中…',
+      loading: '正在读取…', saving: '正在保存…',
       refresh: '刷新服务端状态', cancel: '取消等待', retry: '重试读取', error: '请求失败', serverError: '宿主未返回结果。',
       noModelsSelected: '未选择模型', badResponse: '宿主返回的策略快照不符合约定。', missingCommand: '宿主未识别 /subagent-policy 命令。', staleResponse: '已拒绝属于其他会话的响应。',
-      conflict: '版本冲突', conflictHelp: '服务端已有新版本，本地草稿已保留。载入服务端版本后可继续。', loadServer: '载入服务端版本', mustRefresh: '再次写入前需要先刷新确认。',
+      conflict: '版本冲突，未写入', conflictWhy: '策略库在你编辑期间被其他位置更新过，你的草稿没有写入。', conflictMine: '你的草稿', conflictTheirs: '最新已保存', conflictDrop: '放弃我的草稿，载入最新', conflictCopy: '复制我的草稿内容', conflictCopied: '已复制草稿内容。', conflictCopyManual: '无法访问剪贴板；请手动复制草稿内容。', conflictNone: '（无）', conflictLine: '{label}：{value}',
       readOnly: '当前会话无权编辑策略，继承的快照为只读。', noSession: '请选择会话后查看策略。', noSnapshot: '尚未读取策略快照。',
-      navLabel: '策略管理页面', pageStrategies: '选择策略', pageModels: '模型池', pageRecords: '执行洞察',
-      sessionTitle: '策略开关', policyLabelOn: '策略开关：已启用', policyLabelOff: '策略开关：未启用',
-      closedSummary: '未启用；按宿主默认（通常跟随父模型）。',
-      activeLine: '已启用「{name}」· {type} · {target}', targetFixed: '{name}', targetAuto: '{count} 个候选',
-      strategies: '策略池', countSuffix: '{count} 份', newStrategy: '新增策略', emptyStrategies: '暂无策略。可新增一份。',
-      activeBadge: '当前启用', defaultBadge: '新会话默认', defaultStaleBadge: '新会话默认（来源未更新）', adjustBadge: '需调整', stateOff: '未启用',
-      projectScopeBadge: '项目级生效',
-      stoppedBadge: '已停用',
-      poolRemovalStopFixed: '已停用（固定模型已移出会话池）', poolRemovalStopAuto: '已停用（引用的模型已全部移出会话池）',
-      poolRemovalStopHint: '{reason}：{models} 已移出会话池，不再生效；策略保留，调整引用后可重新启用。',
-      poolRemovedHint: '已从模型池移除：{models}；引用保留，需调整后才能启用。',
-      poolNarrowedHint: '当前启用中：生效内容已收窄为剩余候选 {models}；下次发起模型调用时生效。',
-      effectiveContent: '当前生效内容：{models}（{count} 个候选）。', effectiveContentFixed: '当前生效内容：{models}（{count} 个固定模型）。',
-      legacyBadge: '旧版跟随（只读）', legacyHint: '该旧版策略跟随父模型；保存为固定或 Agent 自选即为显式转换。',
-      edit: '编辑', editLabel: '编辑策略：{name}', enable: '启用', enableLabel: '启用策略：{name}', disable: '停用', disableLabel: '停用策略：{name}',
-      setDefault: '设为新会话默认', setDefaultLabel: '设为新会话默认：{name}', delete: '删除', deleteLabel: '删除策略：{name}',
-      deleteActiveHint: '当前启用，删除前需先关闭。', deleteDefaultHint: '新会话默认来源，删除前需先更改或清除新会话默认。',
-      newStrategyTitle: '新增策略', editStrategyTitle: '编辑策略', back: '← 返回策略列表', backModels: '← 返回模型池', unsavedBadge: '未保存', savedBadge: '已保存',
-      detailSubNew: '保存后仍不会自动启用；启用后，在下一次主 Agent 发起模型调用时生效。',
-      detailSubSaved: '保存只更新策略库；启用后，在下一次主 Agent 发起模型调用时生效。',
-      detailSubActive: '当前会话启用中；保存后，在下一次主 Agent 发起模型调用时生效。',
-      detailSubStopped: '{reason}：不再生效；调整引用后可重新启用。',
-      convertedHint: '当前为旧版跟随策略；保存为固定或 Agent 自选会显式转换。',
-      nameLabel: '策略名称', namePlaceholder: '例如：实现默认', typeLabel: '策略类型', typeFixed: '固定模型', typeAuto: 'Agent 自选',
-      typeHintFixed: '委派时只使用选中的这一个模型，不做自动换选。', typeHintAuto: '从会话池勾选候选并写下选择说明；不做评分或静默回退。',
-      fixedPanel: '固定模型', fixedHint: '从已保存的会话池中单选一个模型。', autoPanel: '候选子集', autoHint: '从会话池勾选候选；Agent 自选只在这个子集内决策。',
-      noPoolFixed: '会话池为空，请先在「模型池」勾选并保存。', noPoolAuto: '会话池为空，请先在「模型池」勾选并保存。',
-      routingLabel: '默认模型', routingNone: '不设置默认模型', routingEmpty: '请先勾选候选模型', routingHint: '仅在路由 LLM 无法从能力卡选出候选时使用；留空则该情况下拒绝委派。', routingRulesLine: '路由规则：{value}', routingDefaultLine: '默认模型：{value}', rulesEmpty: '未填写', defaultUnset: '未设置', errRouting: '请从已勾候选中选择默认模型。',
-      sourceLabel: '判定来源', sourceLlm: 'LLM 按能力卡选择', sourceDefault: '默认模型兜底',
-      textLabel: '路由规则', textHint: '路由 LLM 根据任务、路由规则和已勾候选的能力卡选择模型；无法选定时使用默认模型；没有可用的默认模型则拒绝委派。', textCount: '{count}/{max}',
-      saveStrategy: '保存策略', discard: '放弃修改', cancelEdit: '取消',
+      navLabel: '策略管理页面', pageStrategies: '策略', pageModels: '模型池', pageRecords: '洞察',
+      policyLabelOn: '插件策略：已启用', policyLabelOff: '插件策略：未启用',
+      resultOff: 'DSH默认', resultHost: '由宿主决定',
+      tagSession: '仅本会话', tagProject: '项目生效',
+      scopeSessionTitle: '本会话', scopeProjectTitle: '项目',
+      scopeFollowOff: '按 DSH 默认', scopeFollowProject: '跟随项目', scopeNoChoice: '未单独选择',
+      scopeNoProject: '未归属已注册项目', scopeNotEnabled: '未启用',
+      scopeUnavailable: '本会话不属于任何已注册工作区，项目级不可用。',
+      pickChoose: '选择', pickChange: '更换',
+      pluginTitle: '插件', pluginOnHint: '使用本插件配置子代理模型选择', pluginOffHint: 'DSH默认（通常跟随父模型）：插件不介入，交给宿主决定',
+      homeNotice: '并发与递归：跟随宿主设置。',
+      pluginOnNotice: '已启用插件策略。', pluginOffNotice: '已切换到 DSH 默认，本会话的委派交给宿主决定。',
+      useSessionDone: '已仅在本会话使用。', useProjectDone: '已应用到项目。',
+      pickTitleSession: '本会话选用策略', pickTitleProject: '项目选用策略',
+      pickEmpty: '策略库还是空的。', pickInUse: '正在使用',
+      statusBlocked: '目标模型已移出模型池，需重新指定',
+      backPick: '‹ 返回', back: '‹ 返回策略列表', backModels: '‹ 返回模型池',
+      newStrategy: '新建策略', edit: '编辑', editLabel: '编辑策略：{name}', delete: '删除', deleteLabel: '删除策略：{name}',
+      deleteActiveHint: '正在使用，请先停用后再删除。', deleteDefaultHint: '新会话默认来源，删除前需先更改或清除新会话默认。',
+      libraryShared: '策略库在项目内共用一份。',
+      useHintSession: '这条策略正在本会话使用，保存会同时影响该处。',
+      useHintProject: '这条策略正在项目使用，保存会同时影响该处。',
+      useHintBoth: '这条策略正在本会话与项目使用，保存会同时影响该处。',
+      saveNoEnable: '保存只是存入策略库，不会启用。',
+      libraryVersionLine: '策略库版本 v{version}。',
+      fixedBlockedHint: '目标模型已移出模型池，请重新指定一个模型。',
+      saveDone: '已保存到策略库。',
+      newStrategyTitle: '新建策略', editStrategyTitle: '编辑策略',
+      nameLabel: '策略名称', namePlaceholder: '例如：实现默认', typeLabel: '选型方式', typeFixed: '固定模型', typeAuto: '按能力卡自选',
+      fixedPanel: '固定模型', autoPanel: '候选模型', poolOnlyHint: '只能选已保存在模型池里的模型。',
+      noPoolFixed: '模型池为空，请先到模型池添加模型。', noPoolAuto: '模型池为空，请先到模型池添加模型。',
+      routingLabel: '没有合适候选时的默认模型', routingNone: '不设默认，无法选出时拒绝委派', routingEmpty: '请先勾选候选模型', routingHint: '仅在路由 LLM 无法从能力卡选出候选时使用；留空则该情况下拒绝委派。',
+      textLabel: '路由规则', textHint: '路由 LLM 根据任务、路由规则和已勾候选的能力卡选择模型。', textCount: '{count}/{max}',
+      saveStrategy: '保存', discard: '放弃未保存的修改？',
       formError: '请修正标记的字段后再保存。', errNameEmpty: '请填写策略名称。', errNameLong: '策略名称过长。', errNameDup: '已有同名策略，请换一个名称。',
-      errFixed: '请选择一个固定模型。', errModels: '至少勾选一个候选模型。', errText: '选择说明过长。',
-      staleRef: '不在会话池', staleRefHint: '引用会保留；启用前需调整。',
-      unavailableRef: '当前不可用，恢复后可启用', unavailableGroupHint: '以下候选仍在会话池中但当前不可用；已置于列表底部，恢复后自动回到原位。',
-      pendingBadge: '待恢复', pendingRecoveryHint: '引用的模型当前不可用，恢复后可启用：{models}。',
-      warningPendingRecovery: '「{name}」引用的模型当前不可用（{models}）；恢复后才能启用。未启用，引用保留。',
-      modelsTitle: '模型池', modelsSub: '勾选当前会话允许作为策略候选的模型。', modelCount: '{count} 个候选', modelCountUnavailable: '{count} 个候选 · {unavailable} 个不可用',
-      selectAll: '全选', clearAll: '取消全选', selectedCount: '已选 {count} 个', savedCount: '已保存：{count} 个模型',
-      poolDirty: '有未保存的模型池修改；保存前不生效。', poolImpact: '模型池与已保存一致。',
-      poolImpactRemove: '保存后移除：{items}。', poolImpactProtect: '当前启用策略的引用会一并移除：部分移除时生效内容收窄为剩余候选，全部移除（或固定目标被移除）时该策略切换为禁用状态。',
-      poolImpactAdd: '保存后加入：{items}；不会自动加入任何策略。', poolError: '模型池未保存。',
-      savePool: '保存模型池', discardPool: '放弃池修改', emptyModels: '当前会话没有可用候选。',
-      poolSync: '刷新候选',
+      errFixed: '请选择一个固定模型。', errModels: '至少勾选一个候选模型。', errText: '选择说明过长。', errRouting: '请从已勾候选中选择默认模型。',
+      convertedHint: '当前为旧版跟随策略；保存为固定或 Agent 自选会显式转换。',
+      legacyBadge: '旧版跟随（只读）',
+      pendingRecoveryHint: '引用的模型当前不可用，恢复后可启用：{models}。',
+      modelsTitle: '模型池',
+      poolCaptionSession: '仅本会话使用。', poolCaptionProject: '{title}内共用同一份模型池和能力卡。',
+      poolDirty: '有未保存的模型池修改；保存前不生效。',
+      savePool: '保存模型池', discardPool: '放弃改动', emptyModels: '当前会话没有可用候选。',
+      poolSaved: '已保存模型池。', poolSavedAffected: '已保存模型池：{list}。', poolImpactBlockedName: '{name}（需重新指定目标）', poolImpactNarrowedName: '{name}（已收窄为剩余候选）',
+      poolNoChanges: '没有需要保存的模型池修改。',
+      poolPreviewTitle: '保存后有 {count} 条策略会改变', poolPreviewBlocked: '{name}：固定目标被移出，需重新指定后才能使用', poolPreviewNarrowed: '{name}：收窄为剩余候选', poolPreviewSource: '模型池是唯一来源：移出的模型会同时从这些策略里移除，不留待修复的失效引用。', poolPreviewInUse: '其中 {count} 条正在使用。',
       poolGroupCount: '{count} 个候选 · 已选 {selected}',
-      poolGroupSelect: '全选本组',
-      poolGroupClear: '取消本组',
-      poolGroupSelectLabel: '全选 {provider} 组候选',
-      poolGroupClearLabel: '取消 {provider} 组全部候选',
-      poolSynced: '重新校验完成：{count} 个候选当前不可用（{names}）；已保留并置于列表底部，恢复后自动回到原位。', poolSyncedNone: '重新校验完成：全部候选当前可用。',
-      unavailableKeptHint: '当前未获宿主授权或不可用；恢复后可启用。',
       poolToggleLabel: '模型池：{name}', poolToggleLabelStale: '模型池：{name}（当前不可用）', abilityCard: '能力卡', abilityCardLabel: '打开能力卡：{name}（{provider}）', abilityTitle: '能力卡',
-      purposeLabel: '简短说明', noteLabel: '能力卡', noPurpose: '未填写能力卡',
-      presetBadge: '预设', userSourceBadge: '用户填写', presetSourceHint: '内容来自预设能力卡；你修改后以你的内容为准。', presetSourceEmpty: '该模型没有预设能力卡。',
+      noPurpose: '未填写能力卡', presetBadge: '预设', userSourceBadge: '用户填写', presetSourceHint: '内容来自预设能力卡；你修改后以你的内容为准。', presetSourceEmpty: '该模型没有预设能力卡。',
       presetDefaultLabel: '默认能力卡', restorePreset: '启用默认能力', presetMissing: '该模型没有默认能力卡。', presetRestored: '已启用默认能力卡，下次发起模型调用时生效。',
+      cardKeepHint: '保存能力卡不会改变入池状态；清空也按你的内容保存。',
       noteHintUseCase: '只写使用场景与限制，不记录价格或性能结论。',
       noteHintEffect: '仅保存说明：保存后，在下一次主 Agent 发起模型调用时生效。',
       saveNote: '保存说明', discardNote: '放弃说明修改', noteSaved: '已保存能力卡，下次发起模型调用时生效。',
       reasoningLine: '思考等级：{names}', reasoningDefault: '（默认 {name}）', reasoningNone: '思考等级：—',
       unavailableHint: '当前会话无权使用或模型不可用，不能加入会话池。',
-      limitsTitle: '子智能体并发与递归', sharedBadge: '会话共用',
-      limitsSub: '整个会话共用；实际委派须同时满足宿主上限与本会话限制。',
-      hostCeiling: '宿主上限：最大递归深度 {depth}；并发子智能体数量 {active}（已从宿主读取）。',
-      hostCeilingUnknown: '宿主深度上限：{depth}。当前无法读取或校验宿主并发子智能体数量上限。{reason}本插件不猜测该值，宿主仍独立执行自身容量限制。',
-      hostCeilingReason: ' 原因：{reason}。',
-      hostCapacityUnknown: '当前无法读取宿主并发子智能体数量上限。读取成功前，保存本会话限制、启用策略和保存启用中策略会被禁止；只读查看、关闭策略、保存非启用策略以及模型池或说明修改仍可使用。',
-      hostCapacityReason: '宿主原因：{reason}',
-      hostCapacityUnknownBlocked: '当前无法读取宿主并发子智能体数量上限，因此该操作被禁止。待宿主可报告后刷新；只读查看、关闭、保存非启用策略以及模型池或说明修改仍可使用。',
-      hostCapacityZero: '宿主报告并发子智能体数量上限为 0；在宿主报告正数上限前，无法保存本会话限制。',
-      hostLimitBlocked: '已保存的本会话限制（深度 {depth} · 并发 {active}）超出当前宿主上限（深度 {ceilingDepth} · 并发 {ceilingActive}）。请先到「模型池」调整并保存限制。',
-      maxDepth: '最大递归深度', maxActive: '并发子智能体数量',
-      depthHint: '0–{max}；0 表示不再向下委派', depthHintHost: '0–{max}（宿主值）；0 表示不再向下委派',
-      activeHint: '1–{max}（宿主上限 {host}）', activeHintHost: '1–{max}（宿主值）', activeHintUnknown: '当前无法读取宿主并发子智能体数量上限，暂不能保存本会话限制。',
-      savedLimits: '已保存：深度 {depth} · 并发 {active}', noSavedLimits: '尚未保存本会话限制；不附加本会话限制，启用时无需保存。',
-      effectiveActive: '启用后有效上界：深度 {depth} · 并发 {active}（本会话限制 {local}；宿主上限 {host}）。',
-      effectiveUnknown: '启用后有效上界：深度 {depth} · 并发 {active}；当前无法读取或校验宿主并发子智能体数量上限，宿主仍独立执行自身容量限制。',
-      effectiveHostOnly: '生效中：未附加本会话限制，仅宿主限制生效（深度 {depth} · 并发 {active}）。',
-      effectiveHostOnlyUnknown: '生效中：未附加本会话限制；当前无法读取宿主并发子智能体数量上限，宿主仍独立执行自身容量限制。',
-      effectiveClosed: '当前未启用：本会话附加限制不介入，仅宿主限制生效。', limitsDirty: '有未保存的限制修改；保存前不生效。',
-      saveLimits: '保存本会话限制', discardLimits: '放弃限制修改', limitError: '请修正标记的限制后再保存。',
-      errDepth: '最大递归深度需为 0–{max} 的整数。', errActive: '并发子智能体数量需为 1–{max} 的整数。',
-      hostConflict: '已保存的本会话限制（深度 {depth} · 并发 {active}）超出当前宿主上限（深度 {ceilingDepth} · 并发 {ceilingActive}）：新的启用会被拒绝；已启用内容不会自动停用。请到「模型池」调整并保存本会话限制。',
-      hostConflictActive: ' 已启用内容不会因此被自动停用或回退。',
-      defaultTitle: '新会话默认', defaultLabelOn: '新会话默认：已设置', defaultLabelOff: '新会话默认：未设置',
-      effectiveTitle:'本会话当前生效', editTitle:'正在编辑', sessionTarget:'本会话', projectTarget:'项目', hostTarget:'宿主默认', scopeTitle: '使能范围', scopeLabelOn: '使能范围：项目内全会话', scopeLabelOff: '使能范围：仅本会话',
-      scopeSession: '仅本会话使用。所在项目：{title}（开启后项目内全部会话共用）。',
-      scopeProjectOn: '项目内全会话：{path}。项目级记录由本项目共享，本会话自身的记录保留。',
-      scopeProjectHint: '只有未独立启用策略的会话才使用项目策略。关闭项目范围会保留共享记录。',
-      scopeDefaultSkipped: '项目策略启用期间，本项目内的新会话直接使用项目策略，不导入「新会话默认」；项目外的会话仍使用默认。',
-      scopeUnavailable: '本会话不属于任何已注册工作区，项目级不可用；单会话范围仍可使用。',
-      noDefault: '请在策略池中进行选择。',
-      defaultSummary: '已设置「{name}」· {type}', defaultLimitsInline: ' · 深度 {depth} · 并发 {active}',
-      defaultConflict: '默认内容保存的限制（深度 {depth} · 并发 {active}）超出当前宿主上限（深度 {ceilingDepth} · 并发 {ceilingActive}）：需调整后使用；原值保留，不会自动放宽。',
-      defaultUnauthorized: '新会话默认包含宿主已不再授权的模型：{models}。新会话会跳过这些模型；默认内容保持不变。请更新或清除默认以消除提示。',
-      defaultUnavailable: '新会话默认引用的模型当前不可用：{models}。可用性可能恢复，不阻止导入；新会话仍会导入这些模型，恢复后可启用，默认内容保持不变。',
-      defaultSkipped: '本次新会话已跳过 {count} 个默认模型（宿主已不再授权）：{models}。默认内容保持不变。',
-      defaultSkippedCovered: '本次新会话已跳过 {count} 个默认模型（宿主已不再授权，名称见上方新会话默认提示）。默认内容保持不变。',
-      listSeparator: '、',
-      defaultLimitsUnknown: '当前无法读取宿主并发子智能体数量上限，默认内容的并发限制无法校验。',
-      warningNoDefaultRestore: '请先在策略卡片上点「设为新会话默认」。',
-      warningNoActiveRestore: '请先在策略池选择一份策略并启用。',
-      warningNeedsAdjust: '「{name}」引用了不在会话池的模型，需先编辑策略调整引用；未启用。',
-      warningNoLegacy: '旧版跟随策略不能在此启用；请保存为固定或 Agent 自选。',
-      recordsTitle: '执行洞察', recordsSub: '本插件记录的真实子智能体创建；不创建示例任务，不提供统计。',
+      unavailableKeptHint: '当前未获宿主授权或不可用；恢复后可启用。',
+      recordsTitle: '洞察', recordsSub: '请求中的模型不是实际响应；只有带来源的响应才算实际模型。',
       recordsHint: '记录保留创建时的策略名，之后重命名或删除策略不会改写历史。',
-      noRecords: '暂无执行洞察。', task: '任务', status: '状态', statusAdmitted: '已准入', statusStarted: '执行中', statusDisposed: '已释放',
+      noRecords: '暂无执行洞察。', status: '状态', statusAdmitted: '已准入', statusStarted: '执行中', statusDisposed: '已释放',
       requested: '请求模型', actual: '实际模型', evidence: '证据', recordedAt: '记录时间', noRequest: '未记录', noActual: '待确认',
-      evidencePending: 'pending（尚无响应）', evidenceRequested: 'request/header（尚无响应）', legacyStrategyName: '旧版会话策略', legacyFollowName: '旧版跟随策略',
-      savedStrategy: '已保存「{name}」。启用后，下次发起模型调用时生效。', savedActive: '已保存，下次发起模型调用时生效。',
+      evidencePending: 'pending（尚无响应）', evidenceRequested: 'request/header（尚无响应）', legacyStrategyName: '旧版会话策略',
+      sourceLabel: '判定来源', sourceLlm: 'LLM 按能力卡选择', sourceDefault: '默认模型兜底',
+      listSeparator: '、',
       deletedNotice: '已删除「{name}」。',
-      poolSaved: '已保存模型池：已选 {count} 个；下次发起模型调用时生效。',
-      poolSavedAffected: '已保存模型池：已选 {count} 个；{affected} 份策略受影响（收窄 {narrowed} / 停用 {stopped} / 需调整 {adjust}）；下次发起模型调用时生效。',
-      poolNoChanges: '没有需要保存的模型池修改。',
-      limitsSaved: '已保存本会话限制：深度 {depth} · 并发 {active}；下次发起模型调用时生效。',
+      deleteConfirm: '删除「{name}」？不影响当前会话。',
       noChanges: '没有需要保存的修改。', draftPreserved: '服务端状态已刷新，未保存草稿已保留。', refreshed: '服务端状态已刷新。', readCancelled: '已取消读取；重新打开面板时会再次读取。',
       writeCancelled: '已取消等待；宿主可能已经完成写入。再次保存前，请先刷新确认。',
-      deleteConfirm: '删除「{name}」？不影响当前会话。',
+      mustRefresh: '再次写入前需要先刷新确认。',
+      hostCapacityUnknownBlocked: '当前无法读取宿主并发子智能体数量上限，因此无法选用策略。待宿主可报告后刷新。',
+      hostLimitBlocked: '已保存的本会话限制（深度 {depth} · 并发 {active}）超出当前宿主上限（深度 {ceilingDepth} · 并发 {ceilingActive}），无法选用策略。',
     };
     const CSS = `
       .lezsp{box-sizing:border-box;width:100%;height:100%;min-width:0;overflow:auto;overflow-wrap:anywhere;padding:14px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-module-platform);font:inherit;font-size:13px;line-height:1.55}
@@ -304,6 +214,8 @@ window.__ModuleLoader__.load({
       .lezsp button:disabled{opacity:.55;cursor:not-allowed}.lezsp .lezsp-primary{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-brand-primary);color:var(--dsw-alias-bg-module-platform);font-weight:700}
       .lezsp .lezsp-small{padding:4px 8px;font-size:11px}
       .lezsp .lezsp-link{padding:2px 0;border:0;background:transparent;color:var(--dsw-alias-brand-primary);font-weight:600;text-decoration:underline;text-underline-offset:2px}
+      .lezsp .lezsp-link.lezsp-quiet{font-weight:400;font-size:12px;color:var(--dsw-alias-label-tertiary);text-decoration-color:transparent}
+      .lezsp .lezsp-link.lezsp-quiet:hover{color:var(--dsw-alias-brand-primary);text-decoration-color:currentColor}
       .lezsp :is(button,input,textarea,select,summary):focus-visible,.lezsp-header button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
       .lezsp h1:focus-visible,.lezsp h2:focus-visible,.lezsp h3:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
       .lezsp fieldset{padding:9px 10px;margin:0 0 11px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;min-width:0}.lezsp legend{padding:0 4px;font-size:12px;font-weight:700}
@@ -351,44 +263,43 @@ window.__ModuleLoader__.load({
       .lezsp .lezsp-repo-link{color:var(--dsw-alias-brand-primary);font-size:12px;font-weight:600;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
       .lezsp .lezsp-repo-link:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
       .lezsp-header{display:inline-flex;gap:4px;align-items:center;min-width:0}.lezsp-header button{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:4px;border:0;background:transparent;color:var(--dsw-alias-label-secondary)}
-      @media(max-width:420px){.lezsp{padding:10px}.lezsp-nav button{font-size:11px}.lezsp dl{grid-template-columns:1fr;gap:1px}.lezsp dd{margin-bottom:6px}.lezsp-pool-row{grid-template-columns:auto minmax(0,1fr)}}
+      /* F-66: home page (policyPage) */
+      .lezsp .lezsp-busy-row{margin-top:6px}
+      .lezsp .lezsp-result{padding:4px 0 10px}
+      .lezsp .lezsp-result h2{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:19px;line-height:1.3;font-weight:680;letter-spacing:.015em;margin:0}
+      .lezsp .lezsp-linkish{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:var(--dsw-alias-border-l2);text-underline-offset:3px;border-radius:2px}
+      .lezsp .lezsp-linkish:hover{background:none;text-decoration-color:var(--dsw-alias-brand-primary)}
+      .lezsp .lezsp-tag{display:inline-flex;align-items:center;font-size:11px;font-weight:600;color:var(--dsw-alias-label-tertiary);border:1px solid var(--dsw-alias-border-l2);border-radius:5px;padding:1px 6px;white-space:nowrap}
+      .lezsp .lezsp-tag.on{color:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-module-platform);font-weight:700}
+      .lezsp .lezsp-scope-row{padding:11px 0;border-top:1px solid var(--dsw-alias-border-l2);margin:0}
+      .lezsp .lezsp-scope-row.on{background:var(--dsw-alias-interactive-bg-hover);border-top-color:transparent;border-bottom:1px solid var(--dsw-alias-border-l2)}
+      .lezsp .lezsp-scope-row.on+.lezsp-scope-row{border-top-color:transparent}
+      .lezsp .lezsp-off{opacity:.5}
+      .lezsp .lezsp-switch-row{padding:11px 0;border-top:1px solid var(--dsw-alias-border-l2);margin:0}
+      .lezsp .lezsp-home-notice{padding:9px 0;border-top:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-tertiary);font-size:12px;margin:0}
+      /* F-66: the pick list. The row itself is the pick action; the marker
+         shows the entry this layer decides with. */
+      .lezsp .lezsp-pick-entry{flex:1 1 auto;min-width:0;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:6px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;text-align:left}
+      .lezsp .lezsp-pick-entry:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}
+      .lezsp .lezsp-pick-body{display:grid;gap:1px;min-width:0}
+      .lezsp .lezsp-pick-name{font-size:14px;font-weight:700;line-height:1.4}
+      .lezsp .lezsp-pick-mark{width:20px;height:20px;box-sizing:border-box;flex:none;display:inline-flex;align-items:center;justify-content:center;border:2px solid var(--dsw-alias-border-l2);border-radius:50%}
+      .lezsp .lezsp-pick-mark::before{content:'';width:10px;height:10px;border-radius:50%}
+      .lezsp .lezsp-pick-mark.on{border-color:var(--dsw-alias-brand-primary)}
+      .lezsp .lezsp-pick-mark.on::before{background:var(--dsw-alias-brand-primary)}
+      /* F-66: conflict compare block */
+      .lezsp .lezsp-conflict{margin:10px 0;padding:12px;border:1px solid var(--dsw-alias-brand-primary);border-radius:10px;background:var(--dsw-alias-bg-layer-1);display:grid;gap:8px;min-width:0}
+      .lezsp .lezsp-conflict h2{font-size:14px;color:var(--dsw-alias-brand-primary)}
+      .lezsp .lezsp-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+      .lezsp .lezsp-compare>div{min-width:0}
+      .lezsp .lezsp-compare h3{font-size:12px;margin-bottom:3px}
+      .lezsp .lezsp-compare pre{margin:0;padding:7px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;background:var(--dsw-alias-bg-module-platform);font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:9em;overflow:auto}
+      @media(max-width:420px){.lezsp{padding:10px}.lezsp-nav button{font-size:11px}.lezsp dl{grid-template-columns:1fr;gap:1px}.lezsp dd{margin-bottom:6px}.lezsp-pool-row{grid-template-columns:auto minmax(0,1fr)}.lezsp .lezsp-compare{grid-template-columns:1fr}}
     `;
 
     // @lez-pure-start
     const keyOf = (route) => JSON.stringify([route && route.provider, route && route.model]);
     const routeLabel = (route) => route && route.provider && route.model ? route.provider + '/' + route.model : '';
-    // Host issue lists ({provider, model, name?}) are optional and may be absent on
-    // older Hosts; malformed entries are ignored so a bad row cannot break a render.
-    function routeName(route) {
-      if (!route || typeof route.provider !== 'string' || typeof route.model !== 'string') return '';
-      const name = typeof route.name === 'string' ? route.name.trim() : '';
-      if (name) return route.provider ? `${name} (${route.provider})` : name;
-      return routeLabel(route);
-    }
-    function routeList(routes, separator = ', ') {
-      const seen = new Set();
-      const names = [];
-      for (const route of Array.isArray(routes) ? routes : []) {
-        if (!route || typeof route.provider !== 'string' || typeof route.model !== 'string') continue;
-        const key = keyOf(route);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const name = routeName(route);
-        if (name) names.push(name);
-      }
-      return names.join(separator);
-    }
-    function conflictRoutes(defaultSetting) {
-      const conflict = defaultSetting && defaultSetting.modelConflict;
-      const pick = (value) => (Array.isArray(value) ? value : []).filter((route) => route && typeof route.provider === 'string' && typeof route.model === 'string');
-      return conflict && typeof conflict === 'object'
-        ? {unauthorized: pick(conflict.unauthorized), unavailable: pick(conflict.unavailable)}
-        : {unauthorized: [], unavailable: []};
-    }
-    function skippedRoutes(management) {
-      const skipped = management && management.initialized && management.initialized.skipped;
-      return (Array.isArray(skipped) ? skipped : []).filter((route) => route && typeof route.provider === 'string' && typeof route.model === 'string');
-    }
     const sameRoute = (left, right) => !!left && !!right && left.provider === right.provider && left.model === right.model;
     const sameRouteSet = (left, right) => {
       const a = left instanceof Set ? left : new Set(left || []);
@@ -397,41 +308,23 @@ window.__ModuleLoader__.load({
       for (const key of a) if (!b.has(key)) return false;
       return true;
     };
-    // F-59: references that are no longer in the saved pool. The Host marks the
-    // same condition as `needsAdjust`; the panel recomputes it for the hints
-    // that name the removed models.
-    function staleRefsOf(strategy, pool) {
-      const keys = new Set((pool || []).map(keyOf));
-      const stale = [];
-      for (const route of (strategy && strategy.models) || []) {
-        if (route && typeof route.provider === 'string' && typeof route.model === 'string' && !keys.has(keyOf(route))) stale.push(route);
-      }
-      const fixed = strategy && strategy.type === 'fixed' && strategy.fixedProvider && strategy.fixedModel
-        ? { provider: strategy.fixedProvider, model: strategy.fixedModel } : null;
-      if (fixed && !keys.has(keyOf(fixed)) && !stale.some((route) => sameRoute(route, fixed))) stale.push(fixed);
-      return stale;
-    }
-    // F-59: how many strategies a pool save affected, by outcome. The Host
-    // recomputes the effective content and marks a disabled strategy with
-    // `poolRemovalStop`; the panel only counts what the snapshots say.
+    // F-59/F-66: what a pool save did to the strategies, read from the two
+    // snapshots. The Host recomputes the effective content in the same write
+    // and marks a strategy whose fixed target left the pool with
+    // `poolRemovalStop`; the panel only reports the names and the outcome.
     function poolRemovalImpacts(before, after) {
-      const none = { narrowed: 0, stopped: 0, adjust: 0, total: 0 };
+      const none = { affected: [], total: 0 };
       if (!before || !after || !before.management || !after.management) return none;
       const oldKeys = new Set(before.management.pool.map(keyOf));
       const newKeys = new Set(after.management.pool.map(keyOf));
       const removed = new Set([...oldKeys].filter((key) => !newKeys.has(key)));
       if (!removed.size) return none;
-      const activeId = after.management.active ? after.management.active.strategyId : null;
-      let narrowed = 0;
-      let stopped = 0;
-      let adjust = 0;
+      const affected = [];
       for (const strategy of after.management.strategies || []) {
         if (!(strategy.models || []).some((route) => removed.has(keyOf(route)))) continue;
-        if (strategy.poolRemovalStop === true) stopped += 1;
-        else if (activeId && strategy.id === activeId) narrowed += 1;
-        else adjust += 1;
+        affected.push({ name: strategy.name, blocked: strategy.poolRemovalStop === true });
       }
-      return { narrowed, stopped, adjust, total: narrowed + stopped + adjust };
+      return { affected, total: affected.length };
     }
     const isStale = (generation, serial, alive) => !alive || generation !== serial;
     const PLUGIN_MAX_ACTIVE = 32;
@@ -442,11 +335,6 @@ window.__ModuleLoader__.load({
       const ceiling = known ? Math.min(PLUGIN_MAX_ACTIVE, raw) : PLUGIN_MAX_ACTIVE;
       return {known, raw: known ? raw : null, ceiling, reason, canSave: known && ceiling >= 1};
     }
-    // A session without saved limits starts from the Host value it inherits; the
-    // same effective ceiling bounds the input and the save validation.
-    function hostLimitDefaults(host) {
-      return {maxDepth: String(host && Number.isSafeInteger(host.maxDepth) ? host.maxDepth : 0), maxActive: String(hostCapacity(host).ceiling)};
-    }
     function repoName(url) {
       const match = typeof url === 'string' ? url.match(/^https:\/\/github\.com\/([^/?#]+)\/([^/?#]+?)\/?$/) : null;
       return match ? `${match[1]}/${match[2]}` : '';
@@ -454,7 +342,11 @@ window.__ModuleLoader__.load({
     function strategyDraftOf(strategy, snap) {
       const type = strategy ? (strategy.type === 'inherit' ? 'fixed' : strategy.type) : 'fixed';
       const allModels = new Set((strategy && strategy.models || []).map(keyOf));
-      const fixedRoute = strategy && strategy.type === 'fixed' ? keyOf({ provider: strategy.fixedProvider, model: strategy.fixedModel }) : (allModels.size ? [...allModels][0] : '');
+      // A fixed strategy whose target left the pool carries no model and no
+      // route: the empty target must not become a phantom ["",""] choice.
+      const fixedRoute = strategy && strategy.type === 'fixed' && strategy.fixedProvider
+        ? keyOf({ provider: strategy.fixedProvider, model: strategy.fixedModel })
+        : (allModels.size ? [...allModels][0] : '');
       const models = type === 'fixed' ? new Set(fixedRoute ? [fixedRoute] : []) : allModels;
       // F-56: a new draft pre-fills a typed default name (固-N / 灵-N, counted
       // over the strategies of the same type, skipping taken names). Editing an
@@ -480,7 +372,8 @@ window.__ModuleLoader__.load({
       while (taken.has(prefix + n)) n += 1;
       return prefix + n;
     }
-    function assertSnapshotShape(snap, sessionId) {      if (!snap || typeof snap !== 'object' || snap.sessionId !== sessionId) {
+    function assertSnapshotShape(snap, sessionId) {
+      if (!snap || typeof snap !== 'object' || snap.sessionId !== sessionId) {
         const error = new Error(snap && snap.sessionId ? 'stale-session' : 'bad-snapshot');
         error.code = snap && snap.sessionId ? 'staleResponse' : 'badResponse';
         throw error;
@@ -504,6 +397,21 @@ window.__ModuleLoader__.load({
       // Package metadata is additive: older Host snapshots omit it entirely.
       if (snap.version !== undefined && typeof snap.version !== 'string') throw new Error('bad-snapshot');
       if (snap.repository !== undefined && (typeof snap.repository !== 'string' || !/^https:\/\//.test(snap.repository))) throw new Error('bad-snapshot');
+      // F-66: the effective layer label is optional but typed when present.
+      if (snap.effective !== undefined && snap.effective !== null) {
+        if (typeof snap.effective !== 'object' || Array.isArray(snap.effective)
+          || !['session', 'project', 'host', 'off'].includes(snap.effective.source)) throw new Error('bad-snapshot');
+      }
+      // F-66: the scope view carries the switch, the two record revisions and
+      // the two pointers. Every field stays optional so older Hosts remain readable.
+      if (snap.scope !== undefined && snap.scope !== null) {
+        if (typeof snap.scope !== 'object' || Array.isArray(snap.scope)) throw new Error('bad-snapshot');
+        if (snap.scope.pluginOn !== undefined && typeof snap.scope.pluginOn !== 'boolean') throw new Error('bad-snapshot');
+        if (snap.scope.libraryRevision !== undefined && !whole(snap.scope.libraryRevision)) throw new Error('bad-snapshot');
+        if (snap.scope.sessionRevision !== undefined && !whole(snap.scope.sessionRevision)) throw new Error('bad-snapshot');
+        if (snap.scope.sessionStrategyId !== undefined && typeof snap.scope.sessionStrategyId !== 'string') throw new Error('bad-snapshot');
+        if (snap.scope.projectStrategyId !== undefined && typeof snap.scope.projectStrategyId !== 'string') throw new Error('bad-snapshot');
+      }
       const policy = snap.policy;
       if (!policy || typeof policy.enabled !== 'boolean' || !['inherit', 'fixed', 'auto'].includes(policy.mode) || !Array.isArray(policy.models)) throw new Error('bad-snapshot');
       const management = snap.management;
@@ -519,6 +427,9 @@ window.__ModuleLoader__.load({
         // F-59: the Host marks a strategy it disabled because its references
         // left the pool. The field is optional so older Host snapshots stay valid.
         if (strategy.poolRemovalStop !== undefined && typeof strategy.poolRemovalStop !== 'boolean') throw new Error('bad-snapshot');
+        // F-66: a fixed strategy with no usable model cannot run. Optional for
+        // older Hosts.
+        if (strategy.blocked !== undefined && typeof strategy.blocked !== 'boolean') throw new Error('bad-snapshot');
       }
       if (management.limits !== null && management.limits !== undefined) {
         if (!whole(management.limits.maxDepth) || !Number.isSafeInteger(management.limits.maxActive)) throw new Error('bad-snapshot');
@@ -565,13 +476,14 @@ window.__ModuleLoader__.load({
 
         function PolicySession({ sessionId, t, visible, tabSignal }) {
           const prefix = useId();
-          const [ui, setUi] = useState({ snap: null, page: 'strategies', detail: null, poolDraft: null, limitDraft: null, strategyDraft: null, modelDraft: null, busy: null, error: null, notice: null, noticeKind: '', conflict: false, mustRefresh: false, lastActiveId: null, lastDefault: null });
+          const [ui, setUi] = useState({ snap: null, page: 'policy', view: null, viewStack: [], poolDraft: null, poolPreview: null, strategyDraft: null, modelDraft: null, busy: null, error: null, notice: null, noticeKind: '', conflict: false, mustRefresh: false });
           const uiRef = useRef(ui);
           const operation = useRef(null);
           const serial = useRef(0);
           const alive = useRef(false);
           const attempted = useRef(false);
           const wasVisible = useRef(visible);
+          const previewSerial = useRef(0);
           const commit = useCallback((update) => {
             const next = typeof update === 'function' ? update(uiRef.current) : update;
             uiRef.current = next;
@@ -609,34 +521,24 @@ window.__ModuleLoader__.load({
           }, [tabSignal]);
 
           const draftsFrom = useCallback((snap) => {
-            if (!snap) return { poolDraft: null, limitDraft: null, strategyDraft: null, modelDraft: null, detail: null };
+            if (!snap) return { poolDraft: null, strategyDraft: null, modelDraft: null };
             const entries = new Map(snap.management.pool.map((entry) => [keyOf(entry), { provider: entry.provider, model: entry.model, purpose: entry.purpose || '', note: entry.note || '' }]));
-            const limits = snap.management.limits;
             return {
               poolDraft: { keys: new Set(entries.keys()), entries },
-              limitDraft: limits ? { maxDepth: String(limits.maxDepth), maxActive: String(limits.maxActive) } : hostLimitDefaults(snap.host),
-              strategyDraft: null, modelDraft: null, detail: null,
+              strategyDraft: null, modelDraft: null,
             };
           }, []);
           const dirtyOf = (state) => {
             const snap = state.snap;
             if (!snap) return false;
             if (state.poolDraft && !sameRouteSet(state.poolDraft.keys, new Set(snap.management.pool.map(keyOf)))) return true;
-            const limits = snap.management.limits;
-            const limitBaseline = limits ? { maxDepth: String(limits.maxDepth), maxActive: String(limits.maxActive) } : hostLimitDefaults(snap.host);
-            if (state.limitDraft && (state.limitDraft.maxDepth !== limitBaseline.maxDepth || state.limitDraft.maxActive !== limitBaseline.maxActive)) return true;
             if (state.strategyDraft?.dirty) return true;
             if (state.modelDraft?.dirty) return true;
             return false;
           };
 
-          function noticeFor(key, snap, state, reset) {
-            const values = {};
-            if (key === 'savedStrategy') values.name = state.strategyDraft?.name?.trim() || reset.name || '';
-            else if (key === 'poolSaved') values.count = snap.management.pool.length;
-            else if (key === 'limitsSaved') { values.depth = snap.management.limits?.maxDepth ?? ''; values.active = snap.management.limits?.maxActive ?? ''; }
-            else values.name = reset.name || (reset.id ? (snap.management.strategies.find((row) => row.id === reset.id)?.name || '') : '');
-            return fmt(t(key), values);
+          function noticeFor(key, reset) {
+            return fmt(t(key), { name: reset.name || '' });
           }
 
           const request = useCallback(async (body, signal) => {
@@ -674,10 +576,7 @@ window.__ModuleLoader__.load({
                 const kept = dirtyOf(state);
                 const patch = {
                   snap, busy: null, conflict: false, mustRefresh: false, error: null, noticeKind: '',
-                  lastActiveId: snap.management.active?.strategyId || state.lastActiveId || null,
-                  lastDefault: snap.defaultSetting.snapshot || state.lastDefault || null,
                 };
-                if (kind === 'read' && reset.retarget) return {...state,...patch,...draftsFrom(snap),detail:null,strategyDraft:null,modelDraft:null,lastActiveId:snap.management.active?.strategyId || null};
                 if (kind === 'read') {
                   patch.notice = kept ? t('draftPreserved') : null;
                   return kept ? { ...state, ...patch } : { ...state, ...patch, ...draftsFrom(snap) };
@@ -687,55 +586,43 @@ window.__ModuleLoader__.load({
                 if (reset.notice === null) notice = null;
                 else {
                   const key = reset.notice || 'refreshed';
-                  if ((key === 'savedStrategy' || key === 'savedActive') && state.snap && snap.revision === state.snap.revision) notice = t('noChanges');
-                  else if (key === 'poolSaved') {
+                  if (key === 'poolSaved') {
                     // F-59: a pool save is never blocked by strategy references.
                     // The Host recomputes the effective content and the panel
-                    // reports the affected strategies as counts (the details stay
-                    // on the cards and in the editor).
+                    // reports the affected strategies by name.
                     const impacts = poolRemovalImpacts(state.snap, snap);
                     notice = impacts.total
                       ? fmt(t('poolSavedAffected'), {
-                        count: snap.management.pool.length, affected: impacts.total,
-                        narrowed: impacts.narrowed, stopped: impacts.stopped, adjust: impacts.adjust,
+                        list: impacts.affected.map((row) => fmt(row.blocked ? t('poolImpactBlockedName') : t('poolImpactNarrowedName'), { name: row.name })).join('、'),
                       })
-                      : fmt(t('poolSaved'), { count: snap.management.pool.length });
+                      : t('poolSaved');
                     if (impacts.total) noticeKind = 'warn';
-                  } else notice = noticeFor(key, snap, state, reset);
+                  } else notice = noticeFor(key, reset);
                 }
                 patch.notice = notice;
                 patch.noticeKind = noticeKind;
-                if (reset.sync) {
-                  // F-50: refresh only revalidates. The fresh snapshot carries the
-                  // live authorization/availability; unsupported candidates are
-                  // reported as kept (the panel sinks them) instead of removed.
-                  const stale = snap.candidates.filter((row) => !row.authorized || !row.available);
-                  patch.notice = stale.length
-                    ? fmt(t('poolSynced'), { count: stale.length, names: stale.map((row) => row.name || row.model).join('、') })
-                    : t('poolSyncedNone');
-                  patch.noticeKind = stale.length ? 'warn' : '';
+                if (reset.closeView) {
+                  // F-66: a completed pick or save returns to the list it came
+                  // from; the draft is dropped with the view.
+                  patch.view = state.viewStack[state.viewStack.length - 1] || null;
+                  patch.viewStack = state.viewStack.slice(0, -1);
                 }
                 if (!kept) return { ...state, ...patch, ...draftsFrom(snap) };
-                if (reset.strategy) {
-                  const draft = state.strategyDraft;
-                  const saved = (draft?.id ? snap.management.strategies.find((row) => row.id === draft.id) : null)
-                    || snap.management.strategies.find((row) => row.name === (draft?.name || '').trim());
-                  patch.strategyDraft = saved ? strategyDraftOf(saved, snap) : null;
-                  patch.detail = saved ? { kind: 'strategy', id: saved.id } : null;
-                }
                 if (reset.pool) patch.poolDraft = draftsFrom(snap).poolDraft;
                 if (reset.model) {
                   const currentModel = state.modelDraft;
                   const entry = currentModel ? snap.management.pool.find((row) => sameRoute(row, currentModel)) : null;
                   patch.modelDraft = entry ? { ...entry, name: entry.name || entry.model, purpose: entry.purpose || '', note: entry.note || '', dirty: false } : null;
-                  if (!entry) patch.detail = null;
-                  else if (state.poolDraft) {
+                  if (entry && state.poolDraft) {
                     const entries = new Map(state.poolDraft.entries);
                     entries.set(keyOf(entry), { provider: entry.provider, model: entry.model, purpose: entry.purpose || '', note: entry.note || '' });
                     patch.poolDraft = { keys: new Set(state.poolDraft.keys), entries };
                   }
                 }
-                if (reset.limits) patch.limitDraft = draftsFrom(snap).limitDraft;
+                if (reset.closeView) {
+                  patch.strategyDraft = null;
+                  patch.modelDraft = null;
+                }
                 return { ...state, ...patch };
               });
             } catch (error) {
@@ -770,33 +657,40 @@ window.__ModuleLoader__.load({
 
           const read = () => void perform('read');
           function capacityBlockMessage(action) {
-            if (!snap) return '';
-            if (!['strategy.enable', 'limits.save'].includes(action)) return '';
-            if (!capacity.known) return t('hostCapacityUnknownBlocked');
-            if (action === 'limits.save' && !capacity.canSave) return t('hostCapacityZero');
-            if (action === 'strategy.enable' && savedLimitsOver) {
-              const limits = snap.management.limits;
-              return fmt(t('hostLimitBlocked'), {
-                depth: limits.maxDepth, active: limits.maxActive,
-                ceilingDepth: snap.host.maxDepth, ceilingActive: capacity.raw,
-              });
-            }
+            const current = uiRef.current.snap;
+            if (!current) return '';
+            if (action !== 'strategy.enable') return '';
+            const cap = hostCapacity(current.host);
+            // F-66 (0.5.0): limits follow the Host — a saved limit above the
+            // Host ceiling clamps at admission and no longer blocks the choice.
+            if (!cap.known) return t('hostCapacityUnknownBlocked');
             return '';
           }
-          const mutation = (action, extra, reset) => {
-            const snap = uiRef.current.snap;
-            if (!snap || !snap.canEdit || uiRef.current.conflict || uiRef.current.mustRefresh) return;
+          const mutation = (action, extra = {}, reset = {}) => {
+            const current = uiRef.current;
+            const snap = current.snap;
+            // One write at a time: a second click while a write is in flight
+            // is dropped instead of queued, so a double click sends one write.
+            if (!snap || !snap.canEdit || current.busy || current.conflict || current.mustRefresh) return;
             const blocked = capacityBlockMessage(action);
             if (blocked) {
               commit((state) => ({ ...state, error: { message: blocked }, notice: null }));
               return;
             }
-            // F-61: the pool has its own version counter.
-            const poolAction = action.startsWith('pool.');
+            // F-66: the record a write lands in decides its version. Session
+            // writes (the switch, a selection) carry the session record's own
+            // version; content writes (strategies, pool, cards, the project
+            // pointer) carry the shared library's version. A pick names the
+            // record it writes itself, so it carries that version.
+            const scopeView = snap.scope || {};
+            const libraryRevision = Number.isSafeInteger(scopeView.libraryRevision) ? scopeView.libraryRevision : snap.revision;
+            const sessionRevision = Number.isSafeInteger(scopeView.sessionRevision) ? scopeView.sessionRevision : snap.revision;
+            const sessionAction = action === 'plugin.toggle' || action === 'strategy.enable' || action === 'strategy.close' || action === 'scope.effective';
+            const revision = sessionAction ? sessionRevision : libraryRevision;
             void perform(action, {
               action,
-              expectedRevision: snap.revision,
-              ...(poolAction ? { expectedPoolRevision: snap.management?.poolRevision ?? snap.revision } : {}),
+              expectedRevision: revision,
+              ...(action === 'pool.save' ? { expectedPoolRevision: libraryRevision } : {}),
               ...extra,
             }, reset);
           };
@@ -810,23 +704,39 @@ window.__ModuleLoader__.load({
             commit((state) => ({ ...state, busy: null, mustRefresh: state.mustRefresh || active.kind !== 'read', notice: t(active.kind === 'read' ? 'readCancelled' : 'writeCancelled'), noticeKind: '' }));
           };
 
-          function openStrategy(id) {
+          // F-66: page and view navigation. `view` is the open sub-page (pick,
+          // edit or card); `viewStack` remembers the list each view came from so
+          // an editor returns to the list it was opened from.
+          function openPick(scope) {
+            commit((state) => ({ ...state, viewStack: [...state.viewStack, state.view], view: { kind: 'pick', scope }, error: null, notice: null, noticeKind: '' }));
+          }
+          function effectiveScope() {
+            const source = uiRef.current.snap?.effective?.source;
+            return source === 'project' ? 'project' : 'session';
+          }
+          function openEdit(id, pickScope) {
             const snap = uiRef.current.snap;
+            if (!snap) return;
             const strategy = id ? snap.management.strategies.find((row) => row.id === id) : null;
             if (id && !strategy) return;
-            commit((state) => ({ ...state, detail: { kind: 'strategy', id: strategy?.id || null }, strategyDraft: strategyDraftOf(strategy, snap), error: null, notice: null, noticeKind: '' }));
+            const source = { kind: 'pick', scope: pickScope || effectiveScope() };
+            commit((state) => ({ ...state, viewStack: [...state.viewStack, source], view: { kind: 'edit' }, strategyDraft: strategyDraftOf(strategy, snap), modelDraft: null, error: null, notice: null, noticeKind: '' }));
+          }
+          function back() {
+            if (!discardIfDirty()) return;
+            commit((state) => ({ ...state, view: state.viewStack[state.viewStack.length - 1] || null, viewStack: state.viewStack.slice(0, -1), strategyDraft: null, modelDraft: null, error: null, notice: null, noticeKind: '' }));
           }
           function closeDetail() {
-            commit((state) => ({ ...state, detail: null, strategyDraft: null, modelDraft: null, error: null, notice: null, noticeKind: '' }));
+            commit((state) => ({ ...state, view: null, viewStack: [], strategyDraft: null, modelDraft: null, error: null, notice: null, noticeKind: '' }));
           }
           function discardIfDirty() {
             if (uiRef.current.strategyDraft?.dirty || uiRef.current.modelDraft?.dirty) return window.confirm(t('discard'));
             return true;
           }
           function goPage(page) {
-            if (page === uiRef.current.page && !uiRef.current.detail) return;
+            if (page === uiRef.current.page && !uiRef.current.view) return;
             if (!discardIfDirty()) return;
-            commit((state) => ({ ...state, page, detail: null, strategyDraft: null, modelDraft: null, error: null, notice: null, noticeKind: '' }));
+            commit((state) => ({ ...state, page, view: null, viewStack: [], strategyDraft: null, modelDraft: null, error: null, notice: null, noticeKind: '' }));
           }
 
           function editStrategyField(field, value) {
@@ -908,13 +818,19 @@ window.__ModuleLoader__.load({
               const blocked = capacityBlockMessage('strategy.enable');
               if (blocked) { commit((state) => ({ ...state, error: { message: blocked }, notice: null })); return; }
             }
-            mutation('strategy.save', { strategy: strategyBody() }, { strategy: true, notice: isActive ? 'savedActive' : 'savedStrategy' });
+            mutation('strategy.save', { strategy: strategyBody() }, { closeView: true, notice: 'saveDone' });
+          }
+          function deleteStrategyDraft() {
+            const draft = uiRef.current.strategyDraft;
+            if (!draft?.id) return;
+            if (!window.confirm(fmt(t('deleteConfirm'), { name: draft.name }))) return;
+            mutation('strategy.delete', { id: draft.id }, { closeView: true, notice: 'deletedNotice', name: draft.name });
           }
           function loadServer() {
             operation.current?.controller.abort();
             operation.current = null;
             serial.current += 1;
-            commit((state) => ({ ...state, conflict: false, error: null, mustRefresh: false, strategyDraft: null, modelDraft: null }));
+            commit((state) => ({ ...state, conflict: false, error: null, mustRefresh: false, strategyDraft: null, modelDraft: null, view: null, viewStack: [] }));
             void perform('read');
           }
           function openModel(key) {
@@ -924,7 +840,7 @@ window.__ModuleLoader__.load({
             const candidate = snap.candidates.find((row) => keyOf(row) === key);
             if (!entry && !candidate) return;
             const name = entry?.name || candidate?.name || candidate?.model;
-            commit((state) => ({ ...state, detail: { kind: 'model', key }, modelDraft: { provider: candidate?.provider ?? entry?.provider, model: candidate?.model ?? entry?.model, name, purpose: (candidate?.savedCard ?? entry)?.purpose || '', note: (candidate?.savedCard ?? entry)?.note || '', source: (candidate?.savedCard ?? entry)?.source || '', dirty: false }, error: null, notice: null, noticeKind: '' }));
+            commit((state) => ({ ...state, viewStack: [...state.viewStack, state.view], view: { kind: 'card', key }, modelDraft: { provider: candidate?.provider ?? entry?.provider, model: candidate?.model ?? entry?.model, name, purpose: (candidate?.savedCard ?? entry)?.purpose || '', note: (candidate?.savedCard ?? entry)?.note || '', source: (candidate?.savedCard ?? entry)?.source || '', dirty: false }, error: null, notice: null, noticeKind: '' }));
           }
           function saveModelNote() {
             const draft = uiRef.current.modelDraft;
@@ -954,56 +870,6 @@ window.__ModuleLoader__.load({
               return { ...state, poolDraft: { keys, entries } };
             });
           }
-          function selectAllPool() {
-            commit((state) => {
-              if (!state.poolDraft) return state;
-              // F-50: select-all offers the available candidates as the draft —
-              // unavailable ones are not silently added, and stale entries that
-              // were kept in the pool are deselected with the rest.
-              const keys = new Set();
-              const entries = new Map(state.poolDraft.entries);
-              for (const candidate of state.snap.candidates) {
-                if (!candidate.authorized || !candidate.available) continue;
-                if (keys.size >= 24) break;
-                const key = keyOf(candidate); keys.add(key);
-                if (!entries.has(key)) entries.set(key, { provider: candidate.provider, model: candidate.model, purpose: (candidate.description || '').slice(0, 500), note: '' });
-              }
-              return { ...state, poolDraft: { keys, entries } };
-            });
-          }
-          function clearAllPool() {
-            commit((state) => state.poolDraft ? { ...state, poolDraft: { keys: new Set(), entries: new Map(state.poolDraft.entries) } } : state);
-          }
-          // F-57: provider-scoped select/clear for the grouped pool view. Same
-          // rules as the global actions: unavailable candidates are not added
-          // (kept stale ones only ever lose their check), the 24-cap holds, and
-          // only this provider's rows change.
-          function selectProviderPool(provider) {
-            commit((state) => {
-              if (!state.poolDraft) return state;
-              const keys = new Set(state.poolDraft.keys);
-              const entries = new Map(state.poolDraft.entries);
-              for (const candidate of state.snap.candidates) {
-                if (candidate.provider !== provider) continue;
-                if (!candidate.authorized || !candidate.available) continue;
-                if (keys.size >= 24) break;
-                const key = keyOf(candidate);
-                keys.add(key);
-                if (!entries.has(key)) entries.set(key, { provider: candidate.provider, model: candidate.model, purpose: (candidate.description || '').slice(0, 500), note: '' });
-              }
-              return { ...state, poolDraft: { keys, entries } };
-            });
-          }
-          function clearProviderPool(provider) {
-            commit((state) => {
-              if (!state.poolDraft) return state;
-              const keys = new Set(state.poolDraft.keys);
-              for (const candidate of state.snap.candidates) {
-                if (candidate.provider === provider) keys.delete(keyOf(candidate));
-              }
-              return { ...state, poolDraft: { keys, entries: new Map(state.poolDraft.entries) } };
-            });
-          }
           function savePool() {
             const snap = uiRef.current.snap; const pool = uiRef.current.poolDraft;
             if (!snap || !pool) return;
@@ -1018,136 +884,94 @@ window.__ModuleLoader__.load({
             // references a removed entry. The Host recomputes the effective
             // content in the same write (narrowed to the remaining references,
             // or disabled when the last reference / fixed target is gone); the
-            // panel reports the outcome in the save notice and on the cards.
+            // panel reports the outcome in the save notice and the pre-save
+            // preview.
             const order = [...snap.candidates.map(keyOf), ...[...pool.keys].filter((key) => !snap.candidates.some((row) => keyOf(row) === key))];
             const entries = order.filter((key) => pool.keys.has(key)).map((key) => pool.entries.get(key) || (() => { const [provider, model] = JSON.parse(key); return { provider, model, purpose: '', note: '' }; })());
             mutation('pool.save', { pool: entries }, { pool: true, notice: 'poolSaved' });
           }
-          function syncPool() {
-            // F-50: refresh only revalidates — nothing is removed and nothing is
-            // confirmed. The fresh snapshot returned by the Host carries the live
-            // authorization/availability; perform() reports the kept stale
-            // candidates from it.
-            mutation('pool.sync', {}, { pool: true, notice: 'poolSynced', sync: true });
-          }
-          function saveLimits() {
-            const draft = uiRef.current.limitDraft; const snap = uiRef.current.snap;
-            if (!draft || !snap) return;
-            const blocked = capacityBlockMessage('limits.save');
-            if (blocked) {
-              commit((state) => ({ ...state, error: { message: blocked } }));
-              focusEl(document.getElementById(idFor('limActive')));
-              return;
-            }
-            const depth = Number(draft.maxDepth); const active = Number(draft.maxActive);
-            const maxDepth = snap.host.maxDepth;
-            const maxActive = capacity.known ? capacity.ceiling : PLUGIN_MAX_ACTIVE;
-            if (!Number.isInteger(depth) || depth < 0 || depth > maxDepth) {
-              commit((state) => ({ ...state, error: { message: fmt(t('errDepth'), { max: maxDepth }) } }));
-              focusEl(document.getElementById(idFor('limDepth')));
-              return;
-            }
-            if (!Number.isInteger(active) || active < 1 || active > maxActive) {
-              commit((state) => ({ ...state, error: { message: fmt(t('errActive'), { max: maxActive }) } }));
-              focusEl(document.getElementById(idFor('limActive')));
-              return;
-            }
-            mutation('limits.save', { limits: { maxDepth: depth, maxActive: active } }, { limits: true, notice: 'limitsSaved' });
-          }
-          function warn(message) {
-            commit((state) => ({ ...state, error: null, notice: message, noticeKind: 'warn' }));
-          }
-          function closeActive() {
-            const current = uiRef.current.snap?.management.active;
+          // F-66: the pre-save impact preview. The Host computes it (read-only);
+          // the panel never recomputes the impact itself.
+          const refreshPreview = useCallback(async (keys) => {
+            const current = uiRef.current.snap;
             if (!current) return;
-            commit((state) => ({ ...state, lastActiveId: current.strategyId }));
-            mutation('strategy.close', {}, { notice: null });
-          }
-          function restoreActive() {
-            const snap = uiRef.current.snap;
-            const id = uiRef.current.lastActiveId;
-            const target = id && snap ? snap.management.strategies.find((row) => row.id === id) : null;
-            if (!target) { warn(t('warningNoActiveRestore')); return; }
-            if (target.type === 'inherit') { warn(t('warningNoLegacy')); return; }
-            if (target.needsAdjust) { warn(fmt(t('warningNeedsAdjust'), { name: target.name })); return; }
-            if (target.pendingRecovery) {
-              const pendingNames = (target.models || []).filter((route) => {
-                if (!snap.management.pool.some((entry) => keyOf(entry) === keyOf(route))) return false;
-                const candidate = snap.candidates.find((row) => keyOf(row) === keyOf(route));
-                return !candidate?.authorized || !candidate?.available;
-              }).map((route) => modelName(route));
-              warn(fmt(t('warningPendingRecovery'), { name: target.name, models: [...new Set(pendingNames)].join('、') }));
-              return;
-            }
-            const blocked = capacityBlockMessage('strategy.enable');
-            if (blocked) { warn(blocked); return; }
-            mutation('strategy.enable', { id: target.id }, { notice: null });
-          }
-          // F-58: turn the project scope on or off. The Host copies this
-          // session's library into the shared project record when it is turned
-          // on, and keeps that record when it is turned off again.
-          function toggleScope(checked) {
-            const current = uiRef.current;
-            if (!current.snap || !current.snap.canEdit || current.conflict || current.mustRefresh) return;
-            mutation('scope.save', { scope: checked ? 'project' : 'session' }, { notice: null });
-          }
-          function clearDefault() {
-            const current = uiRef.current;
-            const snap = current.snap;
-            if (!snap || !snap.canEdit || current.conflict || current.mustRefresh) return;
-            if (snap.defaultSetting.snapshot && !current.lastDefault) {
-              commit((state) => ({ ...state, lastDefault: snap.defaultSetting.snapshot }));
-            }
-            // default.clear accepts only the default revision; the Host rejects
-            // an unexpected expectedRevision on this action.
-            void perform('default.clear', { action: 'default.clear', expectedDefaultRevision: snap.defaultSetting.revision }, { notice: null });
-          }
-          function toggleDefault(on) {
+            const generation = ++previewSerial.current;
+            const pool = [...keys].map((key) => { const [provider, model] = JSON.parse(key); return { provider, model }; });
+            try {
+              const reply = await ctx.remote.commands.execute(sessionId, '/subagent-policy ' + JSON.stringify({ action: 'pool.preview', pool }), [], undefined);
+              if (generation !== previewSerial.current || !alive.current) return;
+              const value = reply?.value?.result;
+              if (!value || value.kind !== 'success') return;
+              let parsed = {};
+              try { parsed = JSON.parse(value.text) || {}; } catch { parsed = {}; }
+              const narrowed = Array.isArray(parsed.narrowed) ? parsed.narrowed.filter((name) => typeof name === 'string') : [];
+              const blocked = Array.isArray(parsed.blocked) ? parsed.blocked.filter((name) => typeof name === 'string') : [];
+              commit((state) => ({ ...state, poolPreview: { narrowed, blocked } }));
+            } catch { /* the preview is advisory; a failure keeps the last result. */ }
+          }, [sessionId]);
+
+          // F-66: the plugin's own switch. Off means the Host decides; the
+          // backend clears the session pointer in the same write, so turning it
+          // on again follows the project.
+          function togglePlugin(on) {
             const snap = uiRef.current.snap;
             if (!snap) return;
-            if (!on) {
-              if (!snap.defaultSetting.snapshot) return;
-              clearDefault();
-              return;
-            }
-            if (snap.defaultSetting.snapshot) return;
-            const remembered = uiRef.current.lastDefault;
-            const source = remembered?.sourceId ? snap.management.strategies.find((row) => row.id === remembered.sourceId) : null;
-            if (!source) { warn(t('warningNoDefaultRestore')); return; }
-            mutation('strategy.default', { expectedDefaultRevision: snap.defaultSetting.revision, id: source.id }, { notice: null });
+            mutation('plugin.toggle', { pluginOn: on }, { notice: on ? 'pluginOnNotice' : 'pluginOffNotice' });
           }
-          function setDefault(id) {
+          // F-66: the pick action of the list. Inside a workspace the pick
+          // writes the pointer of that layer AND hands the decision of this
+          // session to it, so the click takes effect at once; the other layer
+          // is never written. The version travels with the record the picked
+          // layer writes: the session record for the session, the shared
+          // library for the project. Outside a workspace the session's own
+          // library is the activity library, so the pick enables the strategy
+          // there.
+          function useStrategy(scope, id) {
             const snap = uiRef.current.snap;
             if (!snap) return;
-            mutation('strategy.default', { expectedDefaultRevision: snap.defaultSetting.revision, id }, { notice: null });
+            const scopeView = snap.scope || {};
+            // The plugin switch decides whether a pick can take effect at all;
+            // with it off the Host decides, so the panel sends no pick.
+            if (scopeView.pluginOn === false) return;
+            if (scope === 'project') {
+              mutation('scope.pick', { scope: 'project', id, expectedRevision: Number.isSafeInteger(scopeView.libraryRevision) ? scopeView.libraryRevision : snap.revision }, { closeView: true, notice: 'useProjectDone' });
+            } else if (scopeView.project) {
+              mutation('scope.pick', { scope: 'session', id, expectedRevision: Number.isSafeInteger(scopeView.sessionRevision) ? scopeView.sessionRevision : snap.revision }, { closeView: true, notice: 'useSessionDone' });
+            } else {
+              mutation('strategy.enable', { id }, { closeView: true, notice: 'useSessionDone' });
+            }
           }
 
           const snap = ui.snap;
           const page = ui.page;
           const draft = ui.strategyDraft;
           const busy = Boolean(ui.busy);
-          const capacity = hostCapacity(snap && snap.host);
-          const savedLimits = snap?.management?.limits || null;
-          const savedLimitsOver = Boolean(savedLimits && snap && (savedLimits.maxDepth > snap.host.maxDepth || (capacity.known && savedLimits.maxActive > capacity.raw)));
           const editable = Boolean(snap?.canEdit) && !busy && !ui.conflict && !ui.mustRefresh;
+          const scopeView = (snap && snap.scope) || {};
+          const pluginOn = scopeView.pluginOn !== false;
+          const libraryRevision = Number.isSafeInteger(scopeView.libraryRevision) ? scopeView.libraryRevision : (snap?.revision ?? 0);
+          const strategyById = (id) => snap?.management.strategies.find((row) => row.id === id) || null;
+          const active = snap?.management.active || null;
+          const effectiveSource = snap && snap.effective && typeof snap.effective.source === 'string' ? snap.effective.source : (pluginOn ? 'host' : 'off');
+          const inWorkspace = Boolean(scopeView.project);
+          // The preview follows the draft: every membership change asks the
+          // Host what saving would do, and only the latest answer is kept.
+          const poolKeySig = ui.poolDraft ? [...ui.poolDraft.keys].sort().join('|') : '';
+          useEffect(() => {
+            if (page === 'pool' && ui.poolDraft) void refreshPreview(ui.poolDraft.keys);
+          }, [poolKeySig, page, refreshPreview]);
           const titleRefs = useRef({});
           const titleRef = (name) => (element) => { if (element) titleRefs.current[name] = element; else delete titleRefs.current[name]; };
           useEffect(() => {
             if (!snap) return;
-            if (ui.detail?.kind === 'strategy') focusEl(titleRefs.current.strategyDetail);
-            else if (ui.detail?.kind === 'model') focusEl(titleRefs.current.modelDetail);
-            else focusEl(titleRefs.current[page]);
-          }, [page, ui.detail, snap?.revision]);
+            if (ui.view?.kind === 'edit') focusEl(titleRefs.current.edit);
+            else if (ui.view?.kind === 'card') focusEl(titleRefs.current.card);
+            else if (ui.view?.kind === 'pick') focusEl(titleRefs.current.pick);
+            else focusEl(titleRefs.current[ui.page]);
+          }, [ui.page, ui.view, snap?.revision]);
 
           const button = (label, handler, options = {}) => h('button', { type: 'button', onClick: handler, disabled: options.disabled, className: options.className, title: options.title, 'aria-label': options.aria || label }, label);
-          const badge = (label, kind = '') => h('span', { className: `lezsp-badge ${kind}`.trim() }, label);
           const banner = (content, kind = '') => h('div', { className: `lezsp-banner ${kind}`.trim(), role: kind === 'err' ? 'alert' : 'status' }, content);
-          const hostCapacityNotice = () => {
-            if (!snap || capacity.known) return null;
-            return h('div', { className: 'lezsp-banner warn', role: 'status' },
-              h('p', null, t('hostCapacityUnknown')),
-              capacity.reason ? h('p', { className: 'lezsp-muted' }, fmt(t('hostCapacityReason'), { reason: capacity.reason })) : null);
-          };
           const formatTime = (value) => {
             if (!value) return '—';
             const date = new Date(value);
@@ -1156,26 +980,18 @@ window.__ModuleLoader__.load({
             return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
           };
           const typeLabel = (type) => type === 'fixed' ? t('typeFixed') : type === 'auto' ? t('typeAuto') : t('legacyBadge');
-          // F-58: the scope state travels with the snapshot. A missing scope
-          // object means an older Host: the panel then keeps the session scope.
-          const scope = (snap && snap.scope) || { available: false, applied: false, project: null, reason: '' };
-          const strategyById = (id) => snap?.management.strategies.find((row) => row.id === id) || null;
-          const active = snap?.management.active || null;
-          const activeStrategy = active ? strategyById(active.strategyId) : null;
-          const activeTarget = active ? (active.snapshot.type === 'fixed'
-            ? (() => { const info = (active.snapshot.modelsInfo || []).find((row) => row.provider === active.snapshot.fixedProvider && row.model === active.snapshot.fixedModel); return info?.name || active.snapshot.fixedModel; })()
-            : (active.snapshot.models || []).length) : null;
-
           function modelName(route) {
             const found = snap?.management.pool.find((row) => sameRoute(row, route)) || snap?.candidates.find((row) => sameRoute(row, route));
             return found?.name || route?.model || '';
           }
-          // F-59: the effective content of the enabled strategy. The Host
-          // narrows it to the references that are still in the pool; the saved
-          // strategy keeps its own references and is never rewritten.
-          function effectiveNames(snapshot) {
-            const info = new Map((snapshot?.modelsInfo || []).map((row) => [keyOf(row), row.name || row.model]));
-            return (snapshot?.models || []).map((route) => info.get(keyOf(route)) || route?.model || '');
+          function pendingNames(strategy) {
+            if (!snap) return [];
+            const poolKeys = new Set(snap.management.pool.map(keyOf));
+            return [...new Set((strategy.models || []).filter((route) => {
+              if (!poolKeys.has(keyOf(route))) return false;
+              const row = snap.candidates.find((item) => keyOf(item) === keyOf(route));
+              return !row?.authorized || !row?.available;
+            }).map((route) => modelName(route)))].filter(Boolean);
           }
 
           const switchControl = (suffix, checked, disabled, aria, onChange) => h('label', { className: 'lezsp-switch' },
@@ -1191,180 +1007,98 @@ window.__ModuleLoader__.load({
             return fmt(t('reasoningLine'), { names }) + (current ? fmt(t('reasoningDefault'), { name: current.name || current.id }) : '');
           };
 
-          function strategyCard(strategy) {
-            const isActive = active?.strategyId === strategy.id;
-            const isDefault = snap.defaultSetting.snapshot?.sourceId === strategy.id;
-            const defaultStale = isDefault && (snap.defaultSetting.snapshot.version || 0) < (strategy.version || 1);
-            const adjust = Boolean(strategy.needsAdjust);
-            // F-50: pendingRecovery = references that stay in the saved pool but
-            // are not Host-authorized or cannot be resolved right now. They are
-            // kept and reported separately from outside-pool (needsAdjust).
-            const pendingRoutes = (strategy.models || []).filter((route) => {
-              if (!snap.management.pool.some((entry) => keyOf(entry) === keyOf(route))) return false;
-              const candidate = snap.candidates.find((row) => keyOf(row) === keyOf(route));
-              return !candidate?.authorized || !candidate?.available;
-            });
-            const pending = Boolean(strategy.pendingRecovery) && pendingRoutes.length > 0;
-            // F-59: references that left the saved pool. The Host marks the same
-            // condition as `needsAdjust`; the panel recomputes it because the
-            // hints name the removed models.
-            const staleRoutes = staleRefsOf(strategy, snap.management.pool);
-            const staleNames = [...new Set(staleRoutes.map((route) => modelName(route)))].join(t('listSeparator'));
-            // F-59: the Host disables a strategy whose references left the pool
-            // and marks it with `poolRemovalStop`. The marker only counts while
-            // the references are still outside the pool.
-            const stopped = Boolean(strategy.poolRemovalStop) && staleRoutes.length > 0;
-            const byProvider = new Map();
-            for (const route of strategy.models || []) {
-              const name = modelName(route);
-              if (!byProvider.has(route.provider)) byProvider.set(route.provider, []);
-              byProvider.get(route.provider).push(name);
-            }
-            const modelLines = byProvider.size
-              ? [...byProvider].map(([provider, names]) => `${provider}: ${names.join('、')}`)
-              : [t('noModelsSelected')];
-            // F-59: the effective content of the enabled strategy, straight from
-            // the Host snapshot. A narrowed snapshot holds fewer models than the
-            // saved references; the saved references stay untouched. A legacy
-            // follow strategy has no model content and shows no such row.
-            const hasEffectiveContent = Boolean(isActive) && ['fixed', 'auto'].includes(active.snapshot.type);
-            const effective = hasEffectiveContent ? effectiveNames(active.snapshot) : [];
-            const effectiveKeys = new Set((active?.snapshot?.models || []).map(keyOf));
-            const narrowed = Boolean(hasEffectiveContent && !stopped && (strategy.models || []).some((route) => !effectiveKeys.has(keyOf(route))));
-            const stateText = stopped ? t('stoppedBadge') : adjust ? t('adjustBadge') : pending ? t('pendingBadge') : isActive ? t('activeBadge') : t('stateOff');
-            const stateClass = `lezsp-state${stopped || adjust || pending ? ' warn' : isActive ? ' on' : ''}`;
-            const stopReason = strategy.type === 'fixed' ? t('poolRemovalStopFixed') : t('poolRemovalStopAuto');
-            return h('article', { key: strategy.id, className: `lezsp-card${isActive ? ' active' : ''}`, 'aria-labelledby': idFor(`strategy-${strategy.id}`), tabIndex: -1 },
-              h('p', { className: 'lezsp-card-head' },
-                h('strong', { className: 'lezsp-card-name', id: idFor(`strategy-${strategy.id}`) }, strategy.name),
-                ' · ', h('span', { className: 'lezsp-muted' }, typeLabel(strategy.type)), ' · ',
-                h('span', { className: stateClass }, stateText),
-                // F-58: the shared project record is what this card belongs to.
-                (snap.effective ? isActive && snap.management.editTarget==='project' && snap.effective.source==='project' : scope.applied) ? h(React.Fragment, null, ' · ', h('span', { className: 'lezsp-state' }, t('projectScopeBadge'))) : null,
-                isDefault ? h(React.Fragment, null, ' · ', h('span', { className: defaultStale ? 'lezsp-state warn' : 'lezsp-muted' }, defaultStale ? t('defaultStaleBadge') : t('defaultBadge'))) : null),
-              h('p', { className: 'lezsp-card-models' }, modelLines.map((line) => h('span', { key: line, className: 'lezsp-card-model-line' }, line))),
-              stopped ? h('p', { className: 'lezsp-warn' }, fmt(t('poolRemovalStopHint'), { reason: stopReason, models: staleNames }))
-                : adjust ? h('p', { className: 'lezsp-warn' }, fmt(t('poolRemovedHint'), { models: staleNames }))
-                  : pending ? h('p', { className: 'lezsp-warn' }, fmt(t('pendingRecoveryHint'), { models: [...new Set(pendingRoutes.map((route) => modelName(route)))].join('、') })) : null,
-              narrowed ? h('p', { className: 'lezsp-warn' }, fmt(t('poolNarrowedHint'), { models: effective.join(t('listSeparator')) })) : null,
-              hasEffectiveContent ? h('p', { className: 'lezsp-muted' }, fmt(active.snapshot.type === 'fixed' ? t('effectiveContentFixed') : t('effectiveContent'), { models: effective.join(t('listSeparator')), count: effective.length })) : null,
-              // F-54: the routing rules and the fallback route of an auto strategy.
-              strategy.type === 'auto' ? h('p', { className: 'lezsp-muted' }, fmt(t('routingRulesLine'), { value: strategy.strategyText || t('rulesEmpty') })) : null,
-              strategy.type === 'auto' ? h('p', { className: 'lezsp-muted' }, fmt(t('routingDefaultLine'), { value: strategy.routingDefault ? modelName(strategy.routingDefault) : t('defaultUnset') })) : null,
-              strategy.type === 'inherit' ? h('p', { className: 'lezsp-muted' }, t('legacyHint')) : null,
-              h('div', { className: 'lezsp-actions' },
-                button(t('edit'), () => openStrategy(strategy.id), { disabled: busy, aria: fmt(t('editLabel'), { name: strategy.name }) }),
-                isActive
-                  ? button(t('disable'), () => mutation('strategy.close', {}, { notice: null }), { disabled: !editable, aria: fmt(t('disableLabel'), { name: strategy.name }) })
-                  : strategy.type === 'inherit' ? null : (() => {
-                    const capacityReason = capacityBlockMessage('strategy.enable');
-                    return button(t('enable'), () => {
-                      // F-50: enabling is refused with a recovery hint instead of
-                      // being disabled; the Host still enforces the same gate.
-                      if (pending) {
-                        warn(fmt(t('warningPendingRecovery'), { name: strategy.name, models: [...new Set(pendingRoutes.map((route) => modelName(route)))].join('、') }));
-                        return;
-                      }
-                      mutation('strategy.enable', { id: strategy.id }, { notice: null });
-                    }, { disabled: !editable || adjust || Boolean(capacityReason), title: capacityReason || undefined, aria: fmt(t('enableLabel'), { name: strategy.name }) });
-                  })(),
-                button(t('setDefault'), () => setDefault(strategy.id), { disabled: !editable || strategy.type === 'inherit', aria: fmt(t('setDefaultLabel'), { name: strategy.name }) }),
-                button(t('delete'), () => {
-                  if (!window.confirm(fmt(t('deleteConfirm'), { name: strategy.name }))) return;
-                  mutation('strategy.delete', { id: strategy.id }, { notice: 'deletedNotice', name: strategy.name });
-                }, { disabled: !editable || isActive || isDefault, aria: fmt(t('deleteLabel'), { name: strategy.name }) })),
-              isActive ? h('p', { className: 'lezsp-muted' }, t('deleteActiveHint'))
-                : isDefault ? h('p', { className: 'lezsp-muted' }, t('deleteDefaultHint')) : null);
-          }
-
-          function strategiesPage() {
-            if (ui.detail?.kind === 'strategy' && draft) return strategyDetail();
-            const defaultValue = snap.defaultSetting.snapshot;
-            const valueLimits = defaultValue?.limits || null;
-            const defaultText = defaultValue
-              ? fmt(t('defaultSummary'), { name: defaultValue.name, type: typeLabel(defaultValue.type) })
-                + (valueLimits ? fmt(t('defaultLimitsInline'), { depth: valueLimits.maxDepth, active: valueLimits.maxActive }) : '')
-              : t('noDefault');
-            const defaultConflict = Boolean(valueLimits && (valueLimits.maxDepth > snap.host.maxDepth || (capacity.known && valueLimits.maxActive > capacity.raw)));
-            // The Host computes these from the stored default and the live
-            // authorization/availability lists; the panel only reports them and
-            // adds no action of its own.
-            const modelConflict = conflictRoutes(snap.defaultSetting);
-            const skipped = skippedRoutes(snap.management);
-            const coveredByConflict = new Set(modelConflict.unauthorized.map(keyOf));
-            const uncoveredSkipped = skipped.filter((route) => !coveredByConflict.has(keyOf(route)));
-            // De-duplication rule: a model already named by the default warning is
-            // not named again in the skipped banner; the skipped banner then points
-            // at the warning above. Models only recorded as skipped keep their names.
-            const skippedNames = modelConflict.unauthorized.length ? uncoveredSkipped : skipped;
-            const skippedText = skipped.length
-              ? (skippedNames.length
-                ? fmt(t('defaultSkipped'), { count: skipped.length, models: routeList(skippedNames, t('listSeparator')) })
-                : fmt(t('defaultSkippedCovered'), { count: skipped.length }))
-              : '';
+          // F-66: the home page. The effective strategy is a link into its
+          // editor; the two scope rows carry the pointers; the plugin switch is
+          // the only master control.
+          function policyPage() {
+            const sessionStrategy = strategyById(scopeView.sessionStrategyId);
+            const projectStrategy = strategyById(scopeView.projectStrategyId);
+            const activeLayer = effectiveSource === 'session' ? 'session' : effectiveSource === 'project' ? 'project' : null;
+            const effectiveName = snap.effective?.strategyName || active?.snapshot?.name || '';
+            const effectiveId = snap.effective?.strategyId || active?.strategyId || '';
+            const result = h('header', { className: `lezsp-result${pluginOn ? '' : ' lezsp-off'}` },
+              h('h2', { tabIndex: -1, ref: titleRef('policy') },
+                effectiveSource === 'session' || effectiveSource === 'project'
+                  ? h('button', { type: 'button', className: 'lezsp-linkish', onClick: () => openEdit(effectiveId, effectiveSource), 'aria-label': fmt(t('editLabel'), { name: effectiveName }) }, effectiveName)
+                  : effectiveSource === 'off' ? t('resultOff') : t('resultHost'),
+                effectiveSource === 'session' ? h('span', { className: 'lezsp-tag' }, t('tagSession'))
+                  : effectiveSource === 'project' ? h('span', { className: 'lezsp-tag' }, t('tagProject')) : null));
+            const scopeRow = (scope) => {
+              const lit = Boolean(activeLayer === scope && pluginOn);
+              const pointerSet = Boolean(scope === 'session' ? scopeView.sessionStrategyId : scopeView.projectStrategyId);
+              const value = scope === 'session'
+                ? (sessionStrategy ? sessionStrategy.name : !pluginOn ? t('scopeFollowOff') : (inWorkspace && projectStrategy) ? t('scopeFollowProject') : t('scopeNoChoice'))
+                : (!inWorkspace ? t('scopeNoProject') : (projectStrategy ? `${scopeView.project.title} · ${projectStrategy.name}` : t('scopeNotEnabled')));
+              const canPick = editable && pluginOn && (scope === 'session' || inWorkspace);
+              // F-66: the home page carries no second action beside the list
+              // button. The pick happens in the list of that layer, and the
+              // list is where the deciding layer is handed over as well.
+              return h('section', { key: scope, className: `lezsp-scope-row${lit ? ' on' : ''}${pluginOn ? '' : ' lezsp-off'}` },
+                h('div', { className: 'lezsp-between lezsp-row' },
+                  h('div', { className: 'lezsp-stack' },
+                    h('h3', null, scope === 'session' ? t('scopeSessionTitle') : t('scopeProjectTitle')),
+                    h('p', { className: 'lezsp-muted' }, value)),
+                  button(pointerSet ? t('pickChange') : t('pickChoose'), () => openPick(scope), { disabled: !canPick, title: scope === 'project' && !inWorkspace ? t('scopeUnavailable') : undefined })));
+            };
             return h(React.Fragment, null,
-              snap.effective ? h('section',{className:'lezsp-status'},
-                h('h2',null,t('effectiveTitle')), h('p',null,(snap.effective.source==='session'?t('sessionTarget'):snap.effective.source==='project'?t('projectTarget'):t('hostTarget'))+(snap.effective.strategyName?' · '+snap.effective.strategyName:'')),
-                h('label',null,t('editTitle'),' ',h('select',{id:idFor('editTarget'),value:snap.management.editTarget||'session',disabled:!!ui.busy||ui.mustRefresh||ui.conflict,onChange:e=>{
-                  const target=e.target.value;
-                  if(dirtyOf(uiRef.current)&&!window.confirm(t('discard')))return;
-                  void perform('read',{action:'read',editTarget:target},{retarget:true});
-                }},h('option',{value:'session'},t('sessionTarget')),h('option',{value:'project',disabled:!scope.available},t('projectTarget')+(scope.project?' · '+scope.project.title:''))))) : null,
-              // F-58: the enable scope comes before the strategy switch: the
-              // scope decides where the strategy applies, so it reads first.
-              h('section', { className: 'lezsp-status', 'aria-labelledby': idFor('scopeTitle') },
+              result,
+              scopeRow('session'),
+              scopeRow('project'),
+              h('section', { className: 'lezsp-switch-row' },
                 h('div', { className: 'lezsp-between lezsp-row' },
-                  h('h2', { id: idFor('scopeTitle'), tabIndex: -1 }, t('scopeTitle')),
-                  switchControl('scopeToggle', Boolean(scope.applied), !editable || !scope.available, scope.applied ? t('scopeLabelOn') : t('scopeLabelOff'), toggleScope)),
-                h('p', null, scope.applied
-                  ? fmt(t('scopeProjectOn'), { path: scope.project ? scope.project.path : '' })
-                  : scope.available
-                    ? fmt(t('scopeSession'), { title: scope.project ? scope.project.title : '' })
-                    : t('scopeUnavailable')),
-                scope.applied ? h('p', { className: 'lezsp-muted' }, t('scopeProjectHint')) : null,
-                // F-58 (2026-11-24): with the project applied, the new-session
-                // default yields inside this project — say so once, where the
-                // default toggle lives.
-                scope.applied ? h('p', { className: 'lezsp-muted' }, t('scopeDefaultSkipped')) : null),
-              h('section', { className: 'lezsp-status', 'aria-labelledby': idFor('sessionTitle') },
-                h('div', { className: 'lezsp-between lezsp-row' },
-                  h('h2', { id: idFor('sessionTitle'), tabIndex: -1, ref: titleRef('strategies') }, t('sessionTitle')),
-                  switchControl('policyToggle', Boolean(active), !editable, active ? t('policyLabelOn') : t('policyLabelOff'), (checked) => { if (checked) restoreActive(); else closeActive(); })),
-                h('p', null, active
-                  ? fmt(t('activeLine'), { name: active.snapshot.name, type: typeLabel(active.snapshot.type), target: active.snapshot.type === 'fixed' ? activeTarget : fmt(t('targetAuto'), { count: activeTarget }) })
-                  : t('closedSummary'))),
-              h('section', { className: 'lezsp-status', 'aria-labelledby': idFor('defaultTitle') },
-                h('div', { className: 'lezsp-between lezsp-row' },
-                  h('h2', { id: idFor('defaultTitle'), tabIndex: -1 }, t('defaultTitle')),
-                  switchControl('defaultToggle', Boolean(defaultValue), !editable, defaultValue ? t('defaultLabelOn') : t('defaultLabelOff'), toggleDefault)),
-                h('p', null, defaultText),
-                defaultConflict ? banner(fmt(t('defaultConflict'), { depth: valueLimits.maxDepth, active: valueLimits.maxActive, ceilingDepth: snap.host.maxDepth, ceilingActive: capacity.known ? capacity.raw : '—' }), 'warn') : null,
-                modelConflict.unauthorized.length
-                  ? banner(fmt(t('defaultUnauthorized'), { models: routeList(modelConflict.unauthorized, t('listSeparator')) }), 'warn')
-                  : modelConflict.unavailable.length
-                    ? banner(fmt(t('defaultUnavailable'), { models: routeList(modelConflict.unavailable, t('listSeparator')) }), 'warn')
-                    : null),
-              skippedText ? banner(skippedText, 'warn') : null,
-              hostCapacityNotice(),
-              savedLimitsOver && capacity.known ? banner(fmt(t('hostLimitBlocked'), { depth: savedLimits.maxDepth, active: savedLimits.maxActive, ceilingDepth: snap.host.maxDepth, ceilingActive: capacity.raw }) + (active ? t('hostConflictActive') : ''), 'warn') : null,
-              h('div', { className: 'lezsp-section-head' },
-                h('h2', { id: idFor('strategiesTitle'), tabIndex: -1 }, t('strategies'), ' ', h('span', { className: 'lezsp-count' }, fmt(t('countSuffix'), { count: snap.management.strategies.length }))),
-                button(t('newStrategy'), () => openStrategy(null), { className: 'lezsp-small lezsp-primary', disabled: !editable })),
-              snap.management.strategies.length
-                ? h('div', { className: 'lezsp-stack' }, orderedStrategiesForDisplay().map(strategyCard))
-                : h('div', { className: 'lezsp-empty' }, t('emptyStrategies')));
+                  h('div', { className: 'lezsp-stack' },
+                    h('h3', null, t('pluginTitle')),
+                    h('p', { className: 'lezsp-muted' }, pluginOn ? t('pluginOnHint') : t('pluginOffHint'))),
+                  switchControl('policyToggle', pluginOn, !editable, pluginOn ? t('policyLabelOn') : t('policyLabelOff'), togglePlugin))),
+              h('p', { className: 'lezsp-home-notice' }, t('homeNotice')));
           }
 
-          // F-55: the enabled strategy pins to the top of the list for display only.
-          // The saved order in management.strategies is untouched; when nothing is
-          // enabled (or the enabled strategy is not in the list, e.g. legacy), the
-          // saved order renders as-is.
-          function orderedStrategiesForDisplay() {
-            const activeId = active?.strategyId;
-            if (!activeId) return snap.management.strategies;
-            const top = snap.management.strategies.filter((strategy) => strategy.id === activeId);
-            if (!top.length) return snap.management.strategies;
-            return [...top, ...snap.management.strategies.filter((strategy) => strategy.id !== activeId)];
+          // F-66: the pick page. One shared library; each layer picks a pointer
+          // into it. The row is the pick action itself, and the edit stays a
+          // separate action beside it. The row names the strategy and its
+          // models; a strategy that cannot run keeps its diagnostic.
+          function pickPage(scope) {
+            const title = scope === 'session' ? t('pickTitleSession') : t('pickTitleProject');
+            const pointerId = scope === 'session' ? scopeView.sessionStrategyId : scopeView.projectStrategyId;
+            const capacityReason = capacityBlockMessage('strategy.enable');
+            const rows = snap.management.strategies.map((strategy) => {
+              const pointed = pointerId === strategy.id;
+              // F-66: both layers may point at the same strategy. The marker
+              // shows the entry this layer decides with, so one click in the
+              // list of the other layer hands the decision over.
+              const current = pointed && effectiveSource === scope;
+              const blocked = Boolean(strategy.blocked);
+              const pending = Boolean(strategy.pendingRecovery) && pendingNames(strategy).length > 0;
+              const pendingText = pending ? fmt(t('pendingRecoveryHint'), { models: pendingNames(strategy).join(t('listSeparator')) }) : '';
+              // The description is the normal one; a strategy that cannot run
+              // says why instead.
+              const modelNames = (strategy.models || []).map(modelName).filter(Boolean).join(t('listSeparator')) || t('noModelsSelected');
+              const description = blocked ? t('statusBlocked') : pending ? pendingText : `${typeLabel(strategy.type)} · ${modelNames}`;
+              // The row stays clickable when this layer already points at the
+              // strategy: picking it again hands the decision to this layer.
+              // A write in flight and the plugin switch off both refuse the
+              // click, so one click sends one write.
+              const disabled = blocked || pending || strategy.type === 'inherit' || !editable || !pluginOn || Boolean(capacityReason);
+              const titleAttr = current ? t('pickInUse') : blocked ? t('statusBlocked') : pending ? pendingText : strategy.type === 'inherit' ? t('legacyBadge') : capacityReason || undefined;
+              return h('section', { key: strategy.id, className: `lezsp-scope-row${current ? ' on' : ''}` },
+                h('div', { className: 'lezsp-between lezsp-row' },
+                  h('button', {
+                    type: 'button', className: 'lezsp-pick-entry', onClick: () => useStrategy(scope, strategy.id),
+                    disabled, 'aria-pressed': current, title: titleAttr,
+                  },
+                    h('span', { className: `lezsp-pick-mark${current ? ' on' : ''}`, 'aria-hidden': true }),
+                    h('span', { className: 'lezsp-pick-body' },
+                      h('span', { className: 'lezsp-pick-name' }, strategy.name),
+                      h('span', { className: 'lezsp-muted' }, description))),
+                  button(t('edit'), () => openEdit(strategy.id, scope), { disabled: busy, className: 'lezsp-small', aria: fmt(t('editLabel'), { name: strategy.name }) })));
+            });
+            return h(React.Fragment, null,
+              h('div', { className: 'lezsp-row' }, button(t('backPick'), back, { className: 'lezsp-link' })),
+              h('div', { className: 'lezsp-section-head' },
+                h('h2', { tabIndex: -1, id: idFor('pickTitle'), ref: titleRef('pick') }, title),
+                button(t('newStrategy'), () => openEdit(null, scope), { className: 'lezsp-small lezsp-primary', disabled: !editable })),
+              capacityReason ? banner(capacityReason, 'warn') : null,
+              snap.management.strategies.length ? h('div', { className: 'lezsp-stack' }, rows) : h('div', { className: 'lezsp-empty' }, t('pickEmpty')));
           }
 
           function strategyDetail() {
@@ -1373,17 +1107,17 @@ window.__ModuleLoader__.load({
             const isActive = Boolean(saved && active?.strategyId === saved.id);
             const saveBlocked = isActive ? capacityBlockMessage('strategy.enable') : '';
             const pool = snap.management.pool;
-            const staleKeys = new Set([...draft.models].filter((key) => !pool.some((entry) => keyOf(entry) === key)));
-            // F-50: pool choices are shown available-first; in-pool but currently
-            // unavailable candidates sink with their reference kept, before the
-            // outside-pool references.
-            const staleCandidateKeys = new Set(snap.candidates.filter((row) => !row.authorized || !row.available).map(keyOf));
-            const poolChoiceKeys = [
-              ...pool.map(keyOf).filter((key) => !staleCandidateKeys.has(key)),
-              ...pool.map(keyOf).filter((key) => staleCandidateKeys.has(key)),
-            ];
-            const fixedChoices = [...poolChoiceKeys, ...staleKeys];
-            const autoChoices = [...poolChoiceKeys, ...staleKeys];
+            const inUse = Boolean(saved && (scopeView.sessionStrategyId === saved.id || scopeView.projectStrategyId === saved.id));
+            const isDefaultSource = Boolean(saved && snap.defaultSetting.snapshot?.sourceId === saved.id);
+            const deleteTitle = inUse ? t('deleteActiveHint') : isDefaultSource ? t('deleteDefaultHint') : undefined;
+            const usage = saved
+              ? (scopeView.sessionStrategyId === saved.id && scopeView.projectStrategyId === saved.id) ? t('useHintBoth')
+                : scopeView.sessionStrategyId === saved.id ? t('useHintSession')
+                  : scopeView.projectStrategyId === saved.id ? t('useHintProject')
+                    : t('saveNoEnable')
+              : t('saveNoEnable');
+            const description = (inWorkspace ? t('libraryShared') : '') + usage + fmt(t('libraryVersionLine'), { version: libraryRevision });
+            const poolChoiceKeys = pool.map(keyOf);
             const choiceLabel = (key) => {
               const [provider, model] = JSON.parse(key);
               const entry = pool.find((row) => keyOf(row) === key);
@@ -1405,55 +1139,37 @@ window.__ModuleLoader__.load({
               }
             };
             const choiceRows = (type) => {
-              const choiceKeys = type === 'fixed' ? fixedChoices : autoChoices;
-              if (!choiceKeys.length) return null;
-              const rows = [];
-              let unavailableStarted = false;
-              for (const key of choiceKeys) {
-                const outsidePool = staleKeys.has(key);
-                const unavailable = !outsidePool && staleCandidateKeys.has(key);
-                if (unavailable && !unavailableStarted) {
-                  unavailableStarted = true;
-                  rows.push(h('p', { className: 'lezsp-muted' }, t('unavailableGroupHint')));
-                }
-                const info = choiceLabel(key); const checked = type === 'fixed' ? draft.fixedRoute === key : draft.models.has(key);
-                rows.push(h('label', { key, className: `lezsp-model-choice ${checked ? 'checked' : ''} ${outsidePool || unavailable ? 'stale' : ''}` },
+              if (!poolChoiceKeys.length) return null;
+              return h('div', { className: 'lezsp-stack' }, poolChoiceKeys.map((key) => {
+                const info = choiceLabel(key);
+                const checked = type === 'fixed' ? draft.fixedRoute === key : draft.models.has(key);
+                return h('label', { key, className: `lezsp-model-choice ${checked ? 'checked' : ''}` },
                   h('input', { type: type === 'fixed' ? 'radio' : 'checkbox', name: type === 'fixed' ? idFor('fixedChoice') : undefined, checked, disabled: !editable, 'aria-label': (type === 'fixed' ? t('fixedPanel') : t('autoPanel')) + ': ' + info.name, onChange: (event) => choose(key, event.target.checked, type) }),
                   h('span', { className: 'lezsp-choice-body' },
-                    h('span', { className: 'lezsp-choice-name' }, info.name, ' - ', h('span', { className: 'lezsp-muted' }, info.provider),
-                      outsidePool ? h('span', { className: 'lezsp-error' }, ' ' + t('staleRef'))
-                        : unavailable ? h('span', { className: 'lezsp-warn' }, ' ' + t('unavailableRef')) : null),
-                    outsidePool ? h('span', { className: 'lezsp-muted' }, t('staleRefHint')) : null)));
-              }
-              return h('div', { className: 'lezsp-stack' }, rows);
+                    h('span', { className: 'lezsp-choice-name' }, info.name, ' - ', h('span', { className: 'lezsp-muted' }, info.provider))));
+              }));
             };
-            const typeChoices = h('div', { className: 'lezsp-seg', role: 'group', 'aria-label': t('typeLabel') },
-              h('button', { type: 'button', 'aria-pressed': draft.type === 'fixed', disabled: !editable, onClick: () => switchType('fixed') }, t('typeFixed')),
-              h('button', { type: 'button', 'aria-pressed': draft.type === 'auto', disabled: !editable, onClick: () => switchType('auto') }, t('typeAuto')));
-            // F-59: the Host disabled this strategy because its references left
-            // the pool. The editor shows the same stopped state as the card; the
-            // save gate stays unchanged (the Host still refuses to save a
-            // strategy that still carries an outside-pool reference).
-            const stopped = Boolean(saved?.poolRemovalStop) && staleRefsOf(saved, pool).length > 0;
-            const stopReason = saved ? (saved.type === 'fixed' ? t('poolRemovalStopFixed') : t('poolRemovalStopAuto')) : '';
-            return h('section', { 'aria-label': t('editStrategyTitle') },
-              h('div', { className: 'lezsp-between lezsp-row' },
-                button(t('back'), () => { if (discardIfDirty()) closeDetail(); }, { className: 'lezsp-link' }),
-                badge(stopped ? t('stoppedBadge') : saved ? (isActive ? t('activeBadge') : t('savedBadge')) : t('unsavedBadge'), isActive ? 'on' : '')),
-              h('h2', { className: 'lezsp-detail-title', tabIndex: -1, id: idFor('strategyDetailTitle'), ref: titleRef('strategyDetail') }, saved ? t('editStrategyTitle') : t('newStrategyTitle')),
-              h('p', { className: 'lezsp-muted' }, stopped ? fmt(t('detailSubStopped'), { reason: stopReason }) : isActive ? t('detailSubActive') : saved ? t('detailSubSaved') : t('detailSubNew')),
-              !capacity.known ? hostCapacityNotice() : saveBlocked ? h('p', { className: 'lezsp-note warn', role: 'status' }, saveBlocked) : null,
+            return h('section', { 'aria-label': saved ? t('editStrategyTitle') : t('newStrategyTitle') },
+              h('div', { className: 'lezsp-row' }, button(t('back'), back, { className: 'lezsp-link' })),
+              h('h2', { className: 'lezsp-detail-title', tabIndex: -1, id: idFor('strategyDetailTitle'), ref: titleRef('edit') }, saved ? t('editStrategyTitle') : t('newStrategyTitle')),
+              h('p', { className: 'lezsp-muted' }, description),
+              // F-66: a fixed strategy whose target left the pool cannot run.
+              draft.type === 'fixed' && draft.models.size === 0 && saved ? h('p', { className: 'lezsp-warn', role: 'status' }, t('fixedBlockedHint')) : null,
               draft.converting ? h('p', { className: 'lezsp-note warn' }, t('convertedHint')) : null,
+              saveBlocked ? h('p', { className: 'lezsp-note warn', role: 'status' }, saveBlocked) : null,
               h('form', { onSubmit: (event) => { event.preventDefault(); saveStrategy(); } },
                 h('label', { className: 'lezsp-field', htmlFor: idFor('sName') },
                   h('span', null, t('nameLabel')),
                   h('input', { id: idFor('sName'), type: 'text', maxLength: 60, autoComplete: 'off', value: draft.name, disabled: !editable, placeholder: t('namePlaceholder'), 'aria-invalid': errors.name ? 'true' : undefined, 'aria-describedby': errors.name ? idFor('sName-error') : undefined, onChange: (event) => editStrategyField('name', event.target.value) }),
                   errors.name ? h('small', { className: 'lezsp-error', id: idFor('sName-error') }, errors.name) : null),
-                h('div', { className: 'lezsp-field' }, h('span', null, t('typeLabel')), typeChoices),
-                h('p', { className: 'lezsp-muted' }, draft.type === 'fixed' ? t('typeHintFixed') : t('typeHintAuto')),
+                h('label', { className: 'lezsp-field', htmlFor: idFor('sType') },
+                  h('span', null, t('typeLabel')),
+                  h('select', { id: idFor('sType'), disabled: !editable, value: draft.type, onChange: (event) => switchType(event.target.value) },
+                    h('option', { value: 'fixed' }, t('typeFixed')),
+                    h('option', { value: 'auto' }, t('typeAuto')))),
                 h('fieldset', { id: idFor('sChoice'), tabIndex: -1, 'aria-label': t(draft.type === 'fixed' ? 'fixedPanel' : 'autoPanel'), 'aria-invalid': (errors.fixed || errors.models) ? 'true' : undefined },
                   h('legend', null, draft.type === 'fixed' ? t('fixedPanel') : t('autoPanel')),
-                  h('p', { className: 'lezsp-muted' }, draft.type === 'fixed' ? t('fixedHint') : t('autoHint')),
+                  h('p', { className: 'lezsp-muted' }, t('poolOnlyHint')),
                   choiceRows(draft.type) || h('p', { className: 'lezsp-muted' }, t(draft.type === 'fixed' ? 'noPoolFixed' : 'noPoolAuto')),
                   errors.fixed ? h('small', { className: 'lezsp-error' }, errors.fixed) : null,
                   errors.models ? h('small', { className: 'lezsp-error' }, errors.models) : null),
@@ -1481,149 +1197,82 @@ window.__ModuleLoader__.load({
                 ui.error?.fields ? h('div', { className: 'lezsp-banner err', role: 'alert' }, t('formError')) : null,
                 h('div', { className: 'lezsp-form-actions' },
                   h('button', { type: 'submit', className: 'lezsp-primary', disabled: !editable }, t('saveStrategy')),
-                  button(saved ? t('discard') : t('cancelEdit'), () => {
-                    if (!saved) { if (discardIfDirty()) closeDetail(); return; }
-                    if (discardIfDirty()) openStrategy(saved.id);
-                  }, { disabled: busy }))));
+                  saved ? button(t('delete'), deleteStrategyDraft, { disabled: !editable || inUse || isDefaultSource, title: deleteTitle, aria: fmt(t('deleteLabel'), { name: draft.name }) }) : null)));
           }
 
-          function modelsPage() {
-            if (ui.detail?.kind === 'model' && ui.modelDraft) return modelDetail();
+          function poolPage() {
             const pool = ui.poolDraft;
             if (!pool) return null;
             const keys = pool.keys;
             const savedKeys = new Set(snap.management.pool.map(keyOf));
-            const draftCount = keys.size;
             const dirty = !sameRouteSet(keys, savedKeys);
-            const removals = [...savedKeys].filter((key) => !keys.has(key));
-            const additions = [...keys].filter((key) => !savedKeys.has(key));
+            const preview = ui.poolPreview;
+            const previewRows = preview
+              ? [...preview.blocked.map((name) => ({ name, blocked: true })), ...preview.narrowed.map((name) => ({ name, blocked: false }))]
+              : [];
+            const previewCount = previewRows.length;
+            const inUseNames = [strategyById(scopeView.sessionStrategyId)?.name, strategyById(scopeView.projectStrategyId)?.name].filter(Boolean);
+            const previewInUse = new Set([...(preview?.narrowed || []), ...(preview?.blocked || [])].filter((name) => inUseNames.includes(name))).size;
             const byKey = new Map(snap.management.pool.map((entry) => [keyOf(entry), entry]));
-            const applied = snap.management.active?.snapshot || null;
-            const protect = removals.filter((key) => applied && (applied.models || []).some((route) => keyOf(route) === key));
-            const impact = [];
-            if (removals.length) {
-              const items = removals.map((key) => { const entry = byKey.get(key); return entry?.name || JSON.parse(key)[1]; });
-              impact.push(fmt(t('poolImpactRemove'), { items: items.join('、') }) + (protect.length ? ' ' + t('poolImpactProtect') : ''));
-            }
-            if (additions.length) impact.push(fmt(t('poolImpactAdd'), { items: additions.map((key) => { const candidate = snap.candidates.find((row) => keyOf(row) === key); return candidate?.name || JSON.parse(key)[1]; }).join('、') }));
-            const limits = snap.management.limits;
-            const hostDefaults = hostLimitDefaults(snap.host);
-            const limitBaseline = limits ? { maxDepth: String(limits.maxDepth), maxActive: String(limits.maxActive) } : hostDefaults;
-            const limitDraft = ui.limitDraft || limitBaseline;
-            const limitDirty = limitDraft.maxDepth !== limitBaseline.maxDepth || limitDraft.maxActive !== limitBaseline.maxActive;
-            // Unsaved limits start from the Host values; the note says so until the
-            // draft differs from them. Editing back to the Host values restores it.
-            const hostDefaultsShown = !limits && limitDraft.maxDepth === hostDefaults.maxDepth && limitDraft.maxActive === hostDefaults.maxActive;
-            const depthOver = Boolean(limits && limits.maxDepth > snap.host.maxDepth);
-            const activeOver = Boolean(limits && capacity.known && limits.maxActive > capacity.raw);
-            const conflict = depthOver || activeOver;
-            const effectiveDepth = limits ? Math.min(limits.maxDepth, snap.host.maxDepth) : null;
-            const limitMaxActive = capacity.known ? capacity.ceiling : PLUGIN_MAX_ACTIVE;
-            const limitBlocked = capacityBlockMessage('limits.save');
-            const hostCeilingText = capacity.known
-              ? fmt(t('hostCeiling'), { depth: snap.host.maxDepth, active: capacity.raw })
-              : fmt(t('hostCeilingUnknown'), { depth: snap.host.maxDepth, reason: capacity.reason ? fmt(t('hostCeilingReason'), { reason: capacity.reason }) : '' });
             const staleCandidates = snap.candidates.filter((row) => !row.authorized || !row.available);
+            // F-50 display partition (available first, stale sink with order
+            // kept) composed with the F-57 provider grouping: group order is
+            // first appearance within that partition, rows keep their order
+            // inside each group, and the draft/save semantics do not change.
+            const orderedCandidates = [
+              ...snap.candidates.filter((row) => row.authorized && row.available),
+              ...staleCandidates,
+            ];
+            const groups = new Map();
+            for (const candidate of orderedCandidates) {
+              if (!groups.has(candidate.provider)) groups.set(candidate.provider, []);
+              groups.get(candidate.provider).push(candidate);
+            }
+            const poolRow = (candidate) => {
+              const key = keyOf(candidate);
+              const checked = keys.has(key);
+              const entry = pool.entries.get(key) || byKey.get(key);
+              const stale = !candidate.authorized || !candidate.available;
+              const keptStale = stale && savedKeys.has(key);
+              // F-52 (2026-11-24 increment): a blank or out-of-pool row still
+              // shows the preset as its effective card. The Host puts that
+              // content in `savedCard`; the row falls back to it after the
+              // saved/draft entry, so the editor and the list agree.
+              const cardSource = byKey.get(key)?.source || candidate.savedCard?.source;
+              const cardText = entry?.note || entry?.purpose || candidate.savedCard?.note || candidate.savedCard?.purpose || candidate.description || t('noPurpose');
+              return h('div', { key, className: `lezsp-pool-row${stale ? ' stale' : ''}` },
+                h('input', { type: 'checkbox', checked, disabled: !editable || (!checked && stale), 'aria-label': fmt(stale ? t('poolToggleLabelStale') : t('poolToggleLabel'), { name: candidate.name || candidate.model }), onChange: (event) => { event.stopPropagation(); togglePool(candidate); } }),
+                h('label', { className: 'lezsp-choice-body' },
+                  h('span', { className: 'lezsp-choice-name' }, candidate.name || candidate.model, ' ', h('span', { className: 'lezsp-muted' }, candidate.provider),
+                    // F-52: the pool row says where the card text came from.
+                    // The marker is server state, so it is read from the saved
+                    // pool rather than from the local draft.
+                    cardSource === 'preset' ? h('span', { className: 'lezsp-state' }, t('presetBadge')) : null),
+                  h('span', { className: 'lezsp-muted' }, (() => { const card = cardText; return card.length > 120 ? `${card.slice(0, 120)}…` : card; })()),
+                  h('span', { className: 'lezsp-muted' }, reasoningText(candidate, entry)),
+                  stale ? h('span', { className: keptStale ? 'lezsp-warn' : 'lezsp-error' }, keptStale ? t('unavailableKeptHint') : t('unavailableHint')) : null),
+                button(t('abilityCard'), () => openModel(key), { className: 'lezsp-small', disabled: busy, aria: fmt(t('abilityCardLabel'), { name: candidate.name || candidate.model, provider: candidate.provider }) }));
+            };
             return h(React.Fragment, null,
               h('div', { className: 'lezsp-between lezsp-row' },
-                h('div', null, h('h2', { id: idFor('modelsTitle'), tabIndex: -1, ref: titleRef('models') }, t('modelsTitle')), h('p', { className: 'lezsp-sub' }, t('modelsSub'))),
-                badge(staleCandidates.length
-                  ? fmt(t('modelCountUnavailable'), { count: snap.candidates.length, unavailable: staleCandidates.length })
-                  : fmt(t('modelCount'), { count: snap.candidates.length }))),
-              h('div', { className: 'lezsp-between lezsp-row' },
-                h('div', { className: 'lezsp-row' },
-                  button(t('selectAll'), selectAllPool, { className: 'lezsp-small', disabled: !editable }),
-                  button(t('clearAll'), clearAllPool, { className: 'lezsp-small', disabled: !editable }),
-                  button(t('poolSync'), syncPool, { className: 'lezsp-small', disabled: busy || !snap }),
-                  h('span', { className: 'lezsp-count' }, fmt(t('selectedCount'), { count: draftCount }))),
-                h('span', { className: 'lezsp-count' }, fmt(t('savedCount'), { count: savedKeys.size }))),
-              h('p', { className: 'lezsp-muted' }, impact.length ? impact.join(' ') : t('poolImpact')),
+                h('h2', { id: idFor('modelsTitle'), tabIndex: -1, ref: titleRef('pool') }, t('modelsTitle')),
+                h('span', { className: 'lezsp-count' }, `${keys.size} / ${snap.candidates.length}`)),
+              h('p', { className: 'lezsp-muted' }, (inWorkspace ? fmt(t('poolCaptionProject'), { title: scopeView.project.title }) : t('poolCaptionSession')) + fmt(t('libraryVersionLine'), { version: libraryRevision })),
+              dirty && previewCount > 0 ? h('section', { className: 'lezsp-note warn', role: 'status' },
+                h('strong', null, fmt(t('poolPreviewTitle'), { count: previewCount })),
+                h('ul', null, previewRows.map((row, index) => h('li', { key: `${row.name}-${index}` }, fmt(row.blocked ? t('poolPreviewBlocked') : t('poolPreviewNarrowed'), { name: row.name })))),
+                h('small', null, t('poolPreviewSource') + (previewInUse ? ' ' + fmt(t('poolPreviewInUse'), { count: previewInUse }) : ''))) : null,
               dirty ? banner(t('poolDirty'), 'warn') : null,
-              // F-50 display partition (available first, stale sink with order
-              // kept) composed with the F-57 provider grouping: group order is
-              // first appearance within that partition, rows keep their order
-              // inside each group, and the draft/save semantics do not change.
-              (() => {
-                const orderedCandidates = [
-                  ...snap.candidates.filter((row) => row.authorized && row.available),
-                  ...staleCandidates,
-                ];
-                const groups = new Map();
-                for (const candidate of orderedCandidates) {
-                  if (!groups.has(candidate.provider)) groups.set(candidate.provider, []);
-                  groups.get(candidate.provider).push(candidate);
-                }
-                const poolRow = (candidate) => {
-                  const key = keyOf(candidate);
-                  const checked = keys.has(key);
-                  const entry = pool.entries.get(key) || byKey.get(key);
-                  const stale = !candidate.authorized || !candidate.available;
-                  const keptStale = stale && savedKeys.has(key);
-                  // F-52 (2026-11-24 increment): a blank or out-of-pool row still
-                  // shows the preset as its effective card. The Host puts that
-                  // content in `savedCard`; the row falls back to it after the
-                  // saved/draft entry, so the editor and the list agree.
-                  const cardSource = byKey.get(key)?.source || candidate.savedCard?.source;
-                  const cardText = entry?.note || entry?.purpose || candidate.savedCard?.note || candidate.savedCard?.purpose || candidate.description || t('noPurpose');
-                  return h('div', { key, className: `lezsp-pool-row${stale ? ' stale' : ''}` },
-                    h('input', { type: 'checkbox', checked, disabled: !editable || (!checked && stale), 'aria-label': fmt(stale ? t('poolToggleLabelStale') : t('poolToggleLabel'), { name: candidate.name || candidate.model }), onChange: (event) => { event.stopPropagation(); togglePool(candidate); } }),
-                    h('label', { className: 'lezsp-choice-body' },
-                      h('span', { className: 'lezsp-choice-name' }, candidate.name || candidate.model, ' ', h('span', { className: 'lezsp-muted' }, candidate.provider),
-                        // F-52: the pool row says where the card text came from.
-                        // The marker is server state, so it is read from the saved
-                        // pool rather than from the local draft.
-                        cardSource === 'preset' ? h('span', { className: 'lezsp-state' }, t('presetBadge')) : null),
-                      h('span', { className: 'lezsp-muted' }, (() => { const card = cardText; return card.length > 120 ? `${card.slice(0, 120)}…` : card; })()),
-                      h('span', { className: 'lezsp-muted' }, reasoningText(candidate, entry)),
-                      stale ? h('span', { className: keptStale ? 'lezsp-warn' : 'lezsp-error' }, keptStale ? t('unavailableKeptHint') : t('unavailableHint')) : null),
-                    button(t('abilityCard'), () => openModel(key), { className: 'lezsp-small', disabled: busy, aria: fmt(t('abilityCardLabel'), { name: candidate.name || candidate.model, provider: candidate.provider }) }));
-                };
-                return h('div', { className: 'lezsp-stack' }, snap.candidates.length
-                  ? [...groups].map(([provider, rows]) => h('section', { key: provider, className: 'lezsp-pool-group', 'aria-label': provider },
-                    h('div', { className: 'lezsp-pool-group-head' },
-                      h('span', { className: 'lezsp-pool-group-name' }, provider),
-                      h('span', { className: 'lezsp-muted' }, fmt(t('poolGroupCount'), { count: rows.length, selected: rows.filter((row) => keys.has(keyOf(row))).length })),
-                      button(t('poolGroupSelect'), () => selectProviderPool(provider), { className: 'lezsp-small', disabled: !editable, aria: fmt(t('poolGroupSelectLabel'), { provider }) }),
-                      button(t('poolGroupClear'), () => clearProviderPool(provider), { className: 'lezsp-small', disabled: !editable, aria: fmt(t('poolGroupClearLabel'), { provider }) })),
-                    rows.map(poolRow)))
-                  : h('div', { className: 'lezsp-empty' }, t('emptyModels')));
-              })(),
+              snap.candidates.length
+                ? h('div', { className: 'lezsp-stack' }, [...groups].map(([provider, rows]) => h('section', { key: provider, className: 'lezsp-pool-group', 'aria-label': provider },
+                  h('div', { className: 'lezsp-pool-group-head' },
+                    h('span', { className: 'lezsp-pool-group-name' }, provider),
+                    h('span', { className: 'lezsp-muted' }, fmt(t('poolGroupCount'), { count: rows.length, selected: rows.filter((row) => keys.has(keyOf(row))).length }))),
+                  rows.map(poolRow))))
+                : h('div', { className: 'lezsp-empty' }, t('emptyModels')),
               h('div', { className: 'lezsp-form-actions' },
                 button(t('savePool'), savePool, { className: 'lezsp-primary', disabled: !editable || !dirty }),
-                button(t('discardPool'), () => commit((state) => ({ ...state, poolDraft: draftsFrom(snap).poolDraft, error: null })), { disabled: busy || !dirty })),
-              h('section', { className: 'lezsp-stack', 'aria-labelledby': idFor('limitsTitle') },
-                h('div', { className: 'lezsp-between lezsp-row' },
-                  h('h2', { id: idFor('limitsTitle'), tabIndex: -1 }, t('limitsTitle')),
-                  badge(t('sharedBadge'))),
-                h('p', { className: 'lezsp-sub' }, t('limitsSub')),
-                hostCapacityNotice(),
-                capacity.known ? h('p', { className: 'lezsp-muted' }, hostCeilingText) : null,
-                h('div', { className: 'lezsp-grid' },
-                  h('label', { className: 'lezsp-field', htmlFor: idFor('limDepth') },
-                    h('span', null, t('maxDepth')),
-                    h('input', { id: idFor('limDepth'), type: 'number', inputMode: 'numeric', min: 0, max: snap.host.maxDepth, step: 1, value: limitDraft.maxDepth, disabled: !editable, placeholder: '0–' + snap.host.maxDepth, 'aria-describedby': idFor('limDepthHint'), onChange: (event) => commit((state) => ({ ...state, limitDraft: { ...state.limitDraft, maxDepth: event.target.value } })) }),
-                    h('small', { className: 'lezsp-muted', id: idFor('limDepthHint') }, fmt(hostDefaultsShown ? t('depthHintHost') : t('depthHint'), { max: snap.host.maxDepth }))),
-                  h('label', { className: 'lezsp-field', htmlFor: idFor('limActive') },
-                    h('span', null, t('maxActive')),
-                    h('input', { id: idFor('limActive'), type: 'number', inputMode: 'numeric', min: 1, max: limitMaxActive, step: 1, value: limitDraft.maxActive, disabled: !editable, placeholder: '1–' + limitMaxActive, 'aria-describedby': idFor('limActiveHint'), onChange: (event) => commit((state) => ({ ...state, limitDraft: { ...state.limitDraft, maxActive: event.target.value } })) }),
-                    h('small', { className: 'lezsp-muted', id: idFor('limActiveHint') }, capacity.known
-                      ? (hostDefaultsShown ? fmt(t('activeHintHost'), { max: limitMaxActive }) : fmt(t('activeHint'), { max: limitMaxActive, host: capacity.raw }))
-                      : t('activeHintUnknown')))),
-                h('p', { className: 'lezsp-muted' }, limits ? fmt(t('savedLimits'), { depth: limits.maxDepth, active: limits.maxActive }) : t('noSavedLimits')),
-                h('p', { className: 'lezsp-muted' }, active
-                  ? (limits
-                    ? (capacity.known
-                      ? fmt(t('effectiveActive'), { depth: effectiveDepth, active: Math.min(limits.maxActive, capacity.ceiling), local: limits.maxActive, host: capacity.raw })
-                      : fmt(t('effectiveUnknown'), { depth: limits.maxDepth, active: limits.maxActive }))
-                    : (capacity.known
-                      ? fmt(t('effectiveHostOnly'), { depth: snap.host.maxDepth, active: capacity.ceiling })
-                      : t('effectiveHostOnlyUnknown')))
-                  : t('effectiveClosed')),
-                limitDirty ? banner(t('limitsDirty'), 'warn') : null,
-                conflict ? banner(fmt(t('hostConflict'), { depth: limits.maxDepth, active: limits.maxActive, ceilingDepth: snap.host.maxDepth, ceilingActive: capacity.known ? capacity.raw : '—' }) + (active ? t('hostConflictActive') : ''), 'warn') : null,
-                h('div', { className: 'lezsp-form-actions' },
-                  button(t('saveLimits'), saveLimits, { className: 'lezsp-primary', disabled: !editable || !limitDirty || Boolean(limitBlocked), title: limitBlocked || undefined }),
-                  button(t('discardLimits'), () => commit((state) => ({ ...state, limitDraft: draftsFrom(snap).limitDraft, error: null })), { disabled: busy || !limitDirty }))));
+                dirty ? button(t('discardPool'), () => commit((state) => ({ ...state, poolDraft: draftsFrom(snap).poolDraft, error: null })), { disabled: busy }) : null));
           }
 
           function modelDetail() {
@@ -1631,14 +1280,15 @@ window.__ModuleLoader__.load({
             // F-62: the preset the Host matched for this model, if any.
             const presetCard = snap.candidates.find((row) => row.provider === draft.provider && row.model === draft.model)?.preset || null;
             return h('section', { 'aria-label': t('abilityTitle') },
-              button(t('backModels'), () => { if (discardIfDirty()) closeDetail(); }, { className: 'lezsp-link' }),
-              h('h2', { className: 'lezsp-detail-title', tabIndex: -1, id: idFor('modelDetailTitle'), ref: titleRef('modelDetail') },
+              h('div', { className: 'lezsp-row' }, button(t('backModels'), back, { className: 'lezsp-link' })),
+              h('h2', { className: 'lezsp-detail-title', tabIndex: -1, id: idFor('modelDetailTitle'), ref: titleRef('card') },
                 t('abilityTitle'), h('span', { className: 'lezsp-detail-meta' }, `${draft.name || draft.model} · ${draft.provider}`)),
               h('textarea', { id: idFor('mNote'), 'aria-label': t('abilityTitle'), rows: 4, maxLength: 500, value: draft.note, disabled: !editable, onChange: (event) => commit((state) => ({ ...state, modelDraft: { ...state.modelDraft, note: event.target.value, dirty: true } })) }),
               h('p', { className: 'lezsp-muted' }, t('noteHintUseCase')),
               // F-52: say where the current text came from, and that editing
               // keeps the user's own words.
               h('p', { className: 'lezsp-muted' }, draft.source === 'preset' ? t('presetSourceHint') : draft.source === 'user' ? t('userSourceBadge') : t('presetSourceEmpty')),
+              h('p', { className: 'lezsp-muted' }, t('cardKeepHint')),
               // F-62: the default capability data the Host matched for this
               // model, shown read-only; the restore button puts it back.
               presetCard ? h('div', { className: 'lezsp-note' },
@@ -1653,7 +1303,7 @@ window.__ModuleLoader__.load({
                   const current = state.modelDraft;
                   if (!current) return state;
                   const entry = snap.management.pool.find((row) => sameRoute(row, current));
-                   const card = snap.candidates.find((row) => sameRoute(row, current))?.savedCard ?? entry;
+                  const card = snap.candidates.find((row) => sameRoute(row, current))?.savedCard ?? entry;
                   return {
                     ...state,
                     modelDraft: { ...current, name: entry?.name || current.name, purpose: card?.purpose || '', note: card?.note || '', source: card?.source || '', dirty: false },
@@ -1666,7 +1316,7 @@ window.__ModuleLoader__.load({
             return h(React.Fragment, null,
               h('div', { className: 'lezsp-between lezsp-row' },
                 h('h2', { id: idFor('recordsTitle'), tabIndex: -1, ref: titleRef('records') }, t('recordsTitle')),
-                badge(String(snap.runs.length))),
+                h('span', { className: 'lezsp-count' }, String(snap.runs.length))),
               h('p', { className: 'lezsp-sub' }, t('recordsSub')),
               h('p', { className: 'lezsp-muted' }, t('recordsHint')),
               snap.runs.length ? h('div', { className: 'lezsp-stack' }, snap.runs.map((record) => {
@@ -1695,12 +1345,82 @@ window.__ModuleLoader__.load({
               })) : h('div', { className: 'lezsp-empty' }, t('noRecords')));
           }
 
+          // F-66: the conflict block. The draft and the saved content stay side
+          // by side; nothing is merged automatically.
+          function choiceNameOf(key) {
+            if (!snap) return '';
+            const [, model] = JSON.parse(key);
+            const entry = snap.management.pool.find((row) => keyOf(row) === key);
+            const candidate = snap.candidates.find((row) => keyOf(row) === key);
+            return entry?.name || candidate?.name || model || '';
+          }
+          function conflictDraftText() {
+            const state = uiRef.current;
+            if (state.strategyDraft) {
+              const d = state.strategyDraft;
+              const names = [...d.models].map(choiceNameOf).filter(Boolean).join(t('listSeparator')) || t('conflictNone');
+              const lines = [
+                fmt(t('conflictLine'), { label: t('nameLabel'), value: d.name }),
+                fmt(t('conflictLine'), { label: t('typeLabel'), value: d.type === 'fixed' ? t('typeFixed') : t('typeAuto') }),
+                fmt(t('conflictLine'), { label: t('modelsTitle'), value: names }),
+              ];
+              if (d.type === 'auto') {
+                lines.push(fmt(t('conflictLine'), { label: t('textLabel'), value: d.strategyText || t('conflictNone') }));
+                lines.push(fmt(t('conflictLine'), { label: t('routingLabel'), value: d.routingDefault ? choiceNameOf(d.routingDefault) : t('routingNone') }));
+              }
+              return lines.join('\n');
+            }
+            if (state.poolDraft && snap && !sameRouteSet(state.poolDraft.keys, new Set(snap.management.pool.map(keyOf)))) {
+              return fmt(t('conflictLine'), { label: t('modelsTitle'), value: [...state.poolDraft.keys].map(choiceNameOf).filter(Boolean).join(t('listSeparator')) || t('conflictNone') });
+            }
+            return t('conflictNone');
+          }
+          function conflictServerText() {
+            if (!snap) return t('noSnapshot');
+            const lines = [fmt(t('libraryVersionLine'), { version: libraryRevision })];
+            for (const strategy of snap.management.strategies) {
+              const names = (strategy.models || []).map(modelName).filter(Boolean).join(t('listSeparator')) || t('conflictNone');
+              lines.push(`${strategy.name} · ${typeLabel(strategy.type)} · ${names}`);
+            }
+            return lines.join('\n');
+          }
+          async function copyDraft() {
+            const text = conflictDraftText();
+            let copied = false;
+            try {
+              if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                await navigator.clipboard.writeText(text);
+                copied = true;
+              }
+            } catch { copied = false; }
+            if (alive.current) commit((state) => ({ ...state, notice: t(copied ? 'conflictCopied' : 'conflictCopyManual'), noticeKind: '' }));
+          }
+          function conflictBlock() {
+            return h('section', { className: 'lezsp-conflict', role: 'alert' },
+              h('h2', null, t('conflict')),
+              h('p', null, t('conflictWhy')),
+              ui.error?.message ? h('p', { className: 'lezsp-muted' }, ui.error.message) : null,
+              h('div', { className: 'lezsp-compare' },
+                h('div', null, h('h3', null, t('conflictMine')), h('pre', null, conflictDraftText())),
+                h('div', null, h('h3', null, t('conflictTheirs')), h('pre', null, conflictServerText()))),
+              h('div', { className: 'lezsp-actions' },
+                button(t('conflictDrop'), loadServer, { className: 'lezsp-primary', disabled: busy }),
+                button(t('conflictCopy'), copyDraft, { disabled: busy })));
+          }
+
           // Package metadata is optional: a snapshot without it renders no header extras.
           const packageVersion = snap && typeof snap.version === 'string' ? snap.version : '';
           const packageRepository = snap && typeof snap.repository === 'string' ? snap.repository : '';
           const packageRepoName = repoName(packageRepository);
 
           if (!sessionId) return h('div', { className: 'lezsp' }, h('style', null, CSS), t('noSession'));
+          const body = !snap ? null
+            : ui.view?.kind === 'pick' ? pickPage(ui.view.scope)
+              : ui.view?.kind === 'edit' && draft ? strategyDetail()
+                : ui.view?.kind === 'card' && ui.modelDraft ? modelDetail()
+                  : page === 'pool' ? poolPage()
+                    : page === 'records' ? recordsPage()
+                      : policyPage();
           return h('div', { className: 'lezsp', 'aria-label': t('title'), 'aria-busy': busy },
             h('style', null, CSS),
             h('header', null,
@@ -1713,26 +1433,22 @@ window.__ModuleLoader__.load({
                   packageRepoName
                     ? h('a', { className: 'lezsp-repo-link', href: packageRepository, target: '_blank', rel: 'noopener noreferrer', 'aria-label': fmt(t('repoLinkLabel'), { repo: packageRepoName }) }, t('repoLink'))
                     : null) : null),
-              h('div', { className: 'lezsp-between lezsp-row' },
-                h('p', { className: 'lezsp-sub' }, t('description')),
-                h('div', { className: 'lezsp-row' },
-                  h('span', { className: 'lezsp-session-chip', role: busy ? 'status' : undefined, 'aria-live': busy ? 'polite' : undefined }, busy ? t(ui.busy === 'read' ? 'loading' : 'saving') : t('scope')),
-                  busy ? button(t('cancel'), cancel, { className: 'lezsp-small' }) : null))),
+              busy ? h('div', { className: 'lezsp-between lezsp-row lezsp-busy-row' },
+                h('span', { className: 'lezsp-session-chip', role: 'status', 'aria-live': 'polite' }, t(ui.busy === 'read' ? 'loading' : 'saving')),
+                button(t('cancel'), cancel, { className: 'lezsp-small' })) : null),
             h('nav', { className: 'lezsp-nav', 'aria-label': t('navLabel') },
-              ['strategies', 'models', 'records'].map((key) => h('button', { key, type: 'button', 'aria-current': page === key ? 'page' : undefined, onClick: () => goPage(key) }, t(key === 'strategies' ? 'pageStrategies' : key === 'models' ? 'pageModels' : 'pageRecords')))),
-            ui.error ? h('div', { className: 'lezsp-banner err', role: 'alert' },
+              ['policy', 'pool', 'records'].map((key) => h('button', { key, type: 'button', 'aria-current': page === key ? 'page' : undefined, onClick: () => goPage(key) }, t(key === 'policy' ? 'pageStrategies' : key === 'pool' ? 'pageModels' : 'pageRecords')))),
+            ui.error && !ui.conflict ? h('div', { className: 'lezsp-banner err', role: 'alert' },
               h('p', null, `${t('error')}: ${ui.error.message}`),
               snap ? h('div', { className: 'lezsp-actions' }, button(t('retry'), read, { disabled: busy })) : null) : null,
             ui.notice ? banner(ui.notice, ui.noticeKind) : null,
             ui.mustRefresh ? h('div', { className: 'lezsp-banner warn' }, h('p', null, t('mustRefresh')), h('div', { className: 'lezsp-actions' }, button(t('refresh'), read, { disabled: busy }))) : null,
-            ui.conflict ? h('div', { className: 'lezsp-banner err', role: 'alert' },
-              h('strong', null, t('conflict')), h('p', null, t('conflictHelp')),
-              h('div', { className: 'lezsp-actions' }, button(t('loadServer'), loadServer, { disabled: busy }))) : null,
             !snap ? h('div', { className: 'lezsp-banner' },
               h('p', null, t('noSnapshot')),
               button(t('retry'), read, { disabled: busy })) : h(React.Fragment, null,
               !snap.canEdit ? banner(t('readOnly')) : null,
-              page === 'strategies' ? strategiesPage() : page === 'models' ? modelsPage() : recordsPage()));
+              body),
+            ui.conflict ? conflictBlock() : null);
         }
 
         function PolicyTab(props) {

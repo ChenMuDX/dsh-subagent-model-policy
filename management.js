@@ -184,26 +184,74 @@ function readStoredStrategy(raw, field = '已保存策略') {
     fixedModel: typeof raw.fixedModel === 'string' ? raw.fixedModel : '',
     strategyText: typeof raw.strategyText === 'string' ? raw.strategyText : '',
     version: intValue(raw.version, 1, Number.MAX_SAFE_INTEGER, `${field} 版本`),
-    // F-59: optional disable marker. Persisted reads keep it; absent elsewhere.
-    ...(raw.poolRemovalStop === true ? { poolRemovalStop: true } : {}),
   };
-  Object.assign(strategy, routingDefaultFields(raw, strategy.models));
+  // F-66: a strategy whose candidates were pruned away (the model pool is the
+  // single source) keeps no routing default: there is no candidate left to
+  // fall back to.
+  Object.assign(strategy, routingDefaultFields(strategy.models.length ? raw : { ...raw, routingDefault: undefined }, strategy.models));
   if (!STRATEGY_TYPES.includes(strategy.type) && strategy.type !== 'inherit') fail(`${field} 类型无效`);
   if (strategy.type === 'inherit') {
     if (!legacy) fail(`${field} 的跟随类型仅用于旧版只读策略`);
     strategy.legacy = true;
   } else if (strategy.type === 'fixed') {
-    if (!strategy.models.length) fail(`${field} 固定模型至少需要一个路由`);
-    // A v1 legacy fixed policy may keep several candidates and its fixed target
-    // may be any one of them. New strategies stay strictly single-model.
-    const target = { provider: strategy.fixedProvider, model: strategy.fixedModel };
-    if (!strategy.models.some((route) => sameRoute(route, target))) fail(`${field} 固定路由不一致`);
-    if (!legacy && strategy.models.length !== 1) fail(`${field} 固定模型必须只有一个路由`);
-  } else if (!strategy.models.length) {
-    fail(`${field} 至少需要一个引用模型`);
+    // F-66: a fixed strategy whose target left the pool keeps its row with no
+    // models at all. It stays in the library and cannot run until the user
+    // saves a new target.
+    if (!strategy.models.length) {
+      strategy.fixedProvider = '';
+      strategy.fixedModel = '';
+    } else {
+      // A v1 legacy fixed policy may keep several candidates and its fixed target
+      // may be any one of them. New strategies stay strictly single-model.
+      const target = { provider: strategy.fixedProvider, model: strategy.fixedModel };
+      if (!strategy.models.some((route) => sameRoute(route, target))) fail(`${field} 固定路由不一致`);
+      if (!legacy && strategy.models.length !== 1) fail(`${field} 固定模型必须只有一个路由`);
+    }
   }
+  // F-66: an auto strategy whose candidates were all pruned away keeps an
+  // empty model list too. The empty list IS the state: such a strategy cannot
+  // run until the user picks candidates again.
   if (legacy) strategy.legacy = true;
   return strategy;
+}
+
+/**
+ * Read the strategies of a stored library or of a shared workspace record.
+ * Unknown fields are tolerated; the known ones are validated.
+ */
+export function readStoredStrategies(raw, field = '策略库 strategies') {
+  if (!Array.isArray(raw)) fail(`${field} 无效`);
+  if (raw.length > 50) fail('策略库策略过多');
+  const strategies = raw.map((strategy) => readStoredStrategy(strategy));
+  const ids = new Set();
+  for (const strategy of strategies) {
+    if (ids.has(strategy.id)) fail(`策略库存在重复 id：${strategy.id}`);
+    ids.add(strategy.id);
+  }
+  return strategies;
+}
+
+/** Read the saved delegation limits of a record (null = no saved limits). */
+export function readSavedLimits(raw, field = '会话限制') {
+  if (raw === null || raw === undefined) return null;
+  return readLimits(raw, field);
+}
+
+/**
+ * Read the session pointer: the strategy this session selected for itself.
+ * It is a pointer, not content: the snapshot is only the record of what was
+ * applied when the pointer was written.
+ */
+export function readPointer(raw) {
+  if (!isObject(raw)) return null;
+  const strategyId = typeof raw.strategyId === 'string' ? raw.strategyId.trim() : '';
+  if (!strategyId) return null;
+  return {
+    strategyId,
+    snapshot: isObject(raw.snapshot) ? raw.snapshot : null,
+    appliedAt: Number.isSafeInteger(raw.appliedAt) ? raw.appliedAt : null,
+    version: Number.isSafeInteger(raw.version) ? raw.version : null,
+  };
 }
 
 function readModelsInfo(raw, field = '模型说明') {
@@ -298,12 +346,7 @@ export function readLibrary(raw) {
   if (raw.version !== LIBRARY_VERSION) fail(`策略库版本不受支持：${String(raw.version)}`);
   if (!Array.isArray(raw.strategies)) fail('策略库 strategies 无效');
   if (raw.strategies.length > 50) fail('策略库策略过多');
-  const strategies = raw.strategies.map((strategy) => readStoredStrategy(strategy));
-  const ids = new Set();
-  for (const strategy of strategies) {
-    if (ids.has(strategy.id)) fail(`策略库存在重复 id：${strategy.id}`);
-    ids.add(strategy.id);
-  }
+  const strategies = readStoredStrategies(raw.strategies);
   const pool = readPoolEntriesLenient(raw.pool);
   let active = null;
   if (raw.active !== null && raw.active !== undefined) {
@@ -704,11 +747,66 @@ export function strategyNeedsAdjust(strategy, pool) {
   return stalePoolRefs(strategy, pool).length > 0;
 }
 
-/** Saved strategy references must stay in the pool (existing stale refs may be kept). */
-export function validateStrategyRefs(draft, pool, existing) {
+/**
+ * F-66: the model pool is the single source of a strategy's candidates.
+ *
+ * A route that leaves the pool is removed from the strategy in the same
+ * write, so no strategy keeps a reference that no longer resolves: an auto
+ * strategy narrows to what is left, and a fixed strategy whose target left
+ * keeps its row with no models at all (it stays in the library and cannot run
+ * until the user saves a new target). The legacy follow mode keeps its own
+ * rules and is never pruned here.
+ */
+export function pruneStrategyToPool(strategy, nextPool) {
+  if (!strategy || strategy.type === 'inherit') return strategy;
+  const keys = new Set((nextPool || []).map(routeKey));
+  const models = (strategy.models || []).filter((route) => keys.has(routeKey(route)));
+  if (models.length === (strategy.models || []).length) return strategy;
+  const next = { ...strategy, models };
+  if (strategy.type === 'fixed') {
+    const target = { provider: strategy.fixedProvider, model: strategy.fixedModel };
+    if (!models.some((route) => sameRoute(route, target))) {
+      next.fixedProvider = '';
+      next.fixedModel = '';
+    }
+  }
+  if (next.routingDefault && !models.some((route) => sameRoute(route, next.routingDefault))) delete next.routingDefault;
+  return next;
+}
+
+/** Prune every strategy of a library to the pool (the save path's helper). */
+export function pruneLibraryToPool(library, nextPool) {
+  if (!library) return library;
+  return { ...library, strategies: (library.strategies || []).map((strategy) => pruneStrategyToPool(strategy, nextPool)) };
+}
+
+/**
+ * F-66: a strategy can only be the effective one when it can still run. A
+ * fixed strategy without models (its target left the pool) and an auto
+ * strategy without any candidate left are not usable, so the pointer falls
+ * through to the next layer instead of silently doing nothing.
+ */
+export function usableStrategy(strategy, pool) {
+  if (!strategy) return false;
+  if (strategy.type === 'inherit') return true;
+  const pruned = pruneStrategyToPool(strategy, pool || []);
+  if (!pruned.models.length) return false;
+  if (pruned.type === 'fixed') {
+    const target = { provider: pruned.fixedProvider, model: pruned.fixedModel };
+    if (!target.provider || !target.model) return false;
+    if (!pruned.models.some((route) => sameRoute(route, target))) return false;
+  }
+  return true;
+}
+
+/**
+ * Saved strategy references must be members of the pool. F-66: the pool is
+ * the single source, so a reference outside it is never exempt — the pool
+ * save removes such references in the same write instead.
+ */
+export function validateStrategyRefs(draft, pool) {
   const poolKeys = new Set(pool.map(routeKey));
-  const existingKeys = new Set(((existing && existing.models) || []).map(routeKey));
-  const missing = draft.models.filter((route) => !poolKeys.has(routeKey(route)) && !existingKeys.has(routeKey(route)));
+  const missing = draft.models.filter((route) => !poolKeys.has(routeKey(route)));
   if (missing.length) fail(`引用的模型不在会话池：${missing.map((route) => `${route.provider}/${route.model}`).join('、')}`);
   return true;
 }
@@ -739,6 +837,9 @@ export function validateDefaultRefs(strategy, pool, { authorized = null } = {}) 
 
 /** Shared gate for enabling a strategy and for saving the enabled strategy. */
 export function validateForUse(strategy, pool, limits, { authorized, available, ceiling, hostActive = null, hostActiveKnown = false, hostActiveReason }) {
+  // F-66: the pool is the single source, so a strategy whose candidates were
+  // all removed has nothing left to run with.
+  if (!(strategy.models || []).length) fail('策略没有可用模型（引用已从模型池移出）；请先重新指定模型');
   const stale = stalePoolRefs(strategy, pool);
   if (stale.length) fail(`策略引用的模型不在会话池（${stale.map((route) => `${route.provider}/${route.model}`).join('、')}）；请先调整策略`);
   const auth = new Set((authorized || []).map(routeKey));
@@ -750,12 +851,14 @@ export function validateForUse(strategy, pool, limits, { authorized, available, 
   }
   // No saved local limits means the session inherits the Host limits: enabling a
   // strategy must not require a save just to persist the Host default values.
-  // A saved local limit still has to fit the live Host capacity, and an unknown
-  // Host capacity still rejects new enable/save-of-enabled writes as before.
+  // F-66 (0.5.0): limits follow the Host (user 2026-11-27). The admission check
+  // takes the lower of the policy and Host ceilings, so a saved limit above the
+  // Host ceiling cannot break a delegation and no longer refuses the selection.
+  // An unknown Host capacity still refuses: nothing can be verified against.
+  if (limits && (!Number.isSafeInteger(limits.maxDepth) || limits.maxDepth < 0 || limits.maxDepth > 32)) {
+    fail(`已保存的最大递归深度 ${limits?.maxDepth} 无效`);
+  }
   if (limits) {
-    if (!Number.isSafeInteger(limits.maxDepth) || limits.maxDepth < 0 || limits.maxDepth > Math.min(32, ceiling)) {
-      fail(`已保存的最大递归深度 ${limits?.maxDepth} 超出宿主上限 ${Math.min(32, ceiling)}；请先在模型池调整并保存`);
-    }
     assertHostActive(limits.maxActive, { maxActive: hostActive, maxActiveKnown: hostActiveKnown, maxActiveReason: hostActiveReason });
   } else if (!hostActiveKnown) {
     fail(`无法确认宿主并发子智能体数量${hostActiveReason ? `（${hostActiveReason}）` : ''}；已拒绝保存/启用`);
@@ -773,8 +876,8 @@ export function validateForUse(strategy, pool, limits, { authorized, available, 
 export function assertHostActive(maxActive, { maxActive: hostActive = null, maxActiveKnown = false, maxActiveReason } = {}) {
   if (!Number.isSafeInteger(maxActive) || maxActive < 1 || maxActive > PLUGIN_MAX_ACTIVE) fail(`并发子智能体数量必须是 1–${PLUGIN_MAX_ACTIVE} 的整数`);
   if (!maxActiveKnown) fail(`无法确认宿主并发子智能体数量${maxActiveReason ? `（${maxActiveReason}）` : ''}；已拒绝保存/启用`);
-  const bound = Math.min(PLUGIN_MAX_ACTIVE, hostActive);
-  if (maxActive > bound) fail(`并发子智能体数量 ${maxActive} 超出宿主上限 ${bound}；请先在模型池调整并保存`);
+  // F-66 (0.5.0): limits follow the Host — the admission check clamps to the
+  // Host ceiling, so a saved value above it no longer refuses the selection.
   return true;
 }
 
@@ -1081,19 +1184,18 @@ export function recomputeActiveAfterPoolSave(library, nextPool, { now = Date.now
 }
 
 /**
- * F-59: apply the recompute outcome to the library inside the caller's write
- * transaction. `narrowed` rebuilds `library.active` (appliedAt refreshed,
- * version untouched — user-saved content did not change); `stopped` clears it
- * and marks the strategy with `poolRemovalStop` for the panel. The legacy
- * branch narrows the copy's `models` set only (user 2026-11-19 ruling):
- * preset, model descriptions, cost, speed and source stay exactly as saved.
+ * F-59/F-66: apply the recompute outcome to the library inside the caller's
+ * write transaction. `narrowed` rebuilds `library.active` (appliedAt refreshed,
+ * version untouched — user-saved content did not change); `stopped` clears it.
+ *
+ * F-66: the `stopped` branch no longer writes a disable marker. The empty
+ * model list of the strategy IS the state now, so there is nothing to mark and
+ * nothing to expire.
  */
 export function applyPoolRemovalOutcome(library, outcome, nextPool, { now = Date.now() } = {}) {
   if (outcome.kind === 'none' || outcome.kind === 'unchanged') return false;
   if (outcome.kind === 'narrowed') {
     library.active = { ...library.active, snapshot: outcome.snapshot, appliedAt: now };
-    const strategy = library.strategies.find((row) => row.id === outcome.strategyId);
-    if (strategy) delete strategy.poolRemovalStop;
     const legacyPolicy = library.legacyPolicy;
     if (legacyPolicy && (outcome.strategyId === LEGACY_STRATEGY_ID || outcome.strategyId === LEGACY_INHERIT_ID)) {
       const poolKeys = new Set(nextPool.map(routeKey));
@@ -1102,10 +1204,7 @@ export function applyPoolRemovalOutcome(library, outcome, nextPool, { now = Date
     return true;
   }
   // stopped: fixed target or last reference removed. Clearing active is the
-  // disable; the marker only drives the panel's 「已停用」 badge and expires on
-  // its own once the strategy is enabled again.
-  const strategy = library.strategies.find((row) => row.id === outcome.strategyId);
-  if (strategy) strategy.poolRemovalStop = true;
+  // disable; the strategy itself stays in the library.
   if (library.legacyPolicy && (outcome.strategyId === LEGACY_STRATEGY_ID || outcome.strategyId === LEGACY_INHERIT_ID)) {
     library.legacyPolicy = null;
   }
@@ -1113,26 +1212,42 @@ export function applyPoolRemovalOutcome(library, outcome, nextPool, { now = Date
   return true;
 }
 
+/**
+ * F-66: what a pool save does to the strategies of a library. `narrowed`
+ * strategies keep some candidates, `blocked` strategies lost their fixed
+ * target and cannot run until the user names a new one.
+ */
+function poolImpactRows(library, nextPool) {
+  const keys = new Set((nextPool || []).map(routeKey));
+  return (library.strategies || []).map((strategy) => {
+    const models = strategy.models || [];
+    const removed = models.filter((route) => !keys.has(routeKey(route)));
+    const kept = models.filter((route) => keys.has(routeKey(route)));
+    const target = { provider: strategy.fixedProvider, model: strategy.fixedModel };
+    const targetLost = strategy.type === 'fixed'
+      && !!strategy.fixedProvider && !kept.some((route) => sameRoute(route, target));
+    return { id: strategy.id, name: strategy.name, removed, kept, affected: removed.length > 0, blocked: targetLost };
+  });
+}
+
 /** Count strategy-level impacts of a pool save for the panel's summary notice. */
 export function poolRemovalImpactCounts(library, nextPool) {
-  const poolKeys = new Set(nextPool.map(routeKey));
-  let narrowed = 0;
-  let stopped = 0;
-  let needsAdjust = 0;
-  for (const strategy of library.strategies) {
-    const refs = strategy.models || [];
-    const remaining = refs.filter((route) => poolKeys.has(routeKey(route)));
-    if (remaining.length === refs.length) continue;
-    const isActive = !!library.active && library.active.strategyId === strategy.id;
-    if (!remaining.length || (strategy.type === 'fixed' && !remaining.some((route) => sameRoute(route, { provider: strategy.fixedProvider, model: strategy.fixedModel })))) {
-      if (isActive) stopped += 1; else needsAdjust += 1;
-    } else if (isActive) {
-      narrowed += 1;
-    } else {
-      needsAdjust += 1;
-    }
-  }
-  return { narrowed, stopped, needsAdjust, total: narrowed + stopped + needsAdjust };
+  const rows = poolImpactRows(library, nextPool);
+  const narrowed = rows.filter((row) => row.affected && !row.blocked).length;
+  const blocked = rows.filter((row) => row.blocked).length;
+  return { narrowed, blocked, total: narrowed + blocked };
+}
+
+/**
+ * The same impact with the strategy names, so the panel can preview what a
+ * candidate pool would do before saving it.
+ */
+export function poolImpactPreview(library, nextPool) {
+  const rows = poolImpactRows(library, nextPool);
+  return {
+    narrowed: rows.filter((row) => row.affected && !row.blocked).map((row) => row.name),
+    blocked: rows.filter((row) => row.blocked).map((row) => row.name),
+  };
 }
 
 export { requestObject };
