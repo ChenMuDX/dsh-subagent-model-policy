@@ -88,6 +88,22 @@ window.__ModuleLoader__.load({
       mustRefresh: 'Refresh is required before another write.',
       hostCapacityUnknownBlocked: 'The Host concurrent-subagent ceiling is currently unavailable, so enabling a strategy is blocked. Refresh after the Host can report it.',
       hostLimitBlocked: 'The saved session limits (depth {depth} · concurrency {active}) exceed the current Host ceiling (depth {ceilingDepth} · concurrency {ceilingActive}); enabling is blocked.',
+      // 0.6.0: diagnostics, scope release, new-session default, routing dry run.
+      diagTitle: 'Status and diagnostics',
+      diagNone: 'No blocking reason reported.', diagCoverage: 'Coverage', diagPreview: 'Text injected into the agent',
+      diagLimits: 'Effective limits: depth {depth} · concurrency {active}', diagHostKnown: 'Host ceiling: depth {depth} · concurrency {active}',
+      stopUse: 'Stop using', stopUseHint: 'Clear this layer’s choice; the other layer stays as it is.',
+      stopUseDone: 'This layer no longer uses a strategy.', stopUseLabel: 'Stop using the strategy of {scope}',
+      defaultTitle: 'New-session default', defaultNone: 'Not set', defaultSet: 'Set as new-session default', defaultValue: '{name}',
+      defaultCleared: 'New-session default cleared.', defaultSetDone: 'Set as the new-session default.', defaultClear: 'Clear default',
+      defaultHint: 'Only used to seed new sessions; it never changes this session or other existing ones.',
+      routeTestTitle: 'Test the routing', routeTestHint: 'Runs the same capability-card judgement a delegation would run, without creating a subagent. Uses one extra call on this session’s own model.',
+      routeTestPlaceholder: 'Paste a representative task to see which model it would be routed to', routeTestRun: 'Run test',
+      routeTestDone: 'Would route to {route}.', routeTestSourceLlm: 'Chosen from the capability cards', routeTestSourceDefault: 'No candidate fit; the configured default model applies',
+      poolFull: 'The model pool is limited to {max} models.', poolRecheck: 'Re-check availability', poolRechecked: 'Candidates re-checked against the Host.',
+      typeLegacy: 'Legacy follow', candidatesLabel: 'Candidates', namePrefixFixed: 'Fixed-', namePrefixAuto: 'Auto-',
+      evidenceKindActual: 'assistant/message', evidenceKindRequested: 'request/header (no response yet)', evidenceKindPending: 'pending (no response yet)',
+      evidenceMismatch: 'The actual model differs from the requested one.', evidenceMissing: 'No actual model was observed.',
     };
     const zh = {
       title: '子智能体模型策略', open: '打开子智能体模型策略',
@@ -169,6 +185,22 @@ window.__ModuleLoader__.load({
       mustRefresh: '再次写入前需要先刷新确认。',
       hostCapacityUnknownBlocked: '当前无法读取宿主并发子智能体数量上限，因此无法选用策略。待宿主可报告后刷新。',
       hostLimitBlocked: '已保存的本会话限制（深度 {depth} · 并发 {active}）超出当前宿主上限（深度 {ceilingDepth} · 并发 {ceilingActive}），无法选用策略。',
+      // 0.6.0：诊断、停止使用、新会话默认、路由试运行。
+      diagTitle: '状态与诊断',
+      diagNone: '没有报告阻断原因。', diagCoverage: '覆盖范围', diagPreview: '注入给 Agent 的文本',
+      diagLimits: '当前生效限制：深度 {depth} · 并发 {active}', diagHostKnown: '宿主上限：深度 {depth} · 并发 {active}',
+      stopUse: '停止使用', stopUseHint: '清除本层的选用；另一层的选用不受影响。',
+      stopUseDone: '本层已不再使用策略。', stopUseLabel: '停止使用{scope}的策略',
+      defaultTitle: '新会话默认', defaultNone: '未设置', defaultSet: '设为新会话默认', defaultValue: '{name}',
+      defaultCleared: '已清除新会话默认。', defaultSetDone: '已设为新会话默认。', defaultClear: '清除默认',
+      defaultHint: '仅用于新会话初始化，不影响本会话与其他已有会话。',
+      routeTestTitle: '试运行选型', routeTestHint: '按与委派相同的规则跑一次能力卡判定，不会创建子智能体；会占用一次本会话自身模型调用。',
+      routeTestPlaceholder: '粘贴一段有代表性的任务，看它会被路由到哪个模型', routeTestRun: '开始试运行',
+      routeTestDone: '将路由到 {route}。', routeTestSourceLlm: '由能力卡判定选出', routeTestSourceDefault: '没有候选匹配，使用已配置的默认模型',
+      poolFull: '模型池最多 {max} 个模型。', poolRecheck: '重新校验可用性', poolRechecked: '已按宿主重新校验候选。',
+      typeLegacy: '旧版跟随', candidatesLabel: '候选模型', namePrefixFixed: '固-', namePrefixAuto: '灵-',
+      evidenceKindActual: 'assistant/message', evidenceKindRequested: 'request/header（尚无响应）', evidenceKindPending: 'pending（尚无响应）',
+      evidenceMismatch: '实际响应模型与请求模型不一致。', evidenceMissing: '尚未观察到实际响应模型。',
     };
     const CSS = `
       .lezsp{box-sizing:border-box;width:100%;height:100%;min-width:0;overflow:auto;overflow-wrap:anywhere;padding:14px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-module-platform);font:inherit;font-size:13px;line-height:1.55}
@@ -253,6 +285,11 @@ window.__ModuleLoader__.load({
       .lezsp .lezsp-form-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l2)}
       .lezsp .lezsp-section-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 8px}
       .lezsp .lezsp-count{color:var(--dsw-alias-label-tertiary);font-weight:400;font-size:12px}
+      .lezsp .lezsp-diag-list{margin:4px 0 0;padding-left:16px;font-size:12px;line-height:1.5}
+      .lezsp .lezsp-diag-list li{margin:2px 0}
+      .lezsp .lezsp-fold h4{margin:10px 0 2px;font-size:12px;font-weight:600}
+      .lezsp .lezsp-preview{margin:0;padding:8px 9px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-module-platform);font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:16em;overflow:auto}
+      .lezsp .lezsp-scope-actions{flex-wrap:nowrap;gap:6px}
       .lezsp .lezsp-detail-title{margin-top:8px;font-size:16px;line-height:1.35}.lezsp .lezsp-note{margin:9px 0;padding:8px 10px;border:1px solid var(--dsw-alias-border-l2);border-left:4px solid var(--dsw-alias-brand-primary);border-radius:8px;background:var(--dsw-alias-bg-layer-1);font-size:12px}
       .lezsp .lezsp-note.warn{border-left-color:var(--dsw-alias-state-warn-primary,var(--dsw-alias-label-primary))}
       .lezsp .lezsp-session-chip{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-tertiary);font-size:11px;font-weight:600;white-space:nowrap}
@@ -339,7 +376,7 @@ window.__ModuleLoader__.load({
       const match = typeof url === 'string' ? url.match(/^https:\/\/github\.com\/([^/?#]+)\/([^/?#]+?)\/?$/) : null;
       return match ? `${match[1]}/${match[2]}` : '';
     }
-    function strategyDraftOf(strategy, snap) {
+    function strategyDraftOf(strategy, snap, prefixFor) {
       const type = strategy ? (strategy.type === 'inherit' ? 'fixed' : strategy.type) : 'fixed';
       const allModels = new Set((strategy && strategy.models || []).map(keyOf));
       // A fixed strategy whose target left the pool carries no model and no
@@ -352,11 +389,11 @@ window.__ModuleLoader__.load({
       // over the strategies of the same type, skipping taken names). Editing an
       // existing strategy never touches its name; `lastAutoName` tracks the
       // auto-filled value so a type switch follows only while the user has not
-      // renamed the draft.
+      // renamed the draft. 0.6.0: the prefix comes from the active dictionary.
       let name = strategy && strategy.name ? strategy.name : '';
       let lastAutoName = '';
       if (!strategy && snap) {
-        name = defaultStrategyName(type, snap);
+        name = defaultStrategyName(type, snap, prefixFor);
         lastAutoName = name;
       }
       // F-54: the fallback route is optional and only lives on auto drafts.
@@ -365,8 +402,8 @@ window.__ModuleLoader__.load({
     }
     // F-56: next default name for a draft of `type` — same-type count + 1,
     // skipping names that already exist (re-deletion may leave gaps).
-    function defaultStrategyName(type, snap) {
-      const prefix = type === 'fixed' ? '固-' : '灵-';
+    function defaultStrategyName(type, snap, prefixFor) {
+      const prefix = typeof prefixFor === 'function' ? prefixFor(type) : (type === 'fixed' ? '固-' : '灵-');
       const taken = new Set(snap.management.strategies.map((row) => row.name));
       let n = snap.management.strategies.filter((row) => row.type === type).length + 1;
       while (taken.has(prefix + n)) n += 1;
@@ -476,14 +513,19 @@ window.__ModuleLoader__.load({
 
         function PolicySession({ sessionId, t, visible, tabSignal }) {
           const prefix = useId();
-          const [ui, setUi] = useState({ snap: null, page: 'policy', view: null, viewStack: [], poolDraft: null, poolPreview: null, strategyDraft: null, modelDraft: null, busy: null, error: null, notice: null, noticeKind: '', conflict: false, mustRefresh: false });
+          const [ui, setUi] = useState({ snap: null, page: 'policy', view: null, viewStack: [], poolDraft: null, poolPreview: null, strategyDraft: null, modelDraft: null, busy: null, error: null, notice: null, noticeKind: '', conflict: false, mustRefresh: false, routeTask: '', routeTest: null, routeTesting: false });
           const uiRef = useRef(ui);
           const operation = useRef(null);
           const serial = useRef(0);
           const alive = useRef(false);
+          // 0.6.0: the cancel message built inside the mount effect must follow
+          // the active dictionary, not the one captured at mount.
+          const tRef = useRef(t);
+          tRef.current = t;
           const attempted = useRef(false);
           const wasVisible = useRef(visible);
           const previewSerial = useRef(0);
+          const previewAbort = useRef(null);
           const commit = useCallback((update) => {
             const next = typeof update === 'function' ? update(uiRef.current) : update;
             uiRef.current = next;
@@ -491,6 +533,9 @@ window.__ModuleLoader__.load({
           }, []);
           const focusEl = (element) => { if (element && typeof element.focus === 'function') { try { element.focus({ preventScroll: true }); } catch { element.focus(); } } };
           const idFor = (name) => `${prefix}-${name}`;
+          // 0.6.0: the default name of a new strategy follows the active
+          // dictionary instead of a hardcoded Chinese prefix.
+          const namePrefix = useCallback((type) => t(type === 'fixed' ? 'namePrefixFixed' : 'namePrefixAuto'), [t]);
 
           useEffect(() => {
             alive.current = true;
@@ -507,7 +552,7 @@ window.__ModuleLoader__.load({
                   ...state,
                   busy: null,
                   mustRefresh: state.mustRefresh || active.kind !== 'read',
-                  notice: t(active.kind === 'read' ? 'readCancelled' : 'writeCancelled'),
+                  notice: tRef.current(active.kind === 'read' ? 'readCancelled' : 'writeCancelled'),
                   noticeKind: '',
                 }));
               }
@@ -516,6 +561,7 @@ window.__ModuleLoader__.load({
             return () => {
               alive.current = false;
               stop();
+              previewAbort.current?.abort();
               tabSignal?.removeEventListener('abort', stop);
             };
           }, [tabSignal]);
@@ -541,7 +587,9 @@ window.__ModuleLoader__.load({
             return fmt(t(key), { name: reset.name || '' });
           }
 
-          const request = useCallback(async (body, signal) => {
+          // `raw` skips the snapshot contract: the routing dry run answers with a
+          // decision object, not a policy snapshot.
+          const request = useCallback(async (body, signal, options = {}) => {
             const reply = await ctx.remote.commands.execute(sessionId, '/subagent-policy ' + JSON.stringify(body), [], signal);
             if (!reply?.ok) { const error = reply?.error || new Error(t('serverError')); error.transport = true; throw error; }
             const outcome = reply.value?.result;
@@ -556,6 +604,7 @@ window.__ModuleLoader__.load({
             }
             let snap;
             try { snap = JSON.parse(outcome.text); } catch { throw new Error(t('badResponse')); }
+            if (options.raw) return snap;
             try { return assertSnapshotShape(snap, sessionId); } catch (error) { throw new Error(t(error.code === 'staleResponse' ? 'staleResponse' : 'badResponse')); }
           }, [sessionId, t]);
 
@@ -579,7 +628,10 @@ window.__ModuleLoader__.load({
                 };
                 if (kind === 'read') {
                   patch.notice = kept ? t('draftPreserved') : null;
-                  return kept ? { ...state, ...patch } : { ...state, ...patch, ...draftsFrom(snap) };
+                  // 0.6.0: a fresh snapshot invalidates the advisory pool
+                  // preview, so the next edit asks again instead of showing a
+                  // result computed against the previous library.
+                  return kept ? { ...state, ...patch, poolPreview: null } : { ...state, ...patch, poolPreview: null, ...draftsFrom(snap) };
                 }
                 let notice = '';
                 let noticeKind = '';
@@ -593,7 +645,7 @@ window.__ModuleLoader__.load({
                     const impacts = poolRemovalImpacts(state.snap, snap);
                     notice = impacts.total
                       ? fmt(t('poolSavedAffected'), {
-                        list: impacts.affected.map((row) => fmt(row.blocked ? t('poolImpactBlockedName') : t('poolImpactNarrowedName'), { name: row.name })).join('、'),
+                        list: impacts.affected.map((row) => fmt(row.blocked ? t('poolImpactBlockedName') : t('poolImpactNarrowedName'), { name: row.name })).join(t('listSeparator')),
                       })
                       : t('poolSaved');
                     if (impacts.total) noticeKind = 'warn';
@@ -607,12 +659,20 @@ window.__ModuleLoader__.load({
                   patch.view = state.viewStack[state.viewStack.length - 1] || null;
                   patch.viewStack = state.viewStack.slice(0, -1);
                 }
+                // 0.6.0: any write invalidates the advisory preview; the next
+                // pool edit asks the Host again.
+                patch.poolPreview = null;
                 if (!kept) return { ...state, ...patch, ...draftsFrom(snap) };
                 if (reset.pool) patch.poolDraft = draftsFrom(snap).poolDraft;
                 if (reset.model) {
                   const currentModel = state.modelDraft;
                   const entry = currentModel ? snap.management.pool.find((row) => sameRoute(row, currentModel)) : null;
-                  patch.modelDraft = entry ? { ...entry, name: entry.name || entry.model, purpose: entry.purpose || '', note: entry.note || '', dirty: false } : null;
+                  // 0.6.0: a card may outlive pool membership (F-63). Without the
+                  // saved card as a fallback, saving such a card closed the
+                  // editor silently.
+                  const card = currentModel ? (snap.candidates.find((row) => sameRoute(row, currentModel))?.savedCard || null) : null;
+                  const shown = entry || (card ? { ...card, name: card.name || card.model } : null);
+                  patch.modelDraft = shown ? { ...shown, name: shown.name || shown.model, purpose: shown.purpose || '', note: shown.note || '', dirty: false } : null;
                   if (entry && state.poolDraft) {
                     const entries = new Map(state.poolDraft.entries);
                     entries.set(keyOf(entry), { provider: entry.provider, model: entry.model, purpose: entry.purpose || '', note: entry.note || '' });
@@ -627,7 +687,9 @@ window.__ModuleLoader__.load({
               });
             } catch (error) {
               if (!isCurrent()) return;
-              const conflict = /conflict|revision|版本|冲突|其他位置更新/i.test(`${error?.code || ''} ${error?.message || ''}`);
+              // 0.6.0: the Host sends a stable `conflict` code; the message
+              // match stays as a fallback for an older Host.
+              const conflict = error?.code === 'conflict' || (error?.code === '' && /conflict|revision|版本|冲突|其他位置更新/i.test(`${error?.code || ''} ${error?.message || ''}`));
               commit((state) => ({
                 ...state, busy: null,
                 error: { message: error?.message || String(error) },
@@ -637,7 +699,10 @@ window.__ModuleLoader__.load({
                 noticeKind: '',
               }));
             } finally {
-              if (isCurrent()) { operation.current = null; commit((state) => ({ ...state, busy: null })); }
+              // Both the success and the failure path already cleared `busy`;
+              // the gate only has to be released, and only when it still belongs
+              // to this request.
+              if (operation.current?.controller === controller) operation.current = null;
             }
           }, [sessionId, tabSignal, t, commit, request, draftsFrom]);
 
@@ -720,14 +785,11 @@ window.__ModuleLoader__.load({
             const strategy = id ? snap.management.strategies.find((row) => row.id === id) : null;
             if (id && !strategy) return;
             const source = { kind: 'pick', scope: pickScope || effectiveScope() };
-            commit((state) => ({ ...state, viewStack: [...state.viewStack, source], view: { kind: 'edit' }, strategyDraft: strategyDraftOf(strategy, snap), modelDraft: null, error: null, notice: null, noticeKind: '' }));
+            commit((state) => ({ ...state, viewStack: [...state.viewStack, source], view: { kind: 'edit' }, strategyDraft: strategyDraftOf(strategy, snap, namePrefix), modelDraft: null, error: null, notice: null, noticeKind: '' }));
           }
           function back() {
             if (!discardIfDirty()) return;
             commit((state) => ({ ...state, view: state.viewStack[state.viewStack.length - 1] || null, viewStack: state.viewStack.slice(0, -1), strategyDraft: null, modelDraft: null, error: null, notice: null, noticeKind: '' }));
-          }
-          function closeDetail() {
-            commit((state) => ({ ...state, view: null, viewStack: [], strategyDraft: null, modelDraft: null, error: null, notice: null, noticeKind: '' }));
           }
           function discardIfDirty() {
             if (uiRef.current.strategyDraft?.dirty || uiRef.current.modelDraft?.dirty) return window.confirm(t('discard'));
@@ -740,7 +802,9 @@ window.__ModuleLoader__.load({
           }
 
           function editStrategyField(field, value) {
-            commit((state) => state.strategyDraft ? { ...state, strategyDraft: { ...state.strategyDraft, [field]: value, dirty: true } } : state);
+            // 0.6.0: editing a field drops the previous validation result, so a
+            // corrected field no longer keeps its red text.
+            commit((state) => state.strategyDraft ? { ...state, strategyDraft: { ...state.strategyDraft, [field]: value, dirty: true }, ...(state.error?.fields ? { error: null } : {}) } : state);
           }
           function switchType(type) {
             commit((state) => {
@@ -762,10 +826,10 @@ window.__ModuleLoader__.load({
               let { name } = draft;
               let lastAutoName = draft.lastAutoName || '';
               if (!draft.id && lastAutoName && draft.name.trim() === lastAutoName) {
-                name = defaultStrategyName(type, state.snap);
+                name = defaultStrategyName(type, state.snap, namePrefix);
                 lastAutoName = name;
               }
-              return { ...state, strategyDraft: { ...draft, type, models, fixedRoute, routingDefault, name, lastAutoName, dirty: true, converting: false } };
+              return { ...state, strategyDraft: { ...draft, type, models, fixedRoute, routingDefault, name, lastAutoName, dirty: true, converting: false }, ...(state.error?.fields ? { error: null } : {}) };
             });
           }
           function validateStrategyDraft() {
@@ -799,7 +863,9 @@ window.__ModuleLoader__.load({
             const errors = validateStrategyDraft();
             if (Object.keys(errors).length) {
               commit((state) => ({ ...state, error: { message: t('formError'), fields: errors } }));
-              const first = errors.name ? idFor('sName') : (errors.fixed || errors.models) ? idFor('sChoice') : idFor('sText');
+              // 0.6.0: the routing error belongs to the fallback select, not to
+              // the routing-rules textarea.
+              const first = errors.name ? idFor('sName') : (errors.fixed || errors.models) ? idFor('sChoice') : errors.routing ? idFor('sRoutingDefault') : idFor('sText');
               focusEl(document.getElementById(first));
               return;
             }
@@ -863,9 +929,13 @@ window.__ModuleLoader__.load({
               if (keys.has(key)) keys.delete(key);
               else {
                 if (!candidate?.authorized || !candidate?.available) return state;
-                if (keys.size >= 24) return state;
+                // 0.6.0: the cap is reported instead of silently ignoring the click.
+                if (keys.size >= 24) return { ...state, notice: fmt(t('poolFull'), { max: 24 }), noticeKind: 'warn' };
                 keys.add(key);
-                if (!entries.has(key)) entries.set(key, { provider: route.provider, model: route.model, purpose: (candidate.description || '').slice(0, 500), note: '' });
+                // 0.6.0: a new pool entry starts empty. Copying the Host's model
+                // description into `purpose` marked the entry as user-written, so
+                // the preset capability card could never fill it (F-52).
+                if (!entries.has(key)) entries.set(key, { provider: route.provider, model: route.model, purpose: '', note: '' });
               }
               return { ...state, poolDraft: { keys, entries } };
             });
@@ -896,10 +966,15 @@ window.__ModuleLoader__.load({
             const current = uiRef.current.snap;
             if (!current) return;
             const generation = ++previewSerial.current;
+            // 0.6.0: the previous preview request is cancelled, so a stale or
+            // abandoned ask cannot land after the page changed.
+            previewAbort.current?.abort();
+            const controller = new AbortController();
+            previewAbort.current = controller;
             const pool = [...keys].map((key) => { const [provider, model] = JSON.parse(key); return { provider, model }; });
             try {
-              const reply = await ctx.remote.commands.execute(sessionId, '/subagent-policy ' + JSON.stringify({ action: 'pool.preview', pool }), [], undefined);
-              if (generation !== previewSerial.current || !alive.current) return;
+              const reply = await ctx.remote.commands.execute(sessionId, '/subagent-policy ' + JSON.stringify({ action: 'pool.preview', pool }), [], controller.signal);
+              if (generation !== previewSerial.current || !alive.current || controller.signal.aborted) return;
               const value = reply?.value?.result;
               if (!value || value.kind !== 'success') return;
               let parsed = {};
@@ -907,7 +982,13 @@ window.__ModuleLoader__.load({
               const narrowed = Array.isArray(parsed.narrowed) ? parsed.narrowed.filter((name) => typeof name === 'string') : [];
               const blocked = Array.isArray(parsed.blocked) ? parsed.blocked.filter((name) => typeof name === 'string') : [];
               commit((state) => ({ ...state, poolPreview: { narrowed, blocked } }));
-            } catch { /* the preview is advisory; a failure keeps the last result. */ }
+            } catch {
+              // The preview is advisory: a failed ask clears the stale result
+              // instead of showing an answer computed against another library.
+              if (!controller.signal.aborted && generation === previewSerial.current && alive.current) {
+                commit((state) => ({ ...state, poolPreview: null }));
+              }
+            }
           }, [sessionId]);
 
           // F-66: the plugin's own switch. Off means the Host decides; the
@@ -918,6 +999,52 @@ window.__ModuleLoader__.load({
             if (!snap) return;
             mutation('plugin.toggle', { pluginOn: on }, { notice: on ? 'pluginOnNotice' : 'pluginOffNotice' });
           }
+          // 0.6.0: release the choice of one layer. Inside a workspace the
+          // pointer of that layer is cleared (the other layer is never touched);
+          // outside one the session's own enabled strategy is closed. Without
+          // this, a strategy that is in use could never be deleted.
+          function stopUsing(scope) {
+            const current = uiRef.current.snap;
+            if (!current) return;
+            const view = current.scope || {};
+            if (scope === 'session' && !view.project) {
+              mutation('strategy.close', {}, { notice: 'stopUseDone' });
+              return;
+            }
+            const revision = scope === 'project'
+              ? (Number.isSafeInteger(view.libraryRevision) ? view.libraryRevision : current.revision)
+              : (Number.isSafeInteger(view.sessionRevision) ? view.sessionRevision : current.revision);
+            mutation('scope.save', { scope, expectedRevision: revision }, { notice: 'stopUseDone' });
+          }
+          // 0.6.0: the new-session default is a global record, so it is written
+          // and cleared with its own version counter.
+          function setDefaultValue(id) {
+            const current = uiRef.current.snap;
+            if (!current) return;
+            mutation('strategy.default', { id, expectedDefaultRevision: current.defaultSetting.revision }, { notice: 'defaultSetDone' });
+          }
+          function clearDefaultValue() {
+            const current = uiRef.current.snap;
+            if (!current) return;
+            mutation('default.clear', { expectedDefaultRevision: current.defaultSetting.revision }, { notice: 'defaultCleared' });
+          }
+          // 0.6.0: the routing dry run. It answers with a decision object, not a
+          // snapshot, so it uses the raw request path and never touches `snap`.
+          const runRouteTest = useCallback(async () => {
+            const current = uiRef.current.snap;
+            const task = String(uiRef.current.routeTask || '').trim();
+            if (!current || !task || uiRef.current.routeTesting) return;
+            commit((state) => ({ ...state, routeTesting: true, routeTest: null, error: null, notice: null, noticeKind: '' }));
+            try {
+              const decision = await request({ action: 'route.test', task }, undefined, { raw: true });
+              if (!alive.current) return;
+              commit((state) => ({ ...state, routeTesting: false, routeTest: decision && typeof decision === 'object' ? decision : null }));
+            } catch (error) {
+              if (!alive.current) return;
+              commit((state) => ({ ...state, routeTesting: false, error: { message: error?.message || String(error) } }));
+            }
+          }, [request]);
+
           // F-66: the pick action of the list. Inside a workspace the pick
           // writes the pointer of that layer AND hands the decision of this
           // session to it, so the click takes effect at once; the other layer
@@ -979,7 +1106,7 @@ window.__ModuleLoader__.load({
             const pad = (number) => String(number).padStart(2, '0');
             return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
           };
-          const typeLabel = (type) => type === 'fixed' ? t('typeFixed') : type === 'auto' ? t('typeAuto') : t('legacyBadge');
+          const typeLabel = (type) => type === 'fixed' ? t('typeFixed') : type === 'auto' ? t('typeAuto') : t('typeLegacy');
           function modelName(route) {
             const found = snap?.management.pool.find((row) => sameRoute(row, route)) || snap?.candidates.find((row) => sameRoute(row, route));
             return found?.name || route?.model || '';
@@ -1016,11 +1143,15 @@ window.__ModuleLoader__.load({
             const activeLayer = effectiveSource === 'session' ? 'session' : effectiveSource === 'project' ? 'project' : null;
             const effectiveName = snap.effective?.strategyName || active?.snapshot?.name || '';
             const effectiveId = snap.effective?.strategyId || active?.strategyId || '';
+            // 0.6.0: a source whose entry is no longer in the library renders as
+            // plain text; the old button looked clickable and did nothing.
+            const effectiveOpenable = Boolean(effectiveId && strategyById(effectiveId));
+            const defaultValue = snap.defaultSetting?.snapshot || null;
             const result = h('header', { className: `lezsp-result${pluginOn ? '' : ' lezsp-off'}` },
               h('h2', { tabIndex: -1, ref: titleRef('policy') },
-                effectiveSource === 'session' || effectiveSource === 'project'
+                (effectiveSource === 'session' || effectiveSource === 'project') && effectiveOpenable
                   ? h('button', { type: 'button', className: 'lezsp-linkish', onClick: () => openEdit(effectiveId, effectiveSource), 'aria-label': fmt(t('editLabel'), { name: effectiveName }) }, effectiveName)
-                  : effectiveSource === 'off' ? t('resultOff') : t('resultHost'),
+                  : effectiveSource === 'off' ? t('resultOff') : effectiveSource === 'host' ? t('resultHost') : effectiveName,
                 effectiveSource === 'session' ? h('span', { className: 'lezsp-tag' }, t('tagSession'))
                   : effectiveSource === 'project' ? h('span', { className: 'lezsp-tag' }, t('tagProject')) : null));
             const scopeRow = (scope) => {
@@ -1038,7 +1169,9 @@ window.__ModuleLoader__.load({
                   h('div', { className: 'lezsp-stack' },
                     h('h3', null, scope === 'session' ? t('scopeSessionTitle') : t('scopeProjectTitle')),
                     h('p', { className: 'lezsp-muted' }, value)),
-                  button(pointerSet ? t('pickChange') : t('pickChoose'), () => openPick(scope), { disabled: !canPick, title: scope === 'project' && !inWorkspace ? t('scopeUnavailable') : undefined })));
+                  h('div', { className: 'lezsp-row lezsp-scope-actions' },
+                    pointerSet ? button(t('stopUse'), () => stopUsing(scope), { className: 'lezsp-small', disabled: !editable || !pluginOn, title: t('stopUseHint'), aria: fmt(t('stopUseLabel'), { scope: scope === 'session' ? t('scopeSessionTitle') : t('scopeProjectTitle') }) }) : null,
+                    button(pointerSet ? t('pickChange') : t('pickChoose'), () => openPick(scope), { disabled: !canPick, title: scope === 'project' && !inWorkspace ? t('scopeUnavailable') : undefined }))));
             };
             return h(React.Fragment, null,
               result,
@@ -1050,7 +1183,63 @@ window.__ModuleLoader__.load({
                     h('h3', null, t('pluginTitle')),
                     h('p', { className: 'lezsp-muted' }, pluginOn ? t('pluginOnHint') : t('pluginOffHint'))),
                   switchControl('policyToggle', pluginOn, !editable, pluginOn ? t('policyLabelOn') : t('policyLabelOff'), togglePlugin))),
-              h('p', { className: 'lezsp-home-notice' }, t('homeNotice')));
+              h('section', { className: 'lezsp-switch-row' },
+                h('div', { className: 'lezsp-between lezsp-row' },
+                  h('div', { className: 'lezsp-stack' },
+                    h('h3', null, t('defaultTitle')),
+                    h('p', { className: 'lezsp-muted' }, defaultValue ? fmt(t('defaultValue'), { name: defaultValue.name }) : t('defaultNone')),
+                    h('small', { className: 'lezsp-muted' }, t('defaultHint'))),
+                  defaultValue ? button(t('defaultClear'), clearDefaultValue, { className: 'lezsp-small', disabled: !editable }) : null)),
+              h('p', { className: 'lezsp-home-notice' }, t('homeNotice')),
+              diagnosticsBlock());
+          }
+
+          // 0.6.0: what the Host already knows and the panel used to drop — the
+          // blocking reasons, the coverage, the effective limits and the exact
+          // text injected into the agent. Collapsed by default: it is a
+          // diagnosis, not the daily view.
+          function diagnosticsBlock() {
+            const diagnostics = Array.isArray(snap.diagnostics) ? snap.diagnostics : [];
+            const coverage = Array.isArray(snap.coverage) ? snap.coverage : [];
+            const host = snap.host || {};
+            const limits = snap.policy || {};
+            const hostLine = host.maxActiveKnown
+              ? fmt(t('diagHostKnown'), { depth: host.maxDepth, active: host.maxActive })
+              : fmt(t('diagHostKnown'), { depth: host.maxDepth, active: '?' });
+            return h('details', { className: 'lezsp-fold' },
+              h('summary', null, t('diagTitle')),
+              h('div', { className: 'lezsp-stack' },
+                h('p', { className: 'lezsp-muted' }, fmt(t('diagLimits'), { depth: limits.maxDepth ?? '—', active: limits.maxActive ?? '—' })),
+                h('p', { className: 'lezsp-muted' }, hostLine),
+                hostLine && !host.maxActiveKnown && host.maxActiveReason ? h('p', { className: 'lezsp-warn' }, host.maxActiveReason) : null,
+                diagnostics.length
+                  ? h('ul', { className: 'lezsp-diag-list' }, diagnostics.map((line, index) => h('li', { key: `diag-${index}` }, String(line))))
+                  : h('p', { className: 'lezsp-muted' }, t('diagNone')),
+                coverage.length ? h('div', null,
+                  h('h4', null, t('diagCoverage')),
+                  h('ul', { className: 'lezsp-diag-list' }, coverage.map((row, index) => h('li', { key: `cover-${index}` },
+                    h('strong', null, `${row.entry} · ${row.status}`), ' ', h('span', { className: 'lezsp-muted' }, row.detail || ''))))) : null,
+                snap.preview ? h('div', null,
+                  h('h4', null, t('diagPreview')),
+                  h('pre', { className: 'lezsp-preview' }, snap.preview)) : null,
+                routeTestBlock()));
+          }
+
+          // 0.6.0: the routing dry run, shown only for the mode that actually
+          // routes: an auto strategy, enabled for this session.
+          function routeTestBlock() {
+            if (!snap.policy?.enabled || snap.policy.mode !== 'auto') return null;
+            const decision = ui.routeTest;
+            const route = decision ? routeLabel({ provider: decision.provider, model: decision.model }) : '';
+            return h('section', { className: 'lezsp-note' },
+              h('strong', null, t('routeTestTitle')),
+              h('p', { className: 'lezsp-muted' }, t('routeTestHint')),
+              h('textarea', { rows: 3, maxLength: 4000, value: ui.routeTask, disabled: !editable || ui.routeTesting, placeholder: t('routeTestPlaceholder'), 'aria-label': t('routeTestTitle'), onChange: (event) => commit((state) => ({ ...state, routeTask: event.target.value, routeTest: null })) }),
+              h('div', { className: 'lezsp-actions' },
+                button(t('routeTestRun'), () => void runRouteTest(), { className: 'lezsp-small', disabled: !editable || ui.routeTesting || !String(ui.routeTask || '').trim() })),
+              ui.routeTesting ? h('p', { className: 'lezsp-muted', role: 'status' }, t('loading')) : null,
+              decision && route ? h('p', { role: 'status' },
+                fmt(t('routeTestDone'), { route }) + ' · ' + (decision.routingSource === 'default' ? t('routeTestSourceDefault') : t('routeTestSourceLlm'))) : null);
           }
 
           // F-66: the pick page. One shared library; each layer picks a pointer
@@ -1126,7 +1315,7 @@ window.__ModuleLoader__.load({
             };
             const choose = (key, checked, type) => {
               if (type === 'fixed') {
-                commit((state) => state.strategyDraft ? { ...state, strategyDraft: { ...state.strategyDraft, models: new Set([key]), fixedRoute: key, dirty: true } } : state);
+                commit((state) => state.strategyDraft ? { ...state, strategyDraft: { ...state.strategyDraft, models: new Set([key]), fixedRoute: key, dirty: true }, ...(state.error?.fields ? { error: null } : {}) } : state);
               } else {
                 commit((state) => {
                   const current = new Set(state.strategyDraft.models);
@@ -1134,7 +1323,7 @@ window.__ModuleLoader__.load({
                   // F-54: unchecking the fallback route clears it; the panel never
                   // picks another model on the user's behalf.
                   const routingDefault = current.has(state.strategyDraft.routingDefault) ? state.strategyDraft.routingDefault : '';
-                  return { ...state, strategyDraft: { ...state.strategyDraft, models: current, routingDefault, dirty: true } };
+                  return { ...state, strategyDraft: { ...state.strategyDraft, models: current, routingDefault, dirty: true }, ...(state.error?.fields ? { error: null } : {}) };
                 });
               }
             };
@@ -1197,6 +1386,7 @@ window.__ModuleLoader__.load({
                 ui.error?.fields ? h('div', { className: 'lezsp-banner err', role: 'alert' }, t('formError')) : null,
                 h('div', { className: 'lezsp-form-actions' },
                   h('button', { type: 'submit', className: 'lezsp-primary', disabled: !editable }, t('saveStrategy')),
+                  saved && saved.type !== 'inherit' ? button(t('defaultSet'), () => setDefaultValue(saved.id), { disabled: !editable }) : null,
                   saved ? button(t('delete'), deleteStrategyDraft, { disabled: !editable || inUse || isDefaultSource, title: deleteTitle, aria: fmt(t('deleteLabel'), { name: draft.name }) }) : null)));
           }
 
@@ -1240,9 +1430,10 @@ window.__ModuleLoader__.load({
               // saved/draft entry, so the editor and the list agree.
               const cardSource = byKey.get(key)?.source || candidate.savedCard?.source;
               const cardText = entry?.note || entry?.purpose || candidate.savedCard?.note || candidate.savedCard?.purpose || candidate.description || t('noPurpose');
+              const inputId = idFor(`pool-${candidate.provider}-${candidate.model}`);
               return h('div', { key, className: `lezsp-pool-row${stale ? ' stale' : ''}` },
-                h('input', { type: 'checkbox', checked, disabled: !editable || (!checked && stale), 'aria-label': fmt(stale ? t('poolToggleLabelStale') : t('poolToggleLabel'), { name: candidate.name || candidate.model }), onChange: (event) => { event.stopPropagation(); togglePool(candidate); } }),
-                h('label', { className: 'lezsp-choice-body' },
+                h('input', { id: inputId, type: 'checkbox', checked, disabled: !editable || (!checked && stale), 'aria-label': fmt(stale ? t('poolToggleLabelStale') : t('poolToggleLabel'), { name: candidate.name || candidate.model }), onChange: (event) => { event.stopPropagation(); togglePool(candidate); } }),
+                h('label', { className: 'lezsp-choice-body', htmlFor: inputId },
                   h('span', { className: 'lezsp-choice-name' }, candidate.name || candidate.model, ' ', h('span', { className: 'lezsp-muted' }, candidate.provider),
                     // F-52: the pool row says where the card text came from.
                     // The marker is server state, so it is read from the saved
@@ -1256,7 +1447,12 @@ window.__ModuleLoader__.load({
             return h(React.Fragment, null,
               h('div', { className: 'lezsp-between lezsp-row' },
                 h('h2', { id: idFor('modelsTitle'), tabIndex: -1, ref: titleRef('pool') }, t('modelsTitle')),
-                h('span', { className: 'lezsp-count' }, `${keys.size} / ${snap.candidates.length}`)),
+                h('div', { className: 'lezsp-row' },
+                  h('span', { className: 'lezsp-count' }, `${keys.size} / ${snap.candidates.length}`),
+                  // 0.6.0: re-read authorization and availability without
+                  // touching the pool. `pool.sync` changes nothing, so it is
+                  // safe beside the draft.
+                  button(t('poolRecheck'), () => mutation('pool.sync', {}, { notice: 'poolRechecked' }), { className: 'lezsp-small', disabled: !editable }))),
               h('p', { className: 'lezsp-muted' }, (inWorkspace ? fmt(t('poolCaptionProject'), { title: scopeView.project.title }) : t('poolCaptionSession')) + fmt(t('libraryVersionLine'), { version: libraryRevision })),
               dirty && previewCount > 0 ? h('section', { className: 'lezsp-note warn', role: 'status' },
                 h('strong', null, fmt(t('poolPreviewTitle'), { count: previewCount })),
@@ -1320,10 +1516,16 @@ window.__ModuleLoader__.load({
               h('p', { className: 'lezsp-sub' }, t('recordsSub')),
               h('p', { className: 'lezsp-muted' }, t('recordsHint')),
               snap.runs.length ? h('div', { className: 'lezsp-stack' }, snap.runs.map((record) => {
-                const name = record.strategyName || (record.strategyId === 'legacy' ? t('legacyStrategyName') : '') || t('legacyStrategyName');
+                const name = record.strategyName || (record.strategyId === 'legacy' ? t('legacyStrategyName') : record.strategyId || t('conflictNone'));
                 const status = record.status === 'started' ? t('statusStarted') : record.status === 'disposed' ? t('statusDisposed') : t('statusAdmitted');
-                const actual = record.evidence === 'assistant/message' && record.actualModel ? routeLabel({ provider: record.actualProvider, model: record.actualModel }) : t('noActual');
-                const evidence = record.evidence === 'assistant/message' ? 'assistant/message' : record.evidence === 'request/header (尚无响应)' ? t('evidenceRequested') : record.evidence === 'pending' ? t('evidencePending') : (record.evidence || t('noActual'));
+                // 0.6.0: the evidence line reads the Host's stable
+                // `evidenceKind` enum instead of matching a Chinese sentence,
+                // and a route that answered with a different model is called out.
+                const kind = record.evidenceKind || (record.evidence === 'assistant/message' ? 'actual' : record.evidence === 'pending' ? 'pending' : 'requested');
+                const actual = kind === 'actual' && record.actualModel ? routeLabel({ provider: record.actualProvider, model: record.actualModel }) : t('noActual');
+                const evidence = kind === 'actual' ? t('evidenceKindActual') : kind === 'requested' ? t('evidenceKindRequested') : t('evidenceKindPending');
+                const mismatch = kind === 'actual' && record.actualModel && (record.actualProvider !== record.requestedProvider || record.actualModel !== record.requestedModel);
+                const missing = kind !== 'actual' && record.requestedModel;
                 return h('article', { key: record.id, className: 'lezsp-record' },
                   h('details', null,
                     h('summary', null, h('span', { className: 'lezsp-record-head' },
@@ -1339,8 +1541,9 @@ window.__ModuleLoader__.load({
                         record.routingSource ? h('dt', null, t('sourceLabel')) : null,
                         record.routingSource ? h('dd', null, record.routingSource === 'default' ? t('sourceDefault') : t('sourceLlm')) : null,
                         h('dt', null, t('actual')), h('dd', { className: 'lezsp-route' }, actual),
+                        mismatch ? h('dd', { className: 'lezsp-warn', role: 'status' }, t('evidenceMismatch')) : null,
+                        missing ? h('dd', { className: 'lezsp-muted' }, t('evidenceMissing')) : null,
                         h('dt', null, t('evidence')), h('dd', null, evidence),
-                        h('dt', null, t('status')), h('dd', null, status),
                         h('dt', null, t('recordedAt')), h('dd', null, formatTime(record.createdAt))))));
               })) : h('div', { className: 'lezsp-empty' }, t('noRecords')));
           }
@@ -1362,7 +1565,7 @@ window.__ModuleLoader__.load({
               const lines = [
                 fmt(t('conflictLine'), { label: t('nameLabel'), value: d.name }),
                 fmt(t('conflictLine'), { label: t('typeLabel'), value: d.type === 'fixed' ? t('typeFixed') : t('typeAuto') }),
-                fmt(t('conflictLine'), { label: t('modelsTitle'), value: names }),
+                fmt(t('conflictLine'), { label: t('candidatesLabel'), value: names }),
               ];
               if (d.type === 'auto') {
                 lines.push(fmt(t('conflictLine'), { label: t('textLabel'), value: d.strategyText || t('conflictNone') }));
@@ -1371,7 +1574,7 @@ window.__ModuleLoader__.load({
               return lines.join('\n');
             }
             if (state.poolDraft && snap && !sameRouteSet(state.poolDraft.keys, new Set(snap.management.pool.map(keyOf)))) {
-              return fmt(t('conflictLine'), { label: t('modelsTitle'), value: [...state.poolDraft.keys].map(choiceNameOf).filter(Boolean).join(t('listSeparator')) || t('conflictNone') });
+              return fmt(t('conflictLine'), { label: t('candidatesLabel'), value: [...state.poolDraft.keys].map(choiceNameOf).filter(Boolean).join(t('listSeparator')) || t('conflictNone') });
             }
             return t('conflictNone');
           }
@@ -1421,7 +1624,7 @@ window.__ModuleLoader__.load({
                   : page === 'pool' ? poolPage()
                     : page === 'records' ? recordsPage()
                       : policyPage();
-          return h('div', { className: 'lezsp', 'aria-label': t('title'), 'aria-busy': busy },
+          return h('div', { className: 'lezsp', role: 'region', 'aria-label': t('title'), 'aria-busy': busy },
             h('style', null, CSS),
             h('header', null,
               h('div', { className: 'lezsp-title-row' },
@@ -1438,7 +1641,7 @@ window.__ModuleLoader__.load({
                 button(t('cancel'), cancel, { className: 'lezsp-small' })) : null),
             h('nav', { className: 'lezsp-nav', 'aria-label': t('navLabel') },
               ['policy', 'pool', 'records'].map((key) => h('button', { key, type: 'button', 'aria-current': page === key ? 'page' : undefined, onClick: () => goPage(key) }, t(key === 'policy' ? 'pageStrategies' : key === 'pool' ? 'pageModels' : 'pageRecords')))),
-            ui.error && !ui.conflict ? h('div', { className: 'lezsp-banner err', role: 'alert' },
+            ui.error && !ui.conflict && !ui.error.fields ? h('div', { className: 'lezsp-banner err', role: 'alert' },
               h('p', null, `${t('error')}: ${ui.error.message}`),
               snap ? h('div', { className: 'lezsp-actions' }, button(t('retry'), read, { disabled: busy })) : null) : null,
             ui.notice ? banner(ui.notice, ui.noticeKind) : null,

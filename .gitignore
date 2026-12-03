@@ -1,5 +1,5 @@
-# 依赖与安装产物
-node_modules/
+# 依赖与安装产物（末尾不再带斜杠：符号链接形式的 node_modules 同样不入库）
+node_modules
 
 # 本机构建与发布产物：发布副本、公开库临时工作区、打包 tarball
 # （发布物只经 scripts/export-public.mjs 生成到仓库之外，此处不入库）
