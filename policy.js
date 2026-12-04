@@ -1,4 +1,18 @@
 // Pure policy logic. No model is ranked by its product name.
+//
+// Naming and comment conventions (P1-6/P1-7, see management.js for the same note):
+// `read*` parses untrusted input and throws, `validate*` checks and throws,
+// `assert*` checks and throws, `resolve*`/`build*`/`apply*` transform without
+// throwing. Code comments are English, user-facing failures are Chinese (through
+// `fail`), and log lines are English. New code keeps lines at or below 120
+// characters; existing dense lines are left as they are.
+//
+// Every numeric ceiling the plugin enforces has exactly one home here, so the Host,
+// the pure rules and the panel cannot drift apart.
+export const MAX_DEPTH = 32;
+export const MAX_ACTIVE = 32;
+export const MAX_MODELS = 24;
+export const MAX_REASONING_EFFORTS = 24;
 export const PRESETS = Object.freeze({
   balanced: '先满足任务质量与技术能力要求，再兼顾成本和速度。边界清楚的常规任务优先轻量方案；复杂设计、重要边界与证据冲突优先适合高难度工作的模型。',
   quality: '优先保证复杂设计、重要修改和复核质量；按用户填写的模型场景说明分工，不把价格或型号名称直接当作能力证据。',
@@ -9,6 +23,9 @@ export const routeKey = r => JSON.stringify([r.provider, r.model]);
 export const sameRoute = (a, b) => !!a && !!b && a.provider === b.provider && a.model === b.model;
 export function fail(message) { throw new Error(`SUBAGENT_POLICY: ${message}`); }
 function text(v, max, field) {
+  // The control-character class is deliberate: a stored strategy must never carry
+  // a terminal escape or a raw control byte into the injected prompt.
+  // eslint-disable-next-line no-control-regex
   if (typeof v !== 'string' || v.length > max || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(v)) fail(`${field} 无效或过长`);
   return v;
 }
@@ -16,7 +33,7 @@ function choice(v, values, field) { if (!values.includes(v)) fail(`${field} 无�
 function integer(v, min, max, field) { if (!Number.isSafeInteger(v) || v < min || v > max) fail(`${field} 必须在 ${min}–${max} 之间`); return v; }
 export function defaults(maxDepth = 1, models = []) {
   return { enabled: false, mode: 'inherit', preset: 'balanced', strategyText: '', maxDepth, maxActive: 8, limitsUnset: false,
-    fixedProvider: '', fixedModel: '', models: models.slice(0, 24).map(r => ({ provider: r.provider, model: r.model, scenarios: '', limitations: '', cost: 'unknown', speed: 'unknown', source: 'unverified' })) };
+    fixedProvider: '', fixedModel: '', models: models.slice(0, MAX_MODELS).map(r => ({ provider: r.provider, model: r.model, scenarios: '', limitations: '', cost: 'unknown', speed: 'unknown', source: 'unverified' })) };
 }
 export function validatePolicy(raw, ceiling, authorized) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('策略必须是对象');
@@ -24,7 +41,7 @@ export function validatePolicy(raw, ceiling, authorized) {
   if (Object.keys(raw).some(k => !allowedKeys.includes(k))) fail('存在未知策略字段');
   if (typeof raw.enabled !== 'boolean') fail('enabled 必须为布尔值');
   if (raw.limitsUnset !== undefined && typeof raw.limitsUnset !== 'boolean') fail('limitsUnset 必须为布尔值');
-  if (!Array.isArray(raw.models) || raw.models.length > 24) fail('最多配置 24 个模型');
+  if (!Array.isArray(raw.models) || raw.models.length > MAX_MODELS) fail(`最多配置 ${MAX_MODELS} 个模型`);
   const auth = new Set(authorized.map(routeKey));
   const seen = new Set();
   const models = raw.models.map(r => {
@@ -47,8 +64,8 @@ export function validatePolicy(raw, ceiling, authorized) {
   const policy = {
     enabled: raw.enabled, mode: choice(raw.mode, ['inherit','fixed','auto'], '模式'),
     preset: choice(raw.preset, Object.keys(PRESETS), '策略预设'), strategyText: text(raw.strategyText, 2000, '策略文本'),
-    maxDepth: integer(raw.maxDepth, 0, Math.max(0, Math.min(32, ceiling)), '递归深度'),
-    maxActive: integer(raw.maxActive, 1, 32, '并发子智能体数量'), limitsUnset: raw.limitsUnset === true,
+    maxDepth: integer(raw.maxDepth, 0, Math.max(0, Math.min(MAX_DEPTH, ceiling)), '递归深度'),
+    maxActive: integer(raw.maxActive, 1, MAX_ACTIVE, '并发子智能体数量'), limitsUnset: raw.limitsUnset === true,
     fixedProvider: text(raw.fixedProvider, 200, '固定提供方'), fixedModel: text(raw.fixedModel, 200, '固定模型'), models,
   };
   if (raw.routingDefault != null) {
@@ -86,7 +103,7 @@ export function selectRoute(policy, parentRoute, requested = {}) {
   return route;
 }
 export function checkAdmission(policy, route, baseline, depth, activeCount, ceiling, activeCeiling = null, native = {}) {
-  const activeLimit = Number.isSafeInteger(activeCeiling) ? Math.min(32, activeCeiling) : 32;
+  const activeLimit = Number.isSafeInteger(activeCeiling) ? Math.min(MAX_ACTIVE, activeCeiling) : MAX_ACTIVE;
   const maxActive = Math.min(policy.maxActive, activeLimit);
   if (depth > Math.min(policy.maxDepth, ceiling)) fail(`深度 ${depth} 超过上限 ${Math.min(policy.maxDepth, ceiling)}`);
   if (activeCount >= maxActive) fail(`本地并发子智能体已达 ${maxActive}`);
@@ -100,6 +117,38 @@ export function checkAdmission(policy, route, baseline, depth, activeCount, ceil
     // not apply. Read-only side asks (btw) and fork delegations land here. Depth, local
     // capacity and host authorization were already checked above and by the caller.
   } else if (!policy.models.some(r => sameRoute(r, route))) fail('原生入口模型不在会话授权子集中；请使用 delegate_with_policy');
+}
+// The routing judge answers with JSON, but a fenced or prefixed answer is common.
+// Only the first balanced object is read, so trailing prose or a second object
+// cannot break the parse; a bare `null` is the model's own refusal rather than a
+// parse failure. Returns the parsed value, or null when there is none to read.
+export function readJudgeAnswer(text) {
+  const trimmed = String(text || '').trim();
+  if (!trimmed) return null;
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const body = (fenced ? fenced[1] : trimmed).trim();
+  if (/^null[\s.,;]*$/i.test(body)) return null;
+  const start = body.indexOf('{');
+  if (start < 0) return null;
+  let depth = 0, inString = false, escaped = false;
+  for (let index = start; index < body.length; index += 1) {
+    const char = body[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') { inString = true; continue; }
+    if (char === '{') depth += 1;
+    else if (char === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        try { return JSON.parse(body.slice(start, index + 1)); } catch { return null; }
+      }
+    }
+  }
+  return null;
 }
 // The caller states whether the creating backend inherits the parent context (host
 // provider capability); the route must still equal the parent's route, so an explicit

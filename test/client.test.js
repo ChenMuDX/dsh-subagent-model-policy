@@ -30,7 +30,7 @@ function captureContext() {
   const context = { dictionaries: null, tabs: [], slots: [] };
   const ctx = {
     effect: (register) => { register(); },
-    locale: { bind: (ns) => ((key) => key), register: (ns, dictionaries) => { context.dictionaries = dictionaries; } },
+    locale: { bind: () => ((key) => key), register: (_ns, dictionaries) => { context.dictionaries = dictionaries; } },
     remote: { commands: {} },
     sidebarRight: { openTab: () => {} },
     sidebarRightTabs: { register: (value) => { context.tabs.push(value); } },

@@ -1,6 +1,6 @@
 {
   "name": "@lienze/dsh-subagent-model-policy",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": false,
   "type": "module",
   "description": "Session-scoped subagent policy, model guidance and execution evidence for DeepSeek Harness.",
@@ -37,7 +37,8 @@
     "access": "public"
   },
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "check": "node scripts/check.mjs"
   },
   "exports": {
     ".": "./index.js",
@@ -53,6 +54,9 @@
     "cordis.patch.yml",
     "locale/*.json",
     "presets/*.json",
+    "docs/DETAIL.md",
+    "docs/DETAIL.zh.md",
+    "docs/preview.svg",
     "icon.svg",
     "README.md",
     "README_en.md",

@@ -4,7 +4,7 @@
 
 [![npm](https://img.shields.io/npm/v/%40lienze%2Fdsh-subagent-model-policy.svg?style=flat-square)](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy) [![npm downloads](https://img.shields.io/npm/dm/%40lienze%2Fdsh-subagent-model-policy.svg?style=flat-square)](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy) [![GitHub](https://img.shields.io/badge/GitHub-ChenMuDX%2Fdsh--subagent--model--policy-blue.svg?style=flat-square&logo=github)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![GitHub stars](https://img.shields.io/github/stars/ChenMuDX/dsh-subagent-model-policy.svg?style=flat-square)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE) [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/chenmudx/dsh-subagent-model-policy)
 
-Author: lez · Version `0.6.0` · Target host DeepSeek Harness `>=0.2.2-rc.1` (minimum supported) · Node `>=24.12.0`.
+Author: lez · Version `0.6.1` · Target host DeepSeek Harness `>=0.2.2-rc.1` (minimum supported) · Node `>=24.12.0`.
 
 > **Key changes in 0.6.0** (2026-12-03):
 > - **Routing dry run**: from "Status and diagnostics" the panel can run one real selection pass over a representative task and report which model it would route to and whether the capability cards or the configured default decided. It creates no subagent and writes nothing; it is how you check that a strategy routes as intended.
@@ -30,7 +30,7 @@ Manage the model selection policy for subagents in the current session: one shar
 Install from the DeepSeek Harness plugin manager:
 
 ```text
-@lienze/dsh-subagent-model-policy@0.6.0
+@lienze/dsh-subagent-model-policy@0.6.1
 ```
 
 After installing or updating, reload the plugin and page the way your Harness does; a source change is not a running instance. If your Harness manages profiles through the CLI, add the same package specifier to that profile.
@@ -41,7 +41,7 @@ The `@lienze` scope is the publishing account's scope. Internal identifiers keep
 
 Follow these steps for a first complete setup; the sections below remain the source of truth for each behavior.
 
-1. **Install and enable the plugin**: finish installing and enabling `@lienze/dsh-subagent-model-policy@0.6.0` in the host's "Plugins" panel, then reload the plugin and page the way your Harness does.
+1. **Install and enable the plugin**: finish installing and enabling `@lienze/dsh-subagent-model-policy@0.6.1` in the host's "Plugins" panel, then reload the plugin and page the way your Harness does.
 
 ![The host "Plugins" panel: install, enable and configure plugins](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/host-plugin-manager.png)
 
@@ -60,6 +60,8 @@ Follow these steps for a first complete setup; the sections below remain the sou
 5. **Select a strategy**: return to the target scope's list and click a strategy row to select it; there is no separate "Use" button. The adjacent "Edit" action changes the strategy without selecting it. The session and project can each select a strategy; even when both point to the same one, clicking it in the other scope's list hands the decision to that scope while retaining the other selection.
 
 ![Session strategy selection: click the strategy row; editing is separate](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/stSelect-v0.5.0.png)
+
+> These screenshots are from 0.5.0. 0.6.0 added the "New-session default" row and the collapsible "Status and diagnostics" to the strategy page; the screenshots are not updated yet. See "Entry points" below for the current structure.
 
 6. **Check the routing (optional)**: for an agent-choice strategy, open "Status and diagnostics" on the strategy page and run one dry run over a representative task to see whether it lands on the expected model. The dry run creates no subagent and changes nothing that was saved.
 
@@ -113,9 +115,18 @@ The "Subagent Model Policy" button in the session title bar, or the entry with t
 
 Every write and the dry run in the panel are user actions: an agent cannot edit the policy, flip the switch, pick a strategy, set the default or run a routing test on its own.
 
-## Tests
+## Tests and self-check
 
-The repository ships a `node --test` suite (`pnpm test` or `node --test test/*.test.js`, 68 tests): the pure rules of `policy.js` and `management.js`, the panel's pure helpers and its bilingual dictionary completeness (key sets, placeholders, untranslated entries), the panel rendered in a minimal React environment (all three pages and the editor views), and the host command/tool behaviour end to end. The tests need no host, no network and no model: the host side runs against a stub with the same service shapes, and `node_modules` only needs `zod` (`pnpm install`).
+The repository ships a `node --test` suite (`pnpm test` or `node --test test/*.test.js`, 70 tests): the pure rules of `policy.js` and `management.js`, the panel's pure helpers and its bilingual dictionary completeness (key sets, placeholders, untranslated entries), the panel rendered in a minimal React environment (all three pages and the editor views), and the host command/tool behaviour end to end. The tests need no host, no network and no model: the host side runs against a stub with the same service shapes, and `node_modules` only needs `zod` (`pnpm install`).
+
+A dependency-free contract check (`pnpm check` or `node scripts/check.mjs`) verifies six implicit contracts: the command action set, its dispatch branches and its field whitelists agree; the host snapshot produces every field the panel reads; the two dictionaries agree on keys and placeholders with no dead key; `fail()` is the only user-facing failure path and its messages are Chinese; every injected service is used; and no limit is repeated as a literal. It is not wired into CI and is meant to be run locally.
+
+### Code conventions
+
+- Code comments are English, user-facing failures are Chinese (always through `fail()`), log lines are English.
+- `read*` parses and validates (throwing), `validate*` checks and throws, `assert*` checks and throws, `resolve*`/`build*`/`apply*` only transform.
+- Every ceiling has one home (the `MAX_*` constants in `policy.js`); new code keeps lines at or below 120 characters.
+- `F-xx` in comments is the repository's feature number; features added from 0.6.0 on continue at F-67.
 
 Saving a policy never creates subagent tasks; whether to delegate is still decided by the user's task and the agent.
 

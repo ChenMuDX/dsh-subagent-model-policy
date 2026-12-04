@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+  <rect width="640" height="300" rx="20" fill="#f3f5f9"/>
+
+  <!-- the session: a root agent node -->
+  <rect x="32" y="96" width="76" height="76" rx="16" fill="#ffffff" stroke="#b7c3d2" stroke-width="2"/>
+  <circle cx="70" cy="126" r="9" fill="#247bbf"/>
+  <path d="M52 152h36" fill="none" stroke="#d6dde7" stroke-width="3" stroke-linecap="round"/>
+  <path d="M52 161h24" fill="none" stroke="#e0e5ed" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- the policy in effect: rules, candidates, a chosen route -->
+  <path d="M116 134h34" fill="none" stroke="#b7c3d2" stroke-width="2" stroke-linecap="round"/>
+  <path d="M144 128l7 6-7 6" fill="none" stroke="#b7c3d2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="158" y="66" width="196" height="136" rx="16" fill="#ffffff" stroke="#247bbf" stroke-width="2"/>
+  <rect x="176" y="86" width="86" height="9" rx="4.5" fill="#c8d3e0"/>
+  <rect x="272" y="84" width="34" height="14" rx="7" fill="#247bbf"/>
+  <circle cx="299" cy="91" r="5" fill="#ffffff"/>
+  <rect x="176" y="110" width="160" height="8" rx="4" fill="#d6dde7"/>
+  <rect x="176" y="126" width="128" height="8" rx="4" fill="#e0e5ed"/>
+  <rect x="176" y="146" width="60" height="8" rx="4" fill="#e0e5ed"/>
+  <rect x="176" y="166" width="160" height="18" rx="9" fill="#eef3f9" stroke="#b7c3d2" stroke-width="1.5"/>
+  <circle cx="185" cy="175" r="5" fill="#247bbf"/>
+
+  <!-- the route the policy selected -->
+  <path d="M362 134h34" fill="none" stroke="#247bbf" stroke-width="2" stroke-linecap="round"/>
+  <path d="M390 128l7 6-7 6" fill="none" stroke="#247bbf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="404" y="112" width="88" height="44" rx="12" fill="#ffffff" stroke="#247bbf" stroke-width="2"/>
+  <circle cx="426" cy="134" r="8" fill="#e7edf5"/>
+  <path d="M424 134l4 4 6-7" fill="none" stroke="#247bbf" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="442" y="130" width="34" height="8" rx="4" fill="#d6dde7"/>
+
+  <!-- the model pool: two candidates in the pool, one still unchecked -->
+  <rect x="158" y="218" width="238" height="50" rx="12" fill="#ffffff" stroke="#b7c3d2" stroke-width="2"/>
+  <rect x="172" y="230" width="14" height="14" rx="4" fill="#247bbf"/>
+  <path d="M175 237l3 3 5-6" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="196" y="233" width="104" height="8" rx="4" fill="#d6dde7"/>
+  <rect x="172" y="250" width="14" height="14" rx="4" fill="#247bbf"/>
+  <path d="M175 257l3 3 5-6" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="196" y="253" width="72" height="8" rx="4" fill="#e0e5ed"/>
+  <rect x="318" y="233" width="14" height="14" rx="4" fill="#ffffff" stroke="#b7c3d2" stroke-width="2"/>
+  <rect x="342" y="236" width="40" height="8" rx="4" fill="#e0e5ed"/>
+  <rect x="318" y="253" width="14" height="14" rx="4" fill="#ffffff" stroke="#b7c3d2" stroke-width="2"/>
+  <rect x="342" y="256" width="30" height="8" rx="4" fill="#e0e5ed"/>
+
+  <!-- the panel: three pages, the switch and the recorded evidence -->
+  <rect x="508" y="32" width="100" height="236" rx="16" fill="#ffffff" stroke="#b7c3d2" stroke-width="2"/>
+  <rect x="520" y="46" width="76" height="20" rx="10" fill="#eef3f9" stroke="#b7c3d2" stroke-width="1.5"/>
+  <rect x="526" y="52" width="26" height="8" rx="4" fill="#247bbf"/>
+  <rect x="558" y="52" width="16" height="8" rx="4" fill="#e0e5ed"/>
+  <rect x="578" y="52" width="14" height="8" rx="4" fill="#e0e5ed"/>
+  <rect x="520" y="80" width="76" height="26" rx="8" fill="#eef3f9" stroke="#247bbf" stroke-width="1.5"/>
+  <circle cx="534" cy="93" r="5" fill="#247bbf"/>
+  <rect x="546" y="89" width="40" height="8" rx="4" fill="#c8d3e0"/>
+  <rect x="520" y="116" width="76" height="26" rx="8" fill="#f7f9fc" stroke="#d6dde7" stroke-width="1.5"/>
+  <circle cx="534" cy="129" r="5" fill="#e0e5ed"/>
+  <rect x="546" y="125" width="34" height="8" rx="4" fill="#e0e5ed"/>
+  <rect x="520" y="152" width="76" height="26" rx="8" fill="#f7f9fc" stroke="#d6dde7" stroke-width="1.5"/>
+  <circle cx="534" cy="165" r="5" fill="#e0e5ed"/>
+  <rect x="546" y="161" width="40" height="8" rx="4" fill="#e0e5ed"/>
+  <rect x="520" y="190" width="76" height="18" rx="9" fill="#e0e5ed"/>
+  <circle cx="584" cy="199" r="7" fill="#247bbf"/>
+  <rect x="520" y="222" width="60" height="8" rx="4" fill="#e0e5ed"/>
+  <rect x="520" y="238" width="44" height="8" rx="4" fill="#e0e5ed"/>
+</svg>

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   defaults, validatePolicy, exactCandidate, selectRoute, checkAdmission,
-  renderContext, executionEvidence, sameRoute, routeKey, PRESETS,
+  renderContext, executionEvidence, sameRoute, routeKey, PRESETS, readJudgeAnswer,
 } from '../policy.js';
 
 const route = (provider, model) => ({ provider, model });
@@ -146,4 +146,19 @@ test('routeKey and sameRoute agree on the route identity', () => {
   assert.notEqual(routeKey(route('a', 'b')), routeKey(route('a', 'c')));
   assert.equal(sameRoute(route('a', 'b'), route('a', 'b')), true);
   assert.equal(sameRoute(null, route('a', 'b')), false);
+});
+
+test('readJudgeAnswer: only a whole object is read, and null is a refusal', () => {
+  assert.deepEqual(readJudgeAnswer('{"provider":"a","model":"b"}'), { provider: 'a', model: 'b' });
+  assert.deepEqual(readJudgeAnswer('```json\n{"provider":"a","model":"b"}\n```'), { provider: 'a', model: 'b' });
+  assert.deepEqual(readJudgeAnswer('The answer is {"provider":"a","model":"b"}.'), { provider: 'a', model: 'b' });
+  // Trailing prose or a second object cannot break the parse.
+  assert.deepEqual(readJudgeAnswer('{"provider":"a","model":"b"} and {"other":1}'), { provider: 'a', model: 'b' });
+  // A bare null is the model's own refusal, not a parse failure.
+  assert.equal(readJudgeAnswer('null'), null);
+  assert.equal(readJudgeAnswer(''), null);
+  assert.equal(readJudgeAnswer('no object here'), null);
+  assert.equal(readJudgeAnswer('{"provider":'), null);
+  // A brace inside a string does not end the object early.
+  assert.deepEqual(readJudgeAnswer('{"provider":"a{b","model":"c}"}'), { provider: 'a{b', model: 'c}' });
 });

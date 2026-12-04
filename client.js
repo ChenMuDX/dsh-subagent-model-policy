@@ -1,4 +1,13 @@
-/* Browser-only lazy module. No Harness Client package is a runtime dependency. */
+/* Browser-only lazy module. No Harness Client package is a runtime dependency.
+ *
+ * Conventions (same as index.js / policy.js / management.js): code comments are
+ * English, user-facing text comes from the dictionaries below (never a literal in
+ * the render code), and log lines are the Host's. The `@lez-pure-start` /
+ * `@lez-pure-end` block holds every helper that needs no React, so the tests can
+ * exercise it without a browser. New code keeps lines at or below 120 characters;
+ * existing dense lines are left as they are. Business helpers are function
+ * declarations, small predicates are arrow consts.
+ */
 window.__ModuleLoader__.load({
   id: '@lienze/dsh-subagent-model-policy',
   factory(require) {
@@ -47,7 +56,7 @@ window.__ModuleLoader__.load({
       newStrategyTitle: 'New strategy', editStrategyTitle: 'Edit strategy',
       nameLabel: 'Strategy name', namePlaceholder: 'e.g. Implementation default', typeLabel: 'Selection mode', typeFixed: 'Fixed model', typeAuto: 'Agent chooses',
       fixedPanel: 'Fixed model', autoPanel: 'Candidates', poolOnlyHint: 'Only models saved in the model pool can be selected.',
-      noPoolFixed: 'The model pool is empty. Add and save models on the model pool page first.', noPoolAuto: 'The model pool is empty. Add and save models on the model pool page first.',
+      noPoolEmpty: 'The model pool is empty. Add and save models on the model pool page first.',
       routingLabel: 'Default model when no candidate fits', routingNone: 'No default; refuse the delegation when nothing fits', routingEmpty: 'Select candidates first', routingHint: 'Used only when the routing LLM cannot pick a candidate from the capability cards; leave it unset to refuse such a delegation.',
       textLabel: 'Routing rules', textHint: 'The routing LLM picks a model from the task, the routing rules and the candidates’ capability cards.', textCount: '{count}/{max}',
       saveStrategy: 'Save', discard: 'Discard unsaved changes?',
@@ -78,7 +87,7 @@ window.__ModuleLoader__.load({
       recordsHint: 'Records keep the strategy name from creation, even if the strategy is later renamed or deleted.',
       noRecords: 'No execution insights yet.', status: 'Status', statusAdmitted: 'Admitted', statusStarted: 'Started', statusDisposed: 'Released',
       requested: 'Requested model', actual: 'Actual model', evidence: 'Evidence', recordedAt: 'Recorded at', noRequest: 'Not recorded', noActual: 'Not confirmed',
-      evidencePending: 'pending (no response yet)', evidenceRequested: 'request/header (no response yet)', legacyStrategyName: 'Legacy session strategy',
+      legacyStrategyName: 'Legacy session strategy',
       sourceLabel: 'Decision source', sourceLlm: 'LLM capability-card selection', sourceDefault: 'Default model fallback',
       listSeparator: ', ',
       deletedNotice: 'Deleted “{name}”.',
@@ -87,8 +96,7 @@ window.__ModuleLoader__.load({
       writeCancelled: 'Waiting cancelled; the Host may have applied the write. Refresh to confirm.',
       mustRefresh: 'Refresh is required before another write.',
       hostCapacityUnknownBlocked: 'The Host concurrent-subagent ceiling is currently unavailable, so enabling a strategy is blocked. Refresh after the Host can report it.',
-      hostLimitBlocked: 'The saved session limits (depth {depth} · concurrency {active}) exceed the current Host ceiling (depth {ceilingDepth} · concurrency {ceilingActive}); enabling is blocked.',
-      // 0.6.0: diagnostics, scope release, new-session default, routing dry run.
+      // F-67…F-71: diagnostics, scope release, new-session default, routing dry run.
       diagTitle: 'Status and diagnostics',
       diagNone: 'No blocking reason reported.', diagCoverage: 'Coverage', diagPreview: 'Text injected into the agent',
       diagLimits: 'Effective limits: depth {depth} · concurrency {active}', diagHostKnown: 'Host ceiling: depth {depth} · concurrency {active}',
@@ -144,7 +152,7 @@ window.__ModuleLoader__.load({
       newStrategyTitle: '新建策略', editStrategyTitle: '编辑策略',
       nameLabel: '策略名称', namePlaceholder: '例如：实现默认', typeLabel: '选型方式', typeFixed: '固定模型', typeAuto: '按能力卡自选',
       fixedPanel: '固定模型', autoPanel: '候选模型', poolOnlyHint: '只能选已保存在模型池里的模型。',
-      noPoolFixed: '模型池为空，请先到模型池添加模型。', noPoolAuto: '模型池为空，请先到模型池添加模型。',
+      noPoolEmpty: '模型池为空，请先到模型池添加模型。',
       routingLabel: '没有合适候选时的默认模型', routingNone: '不设默认，无法选出时拒绝委派', routingEmpty: '请先勾选候选模型', routingHint: '仅在路由 LLM 无法从能力卡选出候选时使用；留空则该情况下拒绝委派。',
       textLabel: '路由规则', textHint: '路由 LLM 根据任务、路由规则和已勾候选的能力卡选择模型。', textCount: '{count}/{max}',
       saveStrategy: '保存', discard: '放弃未保存的修改？',
@@ -175,7 +183,7 @@ window.__ModuleLoader__.load({
       recordsHint: '记录保留创建时的策略名，之后重命名或删除策略不会改写历史。',
       noRecords: '暂无执行洞察。', status: '状态', statusAdmitted: '已准入', statusStarted: '执行中', statusDisposed: '已释放',
       requested: '请求模型', actual: '实际模型', evidence: '证据', recordedAt: '记录时间', noRequest: '未记录', noActual: '待确认',
-      evidencePending: 'pending（尚无响应）', evidenceRequested: 'request/header（尚无响应）', legacyStrategyName: '旧版会话策略',
+      legacyStrategyName: '旧版会话策略',
       sourceLabel: '判定来源', sourceLlm: 'LLM 按能力卡选择', sourceDefault: '默认模型兜底',
       listSeparator: '、',
       deletedNotice: '已删除「{name}」。',
@@ -184,8 +192,7 @@ window.__ModuleLoader__.load({
       writeCancelled: '已取消等待；宿主可能已经完成写入。再次保存前，请先刷新确认。',
       mustRefresh: '再次写入前需要先刷新确认。',
       hostCapacityUnknownBlocked: '当前无法读取宿主并发子智能体数量上限，因此无法选用策略。待宿主可报告后刷新。',
-      hostLimitBlocked: '已保存的本会话限制（深度 {depth} · 并发 {active}）超出当前宿主上限（深度 {ceilingDepth} · 并发 {ceilingActive}），无法选用策略。',
-      // 0.6.0：诊断、停止使用、新会话默认、路由试运行。
+      // F-67…F-71：诊断、停止使用、新会话默认、路由试运行。
       diagTitle: '状态与诊断',
       diagNone: '没有报告阻断原因。', diagCoverage: '覆盖范围', diagPreview: '注入给 Agent 的文本',
       diagLimits: '当前生效限制：深度 {depth} · 并发 {active}', diagHostKnown: '宿主上限：深度 {depth} · 并发 {active}',
@@ -363,8 +370,19 @@ window.__ModuleLoader__.load({
       }
       return { affected, total: affected.length };
     }
+    // One constructor for the {provider, model, purpose, note} shape the pool and
+    // the capability cards share, so the four copies cannot drift apart.
+    const entryOf = (route, extra = {}) => ({
+      provider: route.provider, model: route.model,
+      purpose: typeof extra.purpose === 'string' ? extra.purpose : '',
+      note: typeof extra.note === 'string' ? extra.note : '',
+    });
     const isStale = (generation, serial, alive) => !alive || generation !== serial;
+    // Mirrors of the Host ceilings (policy.js / management.js). The panel only
+    // needs them for labels and for the pool cap; the Host still enforces them.
     const PLUGIN_MAX_ACTIVE = 32;
+    const MAX_MODELS = 24;
+    const MAX_TEXT = 2000;
     function hostCapacity(host) {
       const raw = host && Number.isSafeInteger(host.maxActive) ? host.maxActive : null;
       const known = Boolean(host && host.maxActiveKnown === true && raw !== null && raw >= 0);
@@ -389,7 +407,7 @@ window.__ModuleLoader__.load({
       // over the strategies of the same type, skipping taken names). Editing an
       // existing strategy never touches its name; `lastAutoName` tracks the
       // auto-filled value so a type switch follows only while the user has not
-      // renamed the draft. 0.6.0: the prefix comes from the active dictionary.
+      // renamed the draft. F-73: the prefix comes from the active dictionary.
       let name = strategy && strategy.name ? strategy.name : '';
       let lastAutoName = '';
       if (!strategy && snap) {
@@ -433,7 +451,7 @@ window.__ModuleLoader__.load({
       if (!whole(snap.revision) || typeof snap.canEdit !== 'boolean' || typeof snap.preview !== 'string') throw new Error('bad-snapshot');
       // Package metadata is additive: older Host snapshots omit it entirely.
       if (snap.version !== undefined && typeof snap.version !== 'string') throw new Error('bad-snapshot');
-      if (snap.repository !== undefined && (typeof snap.repository !== 'string' || !/^https:\/\//.test(snap.repository))) throw new Error('bad-snapshot');
+      if (snap.repository !== undefined && (typeof snap.repository !== 'string' || !snap.repository.startsWith('https://'))) throw new Error('bad-snapshot');
       // F-66: the effective layer label is optional but typed when present.
       if (snap.effective !== undefined && snap.effective !== null) {
         if (typeof snap.effective !== 'object' || Array.isArray(snap.effective)
@@ -518,7 +536,7 @@ window.__ModuleLoader__.load({
           const operation = useRef(null);
           const serial = useRef(0);
           const alive = useRef(false);
-          // 0.6.0: the cancel message built inside the mount effect must follow
+          // F-73: the cancel message built inside the mount effect must follow
           // the active dictionary, not the one captured at mount.
           const tRef = useRef(t);
           tRef.current = t;
@@ -533,7 +551,7 @@ window.__ModuleLoader__.load({
           }, []);
           const focusEl = (element) => { if (element && typeof element.focus === 'function') { try { element.focus({ preventScroll: true }); } catch { element.focus(); } } };
           const idFor = (name) => `${prefix}-${name}`;
-          // 0.6.0: the default name of a new strategy follows the active
+          // F-73: the default name of a new strategy follows the active
           // dictionary instead of a hardcoded Chinese prefix.
           const namePrefix = useCallback((type) => t(type === 'fixed' ? 'namePrefixFixed' : 'namePrefixAuto'), [t]);
 
@@ -568,7 +586,7 @@ window.__ModuleLoader__.load({
 
           const draftsFrom = useCallback((snap) => {
             if (!snap) return { poolDraft: null, strategyDraft: null, modelDraft: null };
-            const entries = new Map(snap.management.pool.map((entry) => [keyOf(entry), { provider: entry.provider, model: entry.model, purpose: entry.purpose || '', note: entry.note || '' }]));
+            const entries = new Map(snap.management.pool.map((entry) => [keyOf(entry), entryOf(entry, entry)]));
             return {
               poolDraft: { keys: new Set(entries.keys()), entries },
               strategyDraft: null, modelDraft: null,
@@ -628,7 +646,7 @@ window.__ModuleLoader__.load({
                 };
                 if (kind === 'read') {
                   patch.notice = kept ? t('draftPreserved') : null;
-                  // 0.6.0: a fresh snapshot invalidates the advisory pool
+                  // F-73: a fresh snapshot invalidates the advisory pool
                   // preview, so the next edit asks again instead of showing a
                   // result computed against the previous library.
                   return kept ? { ...state, ...patch, poolPreview: null } : { ...state, ...patch, poolPreview: null, ...draftsFrom(snap) };
@@ -659,7 +677,7 @@ window.__ModuleLoader__.load({
                   patch.view = state.viewStack[state.viewStack.length - 1] || null;
                   patch.viewStack = state.viewStack.slice(0, -1);
                 }
-                // 0.6.0: any write invalidates the advisory preview; the next
+                // F-73: any write invalidates the advisory preview; the next
                 // pool edit asks the Host again.
                 patch.poolPreview = null;
                 if (!kept) return { ...state, ...patch, ...draftsFrom(snap) };
@@ -667,7 +685,7 @@ window.__ModuleLoader__.load({
                 if (reset.model) {
                   const currentModel = state.modelDraft;
                   const entry = currentModel ? snap.management.pool.find((row) => sameRoute(row, currentModel)) : null;
-                  // 0.6.0: a card may outlive pool membership (F-63). Without the
+                  // F-73: a card may outlive pool membership (F-63). Without the
                   // saved card as a fallback, saving such a card closed the
                   // editor silently.
                   const card = currentModel ? (snap.candidates.find((row) => sameRoute(row, currentModel))?.savedCard || null) : null;
@@ -675,7 +693,7 @@ window.__ModuleLoader__.load({
                   patch.modelDraft = shown ? { ...shown, name: shown.name || shown.model, purpose: shown.purpose || '', note: shown.note || '', dirty: false } : null;
                   if (entry && state.poolDraft) {
                     const entries = new Map(state.poolDraft.entries);
-                    entries.set(keyOf(entry), { provider: entry.provider, model: entry.model, purpose: entry.purpose || '', note: entry.note || '' });
+                    entries.set(keyOf(entry), entryOf(entry, entry));
                     patch.poolDraft = { keys: new Set(state.poolDraft.keys), entries };
                   }
                 }
@@ -687,7 +705,7 @@ window.__ModuleLoader__.load({
               });
             } catch (error) {
               if (!isCurrent()) return;
-              // 0.6.0: the Host sends a stable `conflict` code; the message
+              // F-72: the Host sends a stable `conflict` code; the message
               // match stays as a fallback for an older Host.
               const conflict = error?.code === 'conflict' || (error?.code === '' && /conflict|revision|版本|冲突|其他位置更新/i.test(`${error?.code || ''} ${error?.message || ''}`));
               commit((state) => ({
@@ -747,9 +765,11 @@ window.__ModuleLoader__.load({
             // version; content writes (strategies, pool, cards, the project
             // pointer) carry the shared library's version. A pick names the
             // record it writes itself, so it carries that version.
-            const scopeView = snap.scope || {};
-            const libraryRevision = Number.isSafeInteger(scopeView.libraryRevision) ? scopeView.libraryRevision : snap.revision;
-            const sessionRevision = Number.isSafeInteger(scopeView.sessionRevision) ? scopeView.sessionRevision : snap.revision;
+            // P1-9: named apart from the component-level `scopeView`, so a read
+            // inside the mutation cannot accidentally use the render-time copy.
+            const recordScope = snap.scope || {};
+            const libraryRevision = Number.isSafeInteger(recordScope.libraryRevision) ? recordScope.libraryRevision : snap.revision;
+            const sessionRevision = Number.isSafeInteger(recordScope.sessionRevision) ? recordScope.sessionRevision : snap.revision;
             const sessionAction = action === 'plugin.toggle' || action === 'strategy.enable' || action === 'strategy.close' || action === 'scope.effective';
             const revision = sessionAction ? sessionRevision : libraryRevision;
             void perform(action, {
@@ -802,7 +822,7 @@ window.__ModuleLoader__.load({
           }
 
           function editStrategyField(field, value) {
-            // 0.6.0: editing a field drops the previous validation result, so a
+            // F-73: editing a field drops the previous validation result, so a
             // corrected field no longer keeps its red text.
             commit((state) => state.strategyDraft ? { ...state, strategyDraft: { ...state.strategyDraft, [field]: value, dirty: true }, ...(state.error?.fields ? { error: null } : {}) } : state);
           }
@@ -844,7 +864,7 @@ window.__ModuleLoader__.load({
             if (draft.type === 'fixed') { if (!draft.fixedRoute || draft.models.size !== 1 || !draft.models.has(draft.fixedRoute)) errors.fixed = t('errFixed'); }
             else if (!draft.models.size) errors.models = t('errModels');
             if (draft.type === 'auto' && draft.routingDefault && !draft.models.has(draft.routingDefault)) errors.routing = t('errRouting');
-            if (draft.strategyText.length > 2000) errors.text = t('errText');
+            if (draft.strategyText.length > MAX_TEXT) errors.text = t('errText');
             return errors;
           }
           function strategyBody() {
@@ -863,7 +883,7 @@ window.__ModuleLoader__.load({
             const errors = validateStrategyDraft();
             if (Object.keys(errors).length) {
               commit((state) => ({ ...state, error: { message: t('formError'), fields: errors } }));
-              // 0.6.0: the routing error belongs to the fallback select, not to
+              // F-73: the routing error belongs to the fallback select, not to
               // the routing-rules textarea.
               const first = errors.name ? idFor('sName') : (errors.fixed || errors.models) ? idFor('sChoice') : errors.routing ? idFor('sRoutingDefault') : idFor('sText');
               focusEl(document.getElementById(first));
@@ -912,7 +932,7 @@ window.__ModuleLoader__.load({
             const draft = uiRef.current.modelDraft;
             if (!draft) return;
             if (!draft.dirty) { commit((state) => ({ ...state, notice: t('noChanges') })); return; }
-            mutation('pool.note', { provider: draft.provider, model: draft.model, purpose: draft.purpose, note: draft.note }, { model: true, notice: 'noteSaved' });
+            mutation('pool.note', entryOf(draft, draft), { model: true, notice: 'noteSaved' });
           }
           // F-62: restore the capability card from the preset the Host matched.
           function restoreModelPreset() {
@@ -929,13 +949,13 @@ window.__ModuleLoader__.load({
               if (keys.has(key)) keys.delete(key);
               else {
                 if (!candidate?.authorized || !candidate?.available) return state;
-                // 0.6.0: the cap is reported instead of silently ignoring the click.
-                if (keys.size >= 24) return { ...state, notice: fmt(t('poolFull'), { max: 24 }), noticeKind: 'warn' };
+                // F-73: the cap is reported instead of silently ignoring the click.
+                if (keys.size >= MAX_MODELS) return { ...state, notice: fmt(t('poolFull'), { max: MAX_MODELS }), noticeKind: 'warn' };
                 keys.add(key);
-                // 0.6.0: a new pool entry starts empty. Copying the Host's model
+                // F-73: a new pool entry starts empty. Copying the Host's model
                 // description into `purpose` marked the entry as user-written, so
                 // the preset capability card could never fill it (F-52).
-                if (!entries.has(key)) entries.set(key, { provider: route.provider, model: route.model, purpose: '', note: '' });
+                if (!entries.has(key)) entries.set(key, entryOf(route));
               }
               return { ...state, poolDraft: { keys, entries } };
             });
@@ -966,7 +986,7 @@ window.__ModuleLoader__.load({
             const current = uiRef.current.snap;
             if (!current) return;
             const generation = ++previewSerial.current;
-            // 0.6.0: the previous preview request is cancelled, so a stale or
+            // F-73: the previous preview request is cancelled, so a stale or
             // abandoned ask cannot land after the page changed.
             previewAbort.current?.abort();
             const controller = new AbortController();
@@ -999,7 +1019,7 @@ window.__ModuleLoader__.load({
             if (!snap) return;
             mutation('plugin.toggle', { pluginOn: on }, { notice: on ? 'pluginOnNotice' : 'pluginOffNotice' });
           }
-          // 0.6.0: release the choice of one layer. Inside a workspace the
+          // F-69: release the choice of one layer. Inside a workspace the
           // pointer of that layer is cleared (the other layer is never touched);
           // outside one the session's own enabled strategy is closed. Without
           // this, a strategy that is in use could never be deleted.
@@ -1016,7 +1036,7 @@ window.__ModuleLoader__.load({
               : (Number.isSafeInteger(view.sessionRevision) ? view.sessionRevision : current.revision);
             mutation('scope.save', { scope, expectedRevision: revision }, { notice: 'stopUseDone' });
           }
-          // 0.6.0: the new-session default is a global record, so it is written
+          // F-70: the new-session default is a global record, so it is written
           // and cleared with its own version counter.
           function setDefaultValue(id) {
             const current = uiRef.current.snap;
@@ -1028,7 +1048,7 @@ window.__ModuleLoader__.load({
             if (!current) return;
             mutation('default.clear', { expectedDefaultRevision: current.defaultSetting.revision }, { notice: 'defaultCleared' });
           }
-          // 0.6.0: the routing dry run. It answers with a decision object, not a
+          // F-67: the routing dry run. It answers with a decision object, not a
           // snapshot, so it uses the raw request path and never touches `snap`.
           const runRouteTest = useCallback(async () => {
             const current = uiRef.current.snap;
@@ -1143,7 +1163,7 @@ window.__ModuleLoader__.load({
             const activeLayer = effectiveSource === 'session' ? 'session' : effectiveSource === 'project' ? 'project' : null;
             const effectiveName = snap.effective?.strategyName || active?.snapshot?.name || '';
             const effectiveId = snap.effective?.strategyId || active?.strategyId || '';
-            // 0.6.0: a source whose entry is no longer in the library renders as
+            // F-73: a source whose entry is no longer in the library renders as
             // plain text; the old button looked clickable and did nothing.
             const effectiveOpenable = Boolean(effectiveId && strategyById(effectiveId));
             const defaultValue = snap.defaultSetting?.snapshot || null;
@@ -1194,7 +1214,7 @@ window.__ModuleLoader__.load({
               diagnosticsBlock());
           }
 
-          // 0.6.0: what the Host already knows and the panel used to drop — the
+          // F-68: what the Host already knows and the panel used to drop — the
           // blocking reasons, the coverage, the effective limits and the exact
           // text injected into the agent. Collapsed by default: it is a
           // diagnosis, not the daily view.
@@ -1225,7 +1245,7 @@ window.__ModuleLoader__.load({
                 routeTestBlock()));
           }
 
-          // 0.6.0: the routing dry run, shown only for the mode that actually
+          // F-67: the routing dry run, shown only for the mode that actually
           // routes: an auto strategy, enabled for this session.
           function routeTestBlock() {
             if (!snap.policy?.enabled || snap.policy.mode !== 'auto') return null;
@@ -1359,13 +1379,13 @@ window.__ModuleLoader__.load({
                 h('fieldset', { id: idFor('sChoice'), tabIndex: -1, 'aria-label': t(draft.type === 'fixed' ? 'fixedPanel' : 'autoPanel'), 'aria-invalid': (errors.fixed || errors.models) ? 'true' : undefined },
                   h('legend', null, draft.type === 'fixed' ? t('fixedPanel') : t('autoPanel')),
                   h('p', { className: 'lezsp-muted' }, t('poolOnlyHint')),
-                  choiceRows(draft.type) || h('p', { className: 'lezsp-muted' }, t(draft.type === 'fixed' ? 'noPoolFixed' : 'noPoolAuto')),
+                  choiceRows(draft.type) || h('p', { className: 'lezsp-muted' }, t('noPoolEmpty')),
                   errors.fixed ? h('small', { className: 'lezsp-error' }, errors.fixed) : null,
                   errors.models ? h('small', { className: 'lezsp-error' }, errors.models) : null),
                 draft.type === 'auto' ? h('label', { className: 'lezsp-field', htmlFor: idFor('sText') },
                   h('span', null, t('textLabel')),
-                  h('textarea', { id: idFor('sText'), rows: 4, maxLength: 2000, value: draft.strategyText, disabled: !editable, 'aria-invalid': errors.text ? 'true' : undefined, onChange: (event) => editStrategyField('strategyText', event.target.value) }),
-                  h('small', { className: 'lezsp-muted' }, fmt(t('textCount'), { count: draft.strategyText.length, max: 2000 }) + ' · ' + t('textHint')),
+                  h('textarea', { id: idFor('sText'), rows: 4, maxLength: MAX_TEXT, value: draft.strategyText, disabled: !editable, 'aria-invalid': errors.text ? 'true' : undefined, onChange: (event) => editStrategyField('strategyText', event.target.value) }),
+                  h('small', { className: 'lezsp-muted' }, fmt(t('textCount'), { count: draft.strategyText.length, max: MAX_TEXT }) + ' · ' + t('textHint')),
                   errors.text ? h('small', { className: 'lezsp-error' }, errors.text) : null) : null,
                 // F-54: the fallback route. Only the checked candidates are
                 // offered, and an empty choice means "no fallback".
@@ -1449,7 +1469,7 @@ window.__ModuleLoader__.load({
                 h('h2', { id: idFor('modelsTitle'), tabIndex: -1, ref: titleRef('pool') }, t('modelsTitle')),
                 h('div', { className: 'lezsp-row' },
                   h('span', { className: 'lezsp-count' }, `${keys.size} / ${snap.candidates.length}`),
-                  // 0.6.0: re-read authorization and availability without
+                  // F-71: re-read authorization and availability without
                   // touching the pool. `pool.sync` changes nothing, so it is
                   // safe beside the draft.
                   button(t('poolRecheck'), () => mutation('pool.sync', {}, { notice: 'poolRechecked' }), { className: 'lezsp-small', disabled: !editable }))),
@@ -1518,7 +1538,7 @@ window.__ModuleLoader__.load({
               snap.runs.length ? h('div', { className: 'lezsp-stack' }, snap.runs.map((record) => {
                 const name = record.strategyName || (record.strategyId === 'legacy' ? t('legacyStrategyName') : record.strategyId || t('conflictNone'));
                 const status = record.status === 'started' ? t('statusStarted') : record.status === 'disposed' ? t('statusDisposed') : t('statusAdmitted');
-                // 0.6.0: the evidence line reads the Host's stable
+                // F-73: the evidence line reads the Host's stable
                 // `evidenceKind` enum instead of matching a Chinese sentence,
                 // and a route that answered with a different model is called out.
                 const kind = record.evidenceKind || (record.evidence === 'assistant/message' ? 'actual' : record.evidence === 'pending' ? 'pending' : 'requested');

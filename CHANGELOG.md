@@ -2,6 +2,34 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的结构，版本号遵循 SemVer。
 
+## [0.6.1] - 2026-12-04
+
+本版只做规范化，不改变用户可见行为。
+
+### Added
+
+- `scripts/check.mjs`（`pnpm check`）：纯 Node、零依赖的契约自查。检查六类隐式契约——命令 `ACTIONS`、`action==='…'` 分派与 `rejectUnknown` 字段白名单三方一致；宿主 `snapshot()` 产出的字段覆盖面板读取的每个 `snap.*`；中英字典键集合与占位符一致且无死键；`fail()` 文案统一为中文、非 `fail()` 抛错只有内部 marker；`inject` 的每个服务都被使用；上限不再以字面量重复。另含版本与文档一致、无 `console`/`TODO`/Tab/CRLF/行尾空格等卫生检查。
+- `docs/DETAIL.md`、`docs/DETAIL.zh.md`、`docs/preview.svg`：补齐 DSH bundle 的详情页资源，并在 `locale/en.json`、`locale/zh.json` 声明 `meta.detail`；`package.json` 的 `files` 增加 `docs`。
+
+### Changed
+
+- 注释标记统一：38 处 `0.6.0:` 改为仓库既有的 `F-` 编号——F-67 路由试运行、F-68 状态与诊断、F-69 停止使用、F-70 新会话默认、F-71 模型池重新校验、F-72 宿主健壮性、F-73 面板正确性。
+- 上限集中到单一来源：`policy.js` 导出 `MAX_DEPTH`/`MAX_ACTIVE`/`MAX_MODELS`/`MAX_REASONING_EFFORTS`，`management.js` 由它派生，`index.js` 与 `client.js` 不再重复字面量；命令与工具的请求上限集中在 `index.js` 顶部。
+- 纯函数下沉：`parseJudgeAnswer` 移到 `policy.js` 成为 `readJudgeAnswer`，`reasoningOf` 移到 `management.js` 成为 `readReasoning`（各补单元测试）。
+- 命名归一：`validatePoolSave` 改名为 `assertPoolAdditions`（它抛错，属 `assert*` 家族），并去掉它从未读取的第三个参数。
+- 约定成文：`policy.js`、`management.js`、`client.js` 头部写明 `read*`/`validate*`/`assert*`/`resolve*`/`build*`/`apply*` 的语义，注释用英文、用户可见错误用中文、日志用英文，新代码行宽 ≤120。
+- 池与能力卡条目构造统一为 `entryOf()`；`client.js` 中与组件同名的局部 `scopeView` 改名 `recordScope`。
+
+### Removed
+
+- 两个无人引用的导出：`applyPresetOnAdd`、`defaultConflict`。
+- 三个死 i18n 键：`hostLimitBlocked`、`evidenceRequested`、`evidencePending`（后两者由 `evidenceKind*` 取代）。
+- 四个未使用参数：`mergedView(base, id)` 的 `id`、`previewPool(…, signal)` 的 `signal`、`validateForUse(…, {ceiling})` 的 `ceiling`、`assertHostActive(…, {maxActive})` 的 `maxActive`。
+
+### Fixed
+
+- 合并文案完全相同的 `noPoolFixed` 与 `noPoolAuto` 为 `noPoolEmpty`；`client.js` 依据 `startsWith` 判断仓库地址而非正则。
+
 ## [0.6.0] - 2026-12-03
 
 ### Added
