@@ -1,4 +1,4 @@
-# 依赖与安装产物（末尾不再带斜杠：符号链接形式的 node_modules 同样不入库）
+# 依赖与安装产物
 node_modules
 
 # 本机构建与发布产物：发布副本、公开库临时工作区、打包 tarball
@@ -11,6 +11,9 @@ release/
 
 # 本机 profile 备份（含存储域与配置快照，仅本机保留）
 runs/backup-*/
+
+# 本机全量测试原始输出（TAP 日志，仅本机留存；台账只记结论与数量）
+runs/test-*.txt
 
 # 运行时与工具输出
 coverage/
