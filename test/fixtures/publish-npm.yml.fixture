@@ -1,0 +1,824 @@
+# T11 npm 发布自动化模板（默认关闭；本轮未部署、未触发、未发布）。
+#
+# 位置与边界：
+# - 本文件属于开发库（A 线），不在 scripts/export-public.mjs 的 24 个公开文件内，导出
+#   脚本不会把它带进发布副本或 tag 树。
+# - 24+1 白名单例外尚未由用户批准，因此本模板按「tag 树恒为 24 文件」实现：公开树出现任何
+#   白名单外文件（包括本 workflow 自身）即失败关闭，不提供静默放行的开关。
+#   推荐的部署方式只有一种：只把本文件放到公开仓库 `main`，用 workflow_dispatch 从 main
+#   触发后再 checkout 目标 tag 的 24 文件树。release 事件的 workflow 查找与具体部署方式
+#   尚未在线验证，不保证只放 main 就可自动触发。tag 若包含 workflow，严格门禁会拒绝，
+#   需要先决定独立发布提交/分支或明确批准 24+1；本模板不自动放宽白名单。
+# - 触发只认公开仓库「已发布、非 draft、非预发布 Release」上的纯数字 tag vX.Y.Z；两个 job
+#   都 checkout 该 tag 解析出的 40 位 commit，不使用可移动的 tag 名、分支或任意 ref。
+# - 默认 vars.NPM_PUBLISH_ENABLED 未设置时 preflight 与 publish 两个 job 都整体跳过，所有
+#   step 都不会执行，因此「默认关闭」下不存在可执行的门禁演练；演练必须先显式开启变量并具备
+#   已配置的 npm-publish environment 审批，需单独授权。
+# - environment 审批属于仓库外部配置：preflight 先通过 API 读取该 environment 的保护规则，
+#   缺少 required_reviewers、API 不可读或权限不足都失败关闭，publish job 随之不会运行。
+# - 凭据只来自 npm trusted publishing（OIDC，id-token: write），文件内没有任何密钥。
+# - registry 命令固定 https://registry.npmjs.org；版本比较使用 BigInt 纯数字比较，不用浮点
+#   也不用 sort -V。失败信息只给固定文案与分类，不回显 registry 原始 stderr。
+# - npm pack / npm publish 都带 --ignore-scripts；只上传 preflight 校验过、且在上传前再次
+#   核对摘要的精确 tarball 文件，不从目录重新打包。
+# - checkout/setup-node 已 pin 到 2026-11-09 官方仓库 v4 ref 返回的精确 commit；
+#   后续更新需重新核实，不默认跟随可移动 major tag。pin 不替代对第三方 Action 的信任审查。
+# - Node 固定 24（不承诺低版本能力）；npm 需 >= 11.5.1 才支持 trusted publishing。
+name: publish-npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 已发布 Release 的纯数字 tag（vX.Y.Z，不含 -rc.N）
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
+env:
+  REPO: ChenMuDX/dsh-subagent-model-policy
+  PKG: '@lienze/dsh-subagent-model-policy'
+  REGISTRY: 'https://registry.npmjs.org'
+  NPM_CONFIG_REGISTRY: 'https://registry.npmjs.org'
+  ENVIRONMENT_NAME: npm-publish
+  PUBLIC_FILES: .editorconfig .gitattributes .gitignore CHANGELOG.md LICENSE README.md README_en.md client.js cordis.patch.yml docs/images/host-plugin-manager.png docs/images/host-subagent-config.png docs/images/plugin-pool.png docs/images/modelPool-v0.5.0.png docs/images/stEdit-v0.5.0.png docs/images/stSelect-v0.5.0.png icon.svg index.js locale/en.json locale/zh.json management.js package.json pnpm-lock.yaml policy.js presets/capability-cards.json
+  ENTRY_FILES: index.js policy.js management.js client.js
+
+jobs:
+  preflight:
+    name: preflight (read-only, no publish)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    if: >-
+      github.repository == 'ChenMuDX/dsh-subagent-model-policy' &&
+      vars.NPM_PUBLISH_ENABLED == 'true'
+    permissions:
+      contents: read
+      # Read environment protection rules without write permission.
+      actions: read
+    outputs:
+      tag: ${{ steps.gate.outputs.tag }}
+      version: ${{ steps.gate.outputs.version }}
+      commit: ${{ steps.gate.outputs.commit }}
+      publish: ${{ steps.registry.outputs.publish }}
+      tarball: ${{ steps.registry.outputs.tarball }}
+      integrity: ${{ steps.registry.outputs.integrity }}
+    steps:
+      - name: Resolve strict numeric tag, Release state and exact tag commit
+        id: gate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          DISPATCH_TAG: ${{ inputs.tag }}
+          GIT_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          WORK_DIR="${RUNNER_TEMP:-$PWD}"
+          mkdir -p "$WORK_DIR"
+          if [ "$EVENT_NAME" = "release" ]; then
+            if [ "$EVENT_ACTION" != "published" ]; then
+              echo "::error::只接受 Release published 事件，失败关闭"
+              exit 1
+            fi
+            TAG="$RELEASE_TAG"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$GIT_REF" != "refs/heads/main" ]; then
+              echo "::error::workflow_dispatch 只允许在公开仓库 main 上部署与触发，失败关闭"
+              exit 1
+            fi
+            TAG="$DISPATCH_TAG"
+          else
+            echo "::error::不支持的事件类型，失败关闭"
+            exit 1
+          fi
+          if ! printf '%s' "$TAG" | grep -Eq '^v(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})$'; then
+            echo "::error::tag 必须严格为纯数字 vX.Y.Z（拒绝 -rc.N、分支名或任意 ref）；原始输入不回显"
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          RELEASE_JSON="$WORK_DIR/release.json"
+          if ! gh api "repos/$REPO/releases/tags/$TAG" > "$RELEASE_JSON" 2>/dev/null; then
+            echo "::error::无法读取该 tag 的 Release（未发布或 API 不可读），失败关闭"
+            exit 1
+          fi
+          export TAG VERSION RELEASE_JSON
+          node <<'NODE'
+          const fs = require("node:fs");
+          const fail = (message) => {
+            console.error("::error::" + message);
+            process.exit(1);
+          };
+          let release;
+          try {
+            release = JSON.parse(fs.readFileSync(process.env.RELEASE_JSON, "utf8"));
+          } catch {
+            fail("Release 响应不是合法 JSON，失败关闭");
+          }
+          if (release === null || typeof release !== "object" || Array.isArray(release)) fail("Release 响应结构非法，失败关闭");
+          if (release.tag_name !== process.env.TAG) fail("Release 的 tag_name 与目标 tag 不一致，失败关闭");
+          if (release.draft !== false) fail("Release 必须显式 draft=false（缺失、null 或非布尔一律拒绝）");
+          if (release.prerelease !== false) fail("Release 必须显式 prerelease=false（缺失、null 或非布尔一律拒绝）");
+          if (typeof release.published_at !== "string" || release.published_at.length < 20) fail("Release 缺少有效的 published_at，视为未发布");
+          if (typeof release.id !== "number") fail("Release 缺少数字 id，失败关闭");
+          console.log("Release 校验通过：非 draft、非预发布、已发布");
+          NODE
+          REF_JSON="$WORK_DIR/ref.json"
+          if ! gh api "repos/$REPO/git/ref/tags/$TAG" > "$REF_JSON" 2>/dev/null; then
+            echo "::error::无法读取 tag ref，失败关闭"
+            exit 1
+          fi
+          REF_INFO="$(node -e '
+          const fs = require("node:fs");
+          const ref = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+          const type = ref && ref.object && typeof ref.object.type === "string" ? ref.object.type : "";
+          const sha = ref && ref.object && typeof ref.object.sha === "string" ? ref.object.sha : "";
+          if (!/^[0-9a-f]{40}$/.test(sha)) {
+            console.error("::error::tag ref 缺少合法 sha，失败关闭");
+            process.exit(1);
+          }
+          process.stdout.write(type + " " + sha);
+          ' "$REF_JSON")"
+          OBJECT_TYPE="${REF_INFO%% *}"
+          OBJECT_SHA="${REF_INFO##* }"
+          if [ "$OBJECT_TYPE" = "tag" ]; then
+            TAG_JSON="$WORK_DIR/tag-object.json"
+            if ! gh api "repos/$REPO/git/tags/$OBJECT_SHA" > "$TAG_JSON" 2>/dev/null; then
+              echo "::error::无法解析 annotated tag 的目标 commit，失败关闭"
+              exit 1
+            fi
+            COMMIT="$(node -e '
+          const fs = require("node:fs");
+          const tag = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+          const sha = tag && tag.object && typeof tag.object.sha === "string" ? tag.object.sha : "";
+          if (!/^[0-9a-f]{40}$/.test(sha)) {
+            console.error("::error::annotated tag 目标不是 40 位小写 commit，失败关闭");
+            process.exit(1);
+          }
+          process.stdout.write(sha);
+          ' "$TAG_JSON")"
+          elif [ "$OBJECT_TYPE" = "commit" ]; then
+            COMMIT="$OBJECT_SHA"
+          else
+            echo "::error::tag ref 类型既不是 commit 也不是 tag，失败关闭"
+            exit 1
+          fi
+          if [ "${#COMMIT}" -ne 40 ] || ! printf '%s' "$COMMIT" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::解析出的 tag commit 不是 40 位小写 hex，失败关闭"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the exact tag commit (not the movable tag name)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (official tag resolved 2026-11-09)
+        with:
+          ref: ${{ steps.gate.outputs.commit }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Use Node 24 baseline
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4 (official tag resolved 2026-11-09)
+        with:
+          node-version: '24'
+
+      - name: Require a verifiable protected npm-publish environment
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          WORK_DIR="${RUNNER_TEMP:-$PWD}"
+          mkdir -p "$WORK_DIR"
+          ENV_JSON="$WORK_DIR/environment.json"
+          if ! gh api "repos/$REPO/environments/$ENVIRONMENT_NAME" > "$ENV_JSON" 2>/dev/null; then
+            echo "::error::无法验证 environment $ENVIRONMENT_NAME 的保护规则（环境不存在、令牌权限不足或 API 不可读）；发布硬禁用"
+            exit 1
+          fi
+          export ENV_JSON
+          node <<'NODE'
+          const fs = require("node:fs");
+          const fail = (message) => {
+            console.error("::error::" + message);
+            process.exit(1);
+          };
+          let environment;
+          try {
+            environment = JSON.parse(fs.readFileSync(process.env.ENV_JSON, "utf8"));
+          } catch {
+            fail("environment 响应不是合法 JSON，无法确认人工审批，发布硬禁用");
+          }
+          if (environment === null || typeof environment !== "object" || Array.isArray(environment)) fail("environment 响应结构非法，发布硬禁用");
+          if (environment.name !== process.env.ENVIRONMENT_NAME) fail("environment 名称与模板不一致，发布硬禁用");
+          if (!Array.isArray(environment.protection_rules)) fail("environment 未返回 protection_rules 数组，无法确认 required_reviewers，发布硬禁用");
+          const reviewers = environment.protection_rules.filter((rule) => rule !== null && typeof rule === "object" && rule.type === "required_reviewers");
+          if (reviewers.length !== 1) fail("environment 必须且只能有一条 required_reviewers 保护规则，发布硬禁用");
+          const rule = reviewers[0];
+          if (!Array.isArray(rule.reviewers) || rule.reviewers.length < 1) fail("environment 的 required_reviewers 未配置审批人，发布硬禁用");
+          console.log("environment 保护校验通过：required_reviewers 已配置");
+          NODE
+
+      - name: Verify fixed 24-file public tree, package identity and syntax
+        shell: bash
+        env:
+          TAG: ${{ steps.gate.outputs.tag }}
+          VERSION: ${{ steps.gate.outputs.version }}
+          COMMIT: ${{ steps.gate.outputs.commit }}
+        run: |
+          set -euo pipefail
+          HEAD_SHA="$(git rev-parse HEAD)"
+          if [ "$HEAD_SHA" != "$COMMIT" ]; then
+            echo "::error::checkout commit 与 Release tag commit 不一致，失败关闭"
+            exit 1
+          fi
+          ACTUAL_FILES="$(git ls-files)"
+          while IFS= read -r path; do
+            if [ -z "$path" ]; then
+              continue
+            fi
+            safe_path="$(printf '%s' "$path" | tr -cd 'A-Za-z0-9._/-')"
+            if ! printf '%s\n' "$PUBLIC_FILES" | tr ' ' '\n' | grep -qxF "$path"; then
+              echo "::error::公开树出现 24 文件白名单外的文件（含 tests/scripts/docs/开发台账/工作流），失败关闭：$safe_path"
+              exit 1
+            fi
+          done <<< "$ACTUAL_FILES"
+          for required in $PUBLIC_FILES; do
+            if ! grep -qxF "$required" <<< "$ACTUAL_FILES"; then
+              echo "::error::公开树缺少发布文件，失败关闭：$required"
+              exit 1
+            fi
+          done
+          export PKG VERSION
+          node <<'NODE'
+          const fs = require("node:fs");
+          const fail = (message) => {
+            console.error("::error::" + message);
+            process.exit(1);
+          };
+          let pkg;
+          try {
+            pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          } catch {
+            fail("package.json 不是合法 JSON，失败关闭");
+          }
+          if (pkg.type !== "module") fail("发布 package.json 必须显式 type=module，失败关闭");
+          if (pkg.name !== process.env.PKG) fail("包名与固定白名单不一致，失败关闭");
+          if (pkg.version !== process.env.VERSION) fail("package.json 版本与 tag 版本不一致，失败关闭");
+          if (pkg.scripts !== undefined && (pkg.scripts === null || typeof pkg.scripts !== "object" || Object.keys(pkg.scripts).length > 0)) fail("公开副本 package.json 不得包含开发 scripts，失败关闭");
+          if (pkg.private === true) fail("公开副本不得 private:true，失败关闭");
+          if (!pkg.dsh || !pkg.dsh.bundle || typeof pkg.dsh.bundle.patch !== "string" || pkg.dsh.bundle.patch.length === 0) fail("package.json 缺少 dsh.bundle.patch，失败关闭");
+          NODE
+          for entry in $ENTRY_FILES; do
+            if [ ! -f "$entry" ]; then
+              echo "::error::缺少发布入口文件，失败关闭：$entry"
+              exit 1
+            fi
+            if ! node --check "$entry"; then
+              echo "::error::发布源码语法检查失败（只做语法检查，不执行任何源码或 lifecycle），失败关闭：$entry"
+              exit 1
+            fi
+          done
+          echo "公开树、包身份与四入口语法检查通过"
+
+      - name: Require npm CLI with trusted publishing support
+        shell: bash
+        run: |
+          set -euo pipefail
+          NPM_VERSION="$(npm --version)"
+          export NPM_VERSION
+          node <<'NODE'
+          const version = process.env.NPM_VERSION || "";
+          const match = /^(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})$/.exec(version);
+          if (!match) {
+            console.error("::error::无法解析 npm 版本，失败关闭");
+            process.exit(1);
+          }
+          const parse = (text) => {
+            const parts = /^(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})$/.exec(text);
+            return [BigInt(parts[1]), BigInt(parts[2]), BigInt(parts[3])];
+          };
+          const actual = [BigInt(match[1]), BigInt(match[2]), BigInt(match[3])];
+          const minimum = parse("11.5.1");
+          for (let index = 0; index < 3; index += 1) {
+            if (actual[index] !== minimum[index]) {
+              if (actual[index] < minimum[index]) {
+                console.error("::error::npm " + version + " 低于 trusted publishing 所需的 11.5.1，失败关闭");
+                process.exit(1);
+              }
+              break;
+            }
+          }
+          console.log("npm " + version + " 满足 trusted publishing 最低版本 11.5.1");
+          NODE
+
+      - name: Check registry, pack content and tarball integrity
+        id: registry
+        shell: bash
+        env:
+          VERSION: ${{ steps.gate.outputs.version }}
+        run: |
+          set -euo pipefail
+          WORK_DIR="${RUNNER_TEMP:-$PWD}"
+          mkdir -p "$WORK_DIR"
+          export EXPECTED_VERSION="$VERSION"
+          classify_registry() {
+            local mode="$1"
+            local rc="$2"
+            local out_file="$3"
+            local err_file="$4"
+            node -e '
+          const fs = require("node:fs");
+          const mode = process.argv[1];
+          const rc = Number(process.argv[2]);
+          const outFile = process.argv[3];
+          const errFile = process.argv[4];
+          const fail = (message) => {
+            console.error("::error::" + message);
+            process.exit(3);
+          };
+          const parseNumeric = (text) => {
+            const match = /^(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})$/.exec(text);
+            return match ? [BigInt(match[1]), BigInt(match[2]), BigInt(match[3])] : null;
+          };
+          const out = fs.readFileSync(outFile, "utf8").trim();
+          if (rc === 0) {
+            if (out.length === 0) fail("registry 查询空成功（exit 0 但无输出），失败关闭");
+            let value;
+            try {
+              value = JSON.parse(out);
+            } catch {
+              fail("registry 查询输出不是合法 JSON，失败关闭");
+            }
+            if (typeof value !== "string" || !parseNumeric(value)) fail("registry 查询返回非法版本值，失败关闭");
+            if (mode === "version") {
+              process.stdout.write(value === process.env.EXPECTED_VERSION ? "EXISTS" : "VERSION_MISMATCH");
+              process.exit(0);
+            }
+            process.stdout.write(value);
+            process.exit(0);
+          }
+          const lines = fs.readFileSync(errFile, "utf8").split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length > 0);
+          const codes = lines.filter((line) => /^npm (error code|ERR! code) [A-Z0-9_]+$/.exec(line) !== null);
+          if (out.length !== 0) fail("registry 查询非零退出的同时仍返回输出数据，失败关闭");
+          if (codes.length !== 1) fail("registry 查询失败且没有唯一的npm错误码行，失败关闭（原始 stderr 不展示）");
+          if (!/^npm (error code|ERR! code) E404$/.exec(codes[0])) fail("registry 查询失败且错误码不是结构化 E404，失败关闭（原始 stderr 不展示）");
+          process.stdout.write("MISSING");
+          ' "$mode" "$rc" "$out_file" "$err_file"
+          }
+          V_OUT="$WORK_DIR/version.out"
+          V_ERR="$WORK_DIR/version.err"
+          V_RC=0
+          set +e
+          npm view "$PKG@$VERSION" version --json --registry "$REGISTRY" > "$V_OUT" 2> "$V_ERR"
+          V_RC=$?
+          set -e
+          V_DECISION="$(classify_registry version "$V_RC" "$V_OUT" "$V_ERR")"
+          case "$V_DECISION" in
+            EXISTS)
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              echo "registry 已存在 $PKG@$VERSION，按要求跳过重复发布"
+              exit 0
+              ;;
+            MISSING)
+              ;;
+            *)
+              echo "::error::registry 版本判定异常，失败关闭"
+              exit 1
+              ;;
+          esac
+          L_OUT="$WORK_DIR/latest.out"
+          L_ERR="$WORK_DIR/latest.err"
+          L_RC=0
+          set +e
+          npm view "$PKG" dist-tags.latest --json --registry "$REGISTRY" > "$L_OUT" 2> "$L_ERR"
+          L_RC=$?
+          set -e
+          LATEST="$(classify_registry latest "$L_RC" "$L_OUT" "$L_ERR")"
+          if [ "$LATEST" != "MISSING" ]; then
+            ORDER="$(node -e '
+          const parse = (text) => {
+            const match = /^(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})$/.exec(text);
+            return match ? [BigInt(match[1]), BigInt(match[2]), BigInt(match[3])] : null;
+          };
+          const latest = parse(process.argv[1] || "");
+          const target = parse(process.argv[2] || "");
+          if (!latest || !target) {
+            console.error("::error::版本不是严格纯数字三段式，失败关闭");
+            process.exit(1);
+          }
+          for (let index = 0; index < 3; index += 1) {
+            if (latest[index] !== target[index]) {
+              process.stdout.write(latest[index] < target[index] ? "NEWER" : "OLDER");
+              process.exit(0);
+            }
+          }
+          process.stdout.write("SAME");
+          ' "$LATEST" "$VERSION")"
+            if [ "$ORDER" != "NEWER" ]; then
+              echo "::error::$VERSION 不高于 registry 当前 latest，拒绝以 latest 覆盖发布，失败关闭"
+              exit 1
+            fi
+          fi
+          PACK_JSON_FILE="$WORK_DIR/pack.json"
+          if ! npm pack --ignore-scripts --json --registry "$REGISTRY" > "$PACK_JSON_FILE" 2>/dev/null; then
+            echo "::error::npm pack 失败，失败关闭"
+            exit 1
+          fi
+          TARBALL="$(node -e '
+          const fs = require("node:fs");
+          const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+          if (!Array.isArray(data) || !data[0] || typeof data[0].filename !== "string" || data[0].filename.length === 0) {
+            console.error("::error::npm pack 输出结构非法，失败关闭");
+            process.exit(1);
+          }
+          process.stdout.write(data[0].filename);
+          ' "$PACK_JSON_FILE")"
+          case "$TARBALL" in
+            */*|*\\*|..*|.*)
+              echo "::error::npm pack 返回的文件名不是工作目录内的裸文件名，失败关闭"
+              exit 1
+              ;;
+          esac
+          if [ ! -f "$TARBALL" ]; then
+            echo "::error::npm pack 未生成预期 tarball，失败关闭"
+            exit 1
+          fi
+          node -e '
+          const fs = require("node:fs");
+          const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+          const files = data[0] && Array.isArray(data[0].files) ? data[0].files : [];
+          const bad = /^(?:test\/|scripts\/|docs\/|\.github\/|node_modules\/|PROJECT\.md$|AGENTS\.md$)/;
+          const hits = files.map((entry) => (entry && typeof entry.path === "string" ? entry.path : "")).filter((path) => bad.test(path));
+          if (hits.length > 0) {
+            console.error("::error::npm 包内容含非发布文件（数量 " + hits.length + "），失败关闭");
+            process.exit(1);
+          }
+          ' "$PACK_JSON_FILE"
+          INTEGRITY="$(node -e '
+          const fs = require("node:fs");
+          const crypto = require("node:crypto");
+          const buffer = fs.readFileSync(process.argv[1]);
+          process.stdout.write("sha512-" + crypto.createHash("sha512").update(buffer).digest("base64"));
+          ' "$TARBALL")"
+          echo "tarball=$TARBALL" >> "$GITHUB_OUTPUT"
+          echo "integrity=$INTEGRITY" >> "$GITHUB_OUTPUT"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: publish to npm (manual approval required)
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: npm-publish
+    if: needs.preflight.outputs.publish == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout the exact tag commit (not the movable tag name)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4 (official tag resolved 2026-11-09)
+        with:
+          ref: ${{ needs.preflight.outputs.commit }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Use Node 24 baseline
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4 (official tag resolved 2026-11-09)
+        with:
+          node-version: '24'
+
+      - name: Re-verify commit, package identity and npm CLI
+        shell: bash
+        env:
+          COMMIT: ${{ needs.preflight.outputs.commit }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          HEAD_SHA="$(git rev-parse HEAD)"
+          if [ "$HEAD_SHA" != "$COMMIT" ]; then
+            echo "::error::审批后 checkout commit 与 Release tag commit 不一致，失败关闭"
+            exit 1
+          fi
+          export PKG VERSION
+          node <<'NODE'
+          const fs = require("node:fs");
+          const fail = (message) => {
+            console.error("::error::" + message);
+            process.exit(1);
+          };
+          let pkg;
+          try {
+            pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          } catch {
+            fail("package.json 不是合法 JSON，失败关闭");
+          }
+          if (pkg.type !== "module") fail("审批后 package.json 必须显式 type=module，失败关闭");
+          if (pkg.name !== process.env.PKG) fail("审批后包名与固定白名单不一致，失败关闭");
+          if (pkg.version !== process.env.VERSION) fail("审批后 package.json 版本与 tag 版本不一致，失败关闭");
+          NODE
+          NPM_VERSION="$(npm --version)"
+          export NPM_VERSION
+          node <<'NODE'
+          const version = process.env.NPM_VERSION || "";
+          const match = /^(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})$/.exec(version);
+          if (!match) {
+            console.error("::error::无法解析 npm 版本，失败关闭");
+            process.exit(1);
+          }
+          const actual = [BigInt(match[1]), BigInt(match[2]), BigInt(match[3])];
+          const minimum = [11n, 5n, 1n];
+          for (let index = 0; index < 3; index += 1) {
+            if (actual[index] !== minimum[index]) {
+              if (actual[index] < minimum[index]) {
+                console.error("::error::npm " + version + " 低于 trusted publishing 所需的 11.5.1，失败关闭");
+                process.exit(1);
+              }
+              break;
+            }
+          }
+          console.log("npm " + version + " 满足 trusted publishing 最低版本 11.5.1");
+          NODE
+
+      - name: Pack the exact tarball and record its digest
+        id: pack
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          EXPECTED_INTEGRITY: ${{ needs.preflight.outputs.integrity }}
+        run: |
+          set -euo pipefail
+          WORK_DIR="${RUNNER_TEMP:-$PWD}"
+          mkdir -p "$WORK_DIR"
+          PACK_JSON_FILE="$WORK_DIR/pack.json"
+          if ! npm pack --ignore-scripts --json --registry "$REGISTRY" > "$PACK_JSON_FILE" 2>/dev/null; then
+            echo "::error::审批后 npm pack 失败，失败关闭"
+            exit 1
+          fi
+          TARBALL="$(node -e '
+          const fs = require("node:fs");
+          const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+          if (!Array.isArray(data) || !data[0] || typeof data[0].filename !== "string" || data[0].filename.length === 0) {
+            console.error("::error::npm pack 输出结构非法，失败关闭");
+            process.exit(1);
+          }
+          process.stdout.write(data[0].filename);
+          ' "$PACK_JSON_FILE")"
+          case "$TARBALL" in
+            */*|*\\*|..*|.*)
+              echo "::error::npm pack 返回的文件名不是工作目录内的裸文件名，失败关闭"
+              exit 1
+              ;;
+          esac
+          if [ ! -f "$TARBALL" ]; then
+            echo "::error::审批后 npm pack 未生成预期 tarball，失败关闭"
+            exit 1
+          fi
+          INTEGRITY="$(node -e '
+          const fs = require("node:fs");
+          const crypto = require("node:crypto");
+          const buffer = fs.readFileSync(process.argv[1]);
+          process.stdout.write("sha512-" + crypto.createHash("sha512").update(buffer).digest("base64"));
+          ' "$TARBALL")"
+          if [ "$INTEGRITY" != "$EXPECTED_INTEGRITY" ]; then
+            echo "::error::审批后重新打包的 tarball 摘要与 preflight 不一致，失败关闭，不发布"
+            exit 1
+          fi
+          echo "tarball=$TARBALL" >> "$GITHUB_OUTPUT"
+          echo "integrity=$INTEGRITY" >> "$GITHUB_OUTPUT"
+
+      - name: Re-check registry and latest immediately before upload
+        id: registry
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          WORK_DIR="${RUNNER_TEMP:-$PWD}"
+          mkdir -p "$WORK_DIR"
+          export EXPECTED_VERSION="$VERSION"
+          classify_registry() {
+            local mode="$1"
+            local rc="$2"
+            local out_file="$3"
+            local err_file="$4"
+            node -e '
+          const fs = require("node:fs");
+          const mode = process.argv[1];
+          const rc = Number(process.argv[2]);
+          const outFile = process.argv[3];
+          const errFile = process.argv[4];
+          const fail = (message) => {
+            console.error("::error::" + message);
+            process.exit(3);
+          };
+          const parseNumeric = (text) => {
+            const match = /^(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})$/.exec(text);
+            return match ? [BigInt(match[1]), BigInt(match[2]), BigInt(match[3])] : null;
+          };
+          const out = fs.readFileSync(outFile, "utf8").trim();
+          if (rc === 0) {
+            if (out.length === 0) fail("registry 查询空成功（exit 0 但无输出），失败关闭");
+            let value;
+            try {
+              value = JSON.parse(out);
+            } catch {
+              fail("registry 查询输出不是合法 JSON，失败关闭");
+            }
+            if (typeof value !== "string" || !parseNumeric(value)) fail("registry 查询返回非法版本值，失败关闭");
+            if (mode === "version") {
+              process.stdout.write(value === process.env.EXPECTED_VERSION ? "EXISTS" : "VERSION_MISMATCH");
+              process.exit(0);
+            }
+            process.stdout.write(value);
+            process.exit(0);
+          }
+          const lines = fs.readFileSync(errFile, "utf8").split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length > 0);
+          const codes = lines.filter((line) => /^npm (error code|ERR! code) [A-Z0-9_]+$/.exec(line) !== null);
+          if (out.length !== 0) fail("registry 查询非零退出的同时仍返回输出数据，失败关闭");
+          if (codes.length !== 1) fail("registry 查询失败且没有唯一的npm错误码行，失败关闭（原始 stderr 不展示）");
+          if (!/^npm (error code|ERR! code) E404$/.exec(codes[0])) fail("registry 查询失败且错误码不是结构化 E404，失败关闭（原始 stderr 不展示）");
+          process.stdout.write("MISSING");
+          ' "$mode" "$rc" "$out_file" "$err_file"
+          }
+          V_OUT="$WORK_DIR/version.out"
+          V_ERR="$WORK_DIR/version.err"
+          V_RC=0
+          set +e
+          npm view "$PKG@$VERSION" version --json --registry "$REGISTRY" > "$V_OUT" 2> "$V_ERR"
+          V_RC=$?
+          set -e
+          V_DECISION="$(classify_registry version "$V_RC" "$V_OUT" "$V_ERR")"
+          case "$V_DECISION" in
+            EXISTS)
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              echo "审批等待期间该版本已出现在 registry，按要求跳过重复发布"
+              exit 0
+              ;;
+            MISSING)
+              ;;
+            *)
+              echo "::error::registry 版本判定异常，失败关闭"
+              exit 1
+              ;;
+          esac
+          L_OUT="$WORK_DIR/latest.out"
+          L_ERR="$WORK_DIR/latest.err"
+          L_RC=0
+          set +e
+          npm view "$PKG" dist-tags.latest --json --registry "$REGISTRY" > "$L_OUT" 2> "$L_ERR"
+          L_RC=$?
+          set -e
+          LATEST="$(classify_registry latest "$L_RC" "$L_OUT" "$L_ERR")"
+          if [ "$LATEST" != "MISSING" ]; then
+            ORDER="$(node -e '
+          const parse = (text) => {
+            const match = /^(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})$/.exec(text);
+            return match ? [BigInt(match[1]), BigInt(match[2]), BigInt(match[3])] : null;
+          };
+          const latest = parse(process.argv[1] || "");
+          const target = parse(process.argv[2] || "");
+          if (!latest || !target) {
+            console.error("::error::版本不是严格纯数字三段式，失败关闭");
+            process.exit(1);
+          }
+          for (let index = 0; index < 3; index += 1) {
+            if (latest[index] !== target[index]) {
+              process.stdout.write(latest[index] < target[index] ? "NEWER" : "OLDER");
+              process.exit(0);
+            }
+          }
+          process.stdout.write("SAME");
+          ' "$LATEST" "$VERSION")"
+            if [ "$ORDER" != "NEWER" ]; then
+              echo "::error::审批后 registry latest 已前进到不低于 $VERSION 的版本，失败关闭，不发布"
+              exit 1
+            fi
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
+      - name: Verify digest again and publish that exact tarball
+        if: steps.registry.outputs.publish == 'true'
+        shell: bash
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+          INTEGRITY: ${{ steps.pack.outputs.integrity }}
+          EXPECTED_INTEGRITY: ${{ needs.preflight.outputs.integrity }}
+          NPM_CONFIG_PROVENANCE: 'true'
+        run: |
+          set -euo pipefail
+          if [ -z "${TARBALL:-}" ]; then
+            echo "::error::缺少待上传的 tarball 路径，失败关闭"
+            exit 1
+          fi
+          case "$TARBALL" in
+            */*|*\\*|..*|.*)
+              echo "::error::tarball 路径不是工作目录内的裸文件名，失败关闭"
+              exit 1
+              ;;
+          esac
+          if [ ! -f "$TARBALL" ]; then
+            echo "::error::待上传的 tarball 不存在，失败关闭"
+            exit 1
+          fi
+          ACTUAL_INTEGRITY="$(node -e '
+          const fs = require("node:fs");
+          const crypto = require("node:crypto");
+          const buffer = fs.readFileSync(process.argv[1]);
+          process.stdout.write("sha512-" + crypto.createHash("sha512").update(buffer).digest("base64"));
+          ' "$TARBALL")"
+          if [ "$ACTUAL_INTEGRITY" != "$INTEGRITY" ]; then
+            echo "::error::上传前 tarball 摘要与打包时记录不一致，失败关闭，不发布"
+            exit 1
+          fi
+          if [ "$ACTUAL_INTEGRITY" != "$EXPECTED_INTEGRITY" ]; then
+            echo "::error::上传前 tarball 摘要与 preflight 记录不一致，失败关闭，不发布"
+            exit 1
+          fi
+          npm publish "$TARBALL" --ignore-scripts --access public --tag latest --registry "$REGISTRY"
+
+      - name: Verify registry integrity and latest after publish
+        if: steps.registry.outputs.publish == 'true'
+        shell: bash
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          EXPECTED_INTEGRITY: ${{ needs.preflight.outputs.integrity }}
+        run: |
+          set -euo pipefail
+          WORK_DIR="${RUNNER_TEMP:-$PWD}"
+          mkdir -p "$WORK_DIR"
+          I_OUT="$WORK_DIR/post-integrity.out"
+          L_OUT="$WORK_DIR/post-latest.out"
+          ATTEMPT=0
+          while [ "$ATTEMPT" -lt 6 ]; do
+            ATTEMPT=$((ATTEMPT + 1))
+            I_RC=0
+            L_RC=0
+            set +e
+            npm view "$PKG@$VERSION" dist.integrity --json --registry "$REGISTRY" > "$I_OUT" 2>/dev/null
+            I_RC=$?
+            npm view "$PKG" dist-tags.latest --json --registry "$REGISTRY" > "$L_OUT" 2>/dev/null
+            L_RC=$?
+            set -e
+            if [ "$I_RC" = "0" ] && [ "$L_RC" = "0" ]; then
+              POST_STATE="$(node -e '
+          const fs = require("node:fs");
+          const read = (path) => {
+            try {
+              return fs.readFileSync(path, "utf8").trim();
+            } catch {
+              return "";
+            }
+          };
+          const parseNumeric = (text) => {
+            return /^(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})\.(0|[1-9][0-9]{0,17})$/.exec(text) !== null;
+          };
+          let integrity = "";
+          let latest = "";
+          try {
+            const value = JSON.parse(read(process.argv[1]));
+            if (typeof value === "string") integrity = value;
+          } catch {}
+          try {
+            const value = JSON.parse(read(process.argv[2]));
+            if (typeof value === "string") latest = value;
+          } catch {}
+          if (integrity.length > 0 && integrity !== process.argv[3]) {
+            process.stdout.write("MISMATCH");
+            process.exit(0);
+          }
+          if (integrity.length === 0 || !parseNumeric(latest)) {
+            process.stdout.write("RETRY");
+            process.exit(0);
+          }
+          if (latest !== process.argv[4]) {
+            process.stdout.write("RETRY");
+            process.exit(0);
+          }
+          process.stdout.write("OK");
+          ' "$I_OUT" "$L_OUT" "$EXPECTED_INTEGRITY" "$VERSION")"
+              case "$POST_STATE" in
+                OK)
+                  echo "registry integrity 与 latest 均核对通过"
+                  exit 0
+                  ;;
+                MISMATCH)
+                  echo "::error::registry 中的 tarball 摘要与本地已校验值不一致；npm 不可撤回，请人工核对"
+                  exit 1
+                  ;;
+              esac
+            fi
+            sleep 15
+          done
+          echo "::error::发布后 6 次查询仍未读到一致的 dist.integrity 与 latest；npm 不可撤回，请人工核对"
+          exit 1

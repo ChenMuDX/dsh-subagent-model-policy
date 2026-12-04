@@ -191,24 +191,23 @@ async function openPanel(overrides) {
   return { tree, text };
 }
 
-test('the strategy page renders the effective strategy, the switch, the default and diagnostics', async () => {
+test('the strategy page renders the effective strategy and the switch without the removed panels', async () => {
   const { text } = await openPanel();
   assert.match(text, /Main strategy/);
   assert.match(text, /Strategy/);
   assert.match(text, /Plugin/);
-  assert.match(text, /New-session default/);
-  assert.match(text, /New session default/);
-  assert.match(text, /Clear default/);
-  assert.match(text, /Status and diagnostics/);
-  assert.match(text, /DIAGNOSTIC LINE/);
-  assert.match(text, /INJECTED POLICY TEXT/);
-  assert.match(text, /managed-local/);
-  assert.match(text, /Effective limits: depth 2 · concurrency 4/);
-  assert.match(text, /Host ceiling: depth 4 · concurrency 8/);
-  // An agent-choice strategy offers the dry run.
-  assert.match(text, /Test the routing/);
-  // A layer with a pointer offers to release it.
+  assert.doesNotMatch(text, /New-session default/);
+  assert.doesNotMatch(text, /Status and diagnostics/);
+  assert.doesNotMatch(text, /DIAGNOSTIC LINE/);
+  assert.doesNotMatch(text, /INJECTED POLICY TEXT/);
+  assert.doesNotMatch(text, /Test the routing/);
+  // F-67: the header only names what is in effect; the deciding row is marked
+  // and the layer that points at a strategy can release it right there.
+  assert.match(text, /In effect/);
   assert.match(text, /Stop using/);
+  // The row names its models by model id, not by the display name.
+  assert.match(text, /Main strategy small/);
+  assert.doesNotMatch(text, /Small display/);
 });
 
 test('a session outside a workspace reports why the project scope is unavailable', async () => {
@@ -220,18 +219,19 @@ test('a session outside a workspace reports why the project scope is unavailable
   assert.match(text, /Decided by the Host/);
   assert.match(text, /No registered workspace/);
   assert.doesNotMatch(text, /Stop using/);
-  assert.doesNotMatch(text, /Test the routing/);
 });
 
 test('a pointer that names a removed strategy still renders and can be released', async () => {
-  const { text } = await openPanel({ management: { ...snapshot().management, strategies: [] } });
+  const { tree, text } = await openPanel({ management: { ...snapshot().management, strategies: [] } });
   assert.match(text, /Main strategy/);
-  // The panel cannot open an editor for an entry that is gone, but "stop using"
-  // is exactly how that dangling pointer is cleared.
+  // The panel cannot open an editor for an entry that is gone, but the home
+  // row of that layer still releases the dangling pointer.
   assert.match(text, /Stop using/);
+  assert.equal(await press(tree, 'Change'), true);
+  assert.doesNotMatch(await paint(tree), /Stop using/);
 });
 
-test('the plugin switch off reports the DSH default and hides the dry run', async () => {
+test('the plugin switch off reports the DSH default', async () => {
   const { text } = await openPanel({
     scope: { available: true, applied: true, project: { id: 'ws-1', path: '/work', title: 'Workspace' }, pluginOn: false, libraryRevision: 3, sessionRevision: 1, sessionStrategyId: 's1', projectStrategyId: '', effectiveScope: 'session' },
     effective: { source: 'off', revision: 3, strategyId: '', strategyName: '', strategyVersion: 0, strategyType: '' },
@@ -239,7 +239,6 @@ test('the plugin switch off reports the DSH default and hides the dry run', asyn
   });
   assert.match(text, /DSH default/);
   assert.match(text, /the plugin steps aside and the Host decides/);
-  assert.doesNotMatch(text, /Test the routing/);
 });
 
 test('the model pool page renders the candidates, the draft and the re-check', async () => {
@@ -261,16 +260,27 @@ test('the insights page renders the evidence kind and the mismatch marker', asyn
   assert.match(text, /LLM capability-card selection/);
 });
 
-test('the pick page offers a row per strategy and a stop-using action stays on the home page', async () => {
+test('the pick page offers a row per strategy and no longer carries stop-using', async () => {
   const { tree } = await openPanel();
   assert.equal(await press(tree, 'Change'), true);
   const text = await paint(tree);
   assert.match(text, /Choose a strategy for this session/);
   assert.match(text, /Main strategy/);
   assert.match(text, /New strategy/);
+  assert.match(text, /In effect/);
+  assert.doesNotMatch(text, /Stop using/);
 });
 
-test('the strategy editor renders the candidates and the default-set action', async () => {
+test('the insights page carries the under-development notice with the Star link', async () => {
+  const { tree } = await openPanel();
+  assert.equal(await press(tree, 'Insights'), true);
+  const text = await paint(tree);
+  assert.match(text, /Insights are under development/);
+  assert.match(text, /please leave a Star on GitHub/);
+  assert.match(text, /Leave a Star/);
+});
+
+test('the strategy editor renders the candidates and the routing rules', async () => {
   const { tree } = await openPanel();
   assert.equal(await press(tree, 'Change'), true);
   await paint(tree);
@@ -278,7 +288,7 @@ test('the strategy editor renders the candidates and the default-set action', as
   const text = await paint(tree);
   assert.match(text, /Edit strategy/);
   assert.match(text, /Small display/);
-  assert.match(text, /Set as new-session default/);
+  assert.doesNotMatch(text, /Set as new-session default/);
   assert.match(text, /Routing rules/);
 });
 
