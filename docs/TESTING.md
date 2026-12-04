@@ -26,7 +26,7 @@ git diff --check
 | 面板与清单 | [client](../test/client.test.js)、[panel](../test/panel.test.js)、[manifest](../test/manifest.test.js) | 首页/选用状态、停用、双语、过期响应、声明的入口与资源。 |
 | 导出与发布 | [export](../test/export.test.js)、[verify](../test/release-verify.test.js)、[prepare](../test/release-prepare.test.js)、[hardening](../test/release-hardening.test.js)、[workflow](../test/release-workflow.test.js) | 白名单、清洗、发布前置条件、归档内容及摘要、线上流程的离线模拟。 |
 
-定向例子：`node --test --test-isolation=none test/host.test.js test/panel.test.js`。定向通过后仍需在合入前跑全量。发布门禁的动态测试从不可部署的[夹具](../test/fixtures/publish-npm.yml.fixture)读取步骤，在临时目录用 stub 替代 npm、gh 和 git；找不到预期 stub 时中止。不要把夹具放进 `.github/workflows/`，不要在真实 shell 中复制执行夹具的发布步骤。
+定向例子：`node --test --test-isolation=none test/host.test.js test/panel.test.js`；加 `--test-name-pattern` 可按用例名筛选。定向通过后仍需在合入前跑全量。涉及发布门禁的改动不能以缺 Bash 跳过来放行。发布门禁的动态测试从不可部署的[夹具](../test/fixtures/publish-npm.yml.fixture)读取步骤，在临时目录用 stub 替代 npm、gh 和 git；找不到预期 stub 时中止。不要把夹具放进 `.github/workflows/`，不要在真实 shell 中复制执行夹具的发布步骤。
 
 ## 3. 核对正式标签的发布内容
 

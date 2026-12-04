@@ -98,6 +98,8 @@ test('build reads exactly the whitelist and produces a stable digest', () => {
   assert.equal(published.version, pkg.version);
   assert.equal(published.scripts, undefined, 'development scripts must not ship');
   assert.equal(published.dsh.bundle.patch, './cordis.patch.yml');
+  assert.match(readFileSync(join(root, '.gitignore'), 'utf8'), /^node_modules\r?$/m);
+  assert.match(first.files.get('.gitignore'), /^node_modules\/\r?$/m);
   for (const path of PUBLIC_IMAGE_PATHS) {
     const bytes = first.files.get(path);
     assert.ok(Buffer.isBuffer(bytes), `${path} must be copied as bytes`);

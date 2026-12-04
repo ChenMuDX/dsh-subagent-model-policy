@@ -174,6 +174,11 @@ export function buildPublicCopy({ root = ROOT, out, keep = [] } = {}) {
     if (path === 'CHANGELOG.md') {
       text = cleanChangelog(text, [...HISTORY_SECTIONS, ...keep, pkg.version]);
     }
+    if (path === '.gitignore') {
+      // The contribution checkout also ignores a linked node_modules. Keep the
+      // established directory rule in the clean, reproducible release tree.
+      text = text.replace(/^node_modules(?=\r?$)/m, 'node_modules/');
+    }
     if (path === 'package.json') {
       // 开发脚本（test/check/verify/export:public）引用 test/ 与 scripts/，它们在公开副本中不存在；
       // 发布元数据里保留失效入口会误导使用者，因此整体移除 scripts 字段。
