@@ -2,12 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  isUnderDirectory, resolveProjectScope, readRoutes, readPoolEntries, readStrategyDraft,
+  isUnderDirectory, resolveProjectScope, readRoutes, readStrategyDraft,
   readStoredStrategies, readLibrary, readCardEntries, setCard, cardOf, applySubmittedCards,
   restorePresetCard, resolveEntrySource, pruneStrategyToPool, usableStrategy, strategyNeedsAdjust,
-  pruneLibraryToPool, validatePoolSave, limitsConflict, importDefault, readDefault,
+  pruneLibraryToPool, assertPoolAdditions, limitsConflict, importDefault, readDefault,
   legacyLibrary, materializeLegacy, buildPolicy, emptyLibrary, MAX_CARDS, MAX_MODELS,
-  poolImpactPreview, sameSnapshotContent, snapshotForStrategy,
+  poolImpactPreview, sameSnapshotContent, snapshotForStrategy, readReasoning, noReasoning,
 } from '../management.js';
 
 const route = (provider, model) => ({ provider, model });
@@ -48,7 +48,7 @@ test('readRoutes: rejects duplicates, extra fields and over-length values', () =
   assert.throws(() => readRoutes([route('a', 'x'), route('a', 'x')]), /重复路由/);
   assert.throws(() => readRoutes([{ provider: 'a', model: 'x', extra: 1 }]), /未知字段/);
   assert.throws(() => readRoutes([route('a', '')]), /不能为空/);
-  assert.throws(() => readRoutes(new Array(MAX_MODELS + 1).fill(0).map((_, i) => route('a', `m${i}`))), /最多 24 项/);
+  assert.throws(() => readRoutes(Array.from({ length: MAX_MODELS + 1 }, (_, i) => route('a', `m${i}`))), /最多 24 项/);
 });
 
 test('readStrategyDraft: fixed keeps exactly one model, auto keeps no target', () => {
@@ -148,12 +148,12 @@ test('pruneLibraryToPool: every strategy follows the pool in one pass', () => {
   assert.equal(library.strategies[0].models.length, 2);
 });
 
-test('validatePoolSave: it gates additions only, never removals', () => {
+test('assertPoolAdditions: it gates additions only, never removals', () => {
   const previous = [entry('a', 'x')];
-  assert.doesNotThrow(() => validatePoolSave([], previous, null, { authorized: [], available: [] }));
-  assert.doesNotThrow(() => validatePoolSave([entry('a', 'x'), entry('a', 'y')], previous, null, { authorized: [route('a', 'y')], available: [route('a', 'y')] }));
-  assert.throws(() => validatePoolSave([entry('a', 'y')], previous, null, { authorized: [], available: [route('a', 'y')] }), /未获宿主授权/);
-  assert.throws(() => validatePoolSave([entry('a', 'y')], previous, null, { authorized: [route('a', 'y')], available: [] }), /当前不可用/);
+  assert.doesNotThrow(() => assertPoolAdditions([], previous, { authorized: [], available: [] }));
+  assert.doesNotThrow(() => assertPoolAdditions([entry('a', 'x'), entry('a', 'y')], previous, { authorized: [route('a', 'y')], available: [route('a', 'y')] }));
+  assert.throws(() => assertPoolAdditions([entry('a', 'y')], previous, { authorized: [], available: [route('a', 'y')] }), /未获宿主授权/);
+  assert.throws(() => assertPoolAdditions([entry('a', 'y')], previous, { authorized: [route('a', 'y')], available: [] }), /当前不可用/);
 });
 
 test('poolImpactPreview: names narrowed and blocked strategies', () => {
@@ -255,4 +255,19 @@ test('snapshotForStrategy and sameSnapshotContent keep the snapshot identity tot
   assert.equal(sameSnapshotContent(one, two), true);
   const three = snapshotForStrategy(strategy(), pool, { now: 1 });
   assert.equal(sameSnapshotContent(one, three), false);
+});
+
+test('readReasoning: Host metadata is normalized, never guessed', () => {
+  const read = readReasoning({ reasoning: { efforts: [{ id: ' low ', name: ' Low ' }, { id: 'high' }], defaultEffort: 'high' } });
+  assert.deepEqual(read.efforts, [{ id: 'low', name: 'Low' }, { id: 'high', name: 'high' }]);
+  assert.equal(read.defaultEffort, 'high');
+  // A default the list does not contain is dropped, never invented.
+  assert.equal(readReasoning({ reasoning: { efforts: [{ id: 'low', name: 'Low' }], defaultEffort: 'max' } }).defaultEffort, '');
+  // Missing or broken metadata becomes the empty value.
+  assert.deepEqual(readReasoning(null), noReasoning());
+  assert.deepEqual(readReasoning({ reasoning: { efforts: 'nope' } }), noReasoning());
+  // A nameless effort falls back to its id; a blank id is skipped.
+  assert.deepEqual(readReasoning({ reasoning: { efforts: [{ id: 'medium' }, { id: '  ' }] } }).efforts, [{ id: 'medium', name: 'medium' }]);
+  // A duplicated id is kept once.
+  assert.equal(readReasoning({ reasoning: { efforts: [{ id: 'a', name: 'A' }, { id: 'a', name: 'B' }] } }).efforts.length, 1);
 });

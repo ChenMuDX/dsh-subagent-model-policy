@@ -4,7 +4,7 @@
 
 [![npm](https://img.shields.io/npm/v/%40lienze%2Fdsh-subagent-model-policy.svg?style=flat-square)](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy) [![npm downloads](https://img.shields.io/npm/dm/%40lienze%2Fdsh-subagent-model-policy.svg?style=flat-square)](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy) [![GitHub](https://img.shields.io/badge/GitHub-ChenMuDX%2Fdsh--subagent--model--policy-blue.svg?style=flat-square&logo=github)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![GitHub stars](https://img.shields.io/github/stars/ChenMuDX/dsh-subagent-model-policy.svg?style=flat-square)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE) [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/chenmudx/dsh-subagent-model-policy)
 
-作者：lez · 版本 `0.6.0` · 目标宿主 DeepSeek Harness `>=0.2.2-rc.1`（最低支持标准）· Node `>=24.12.0`。
+作者：lez · 版本 `0.6.1` · 目标宿主 DeepSeek Harness `>=0.2.2-rc.1`（最低支持标准）· Node `>=24.12.0`。
 
 > **0.6.0 关键变更**（2026-12-03）：
 > - **路由试运行**：面板「状态与诊断」里可以直接拿一段代表性任务试跑一次选型，看它会落到哪个模型、是能力卡判定还是默认模型兜底；不创建子智能体、不写存储，只用于核对策略是否符合预期。
@@ -30,7 +30,7 @@
 在 DeepSeek Harness 的插件管理器中安装：
 
 ```text
-@lienze/dsh-subagent-model-policy@0.6.0
+@lienze/dsh-subagent-model-policy@0.6.1
 ```
 
 安装后按当前 Harness 的方式重载插件与页面；源码修改不等于运行实例已更新。若当前 Harness 使用 CLI 管理 profile，按该版本文档把同一包说明符加入对应 profile。
@@ -41,7 +41,7 @@
 
 按下面顺序即可完成一次完整设置；各项语义以后面对应小节为准。
 
-1. **安装并启用插件**：在宿主左侧「插件」面板完成 `@lienze/dsh-subagent-model-policy@0.6.0` 的安装与启用，并按当前 Harness 的方式重载插件与页面。
+1. **安装并启用插件**：在宿主左侧「插件」面板完成 `@lienze/dsh-subagent-model-policy@0.6.1` 的安装与启用，并按当前 Harness 的方式重载插件与页面。
 
 ![宿主「插件」面板：安装、启用和配置插件](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/host-plugin-manager.png)
 
@@ -60,6 +60,8 @@
 5. **选用策略**：回到目标范围的列表，直接点策略条目即可选用，无需另点「使用」；右侧「编辑」只修改策略，不负责选用。会话和项目可以各选一条；即使两层选的是同一条，也可在另一层的列表中点它，将决定权切换到该层并保留另一层的选用。
 
 ![本会话选用策略：直接点选策略条目，编辑入口独立](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/stSelect-v0.5.0.png)
+
+> 以上截图取自 0.5.0。0.6.0 在策略首页新增了「新会话默认」行与可展开的「状态与诊断」，截图尚未更新；页面结构说明见下方「入口」一节。
 
 6. **核对选型（可选）**：自选策略可在首页展开「状态与诊断」，用一段代表性任务试运行一次选型，看它是否落在预期模型；试运行不创建子智能体，也不改动已保存内容。
 
@@ -113,9 +115,18 @@
 
 面板里的写入与试运行都是用户操作：Agent 不能自行触发策略编辑、开关、选用、默认设置或路由试运行。
 
-## 测试
+## 测试与自查
 
-仓库自带 `node --test` 测试（`pnpm test` 或 `node --test test/*.test.js`），共 68 项：`policy.js` 与 `management.js` 的纯规则、面板的纯函数与中英字典完整性（键集合、占位符、漏译）、面板在最小 React 环境下的真实渲染（三个页面与各编辑页），以及 Host 侧命令与工具的端到端行为。测试不依赖宿主、网络或模型：Host 侧用与宿主服务同形状的桩，`node_modules` 仅需 `zod`（`pnpm install` 即可）。
+仓库自带 `node --test` 测试（`pnpm test` 或 `node --test test/*.test.js`），共 70 项：`policy.js` 与 `management.js` 的纯规则、面板的纯函数与中英字典完整性（键集合、占位符、漏译）、面板在最小 React 环境下的真实渲染（三个页面与各编辑页），以及 Host 侧命令与工具的端到端行为。测试不依赖宿主、网络或模型：Host 侧用与宿主服务同形状的桩，`node_modules` 仅需 `zod`（`pnpm install` 即可）。
+
+另有一个零依赖的契约自查脚本（`pnpm check` 或 `node scripts/check.mjs`），检查六类隐式契约：命令动作集合、分派分支与字段白名单三方一致；宿主快照字段覆盖面板读取的每个字段；中英字典键集合与占位符一致且无死键；`fail()` 文案统一；`inject` 的服务都被使用；上限不以字面量重复。它不接入 CI，按需本地运行。
+
+### 代码约定
+
+- 注释用英文，用户可见的失败文案用中文（统一经 `fail()`），日志用英文。
+- `read*` 解析并校验（抛错），`validate*` 校验并抛错，`assert*` 校验并抛错，`resolve*`/`build*`/`apply*` 只做转换。
+- 上限只有一处来源（`policy.js` 的 `MAX_*`），新代码行宽 ≤120 字符。
+- 注释里的 `F-xx` 是仓库的特性编号；`0.6.0` 及之后的新特性按 F-67 起续编。
 
 策略保存不自动创建子任务；是否委派仍由用户任务与 Agent 决定。
 
