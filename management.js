@@ -16,6 +16,11 @@ export const MAX_PURPOSE = 500;
 export const MAX_NOTE = 500;
 export const PLUGIN_MAX_ACTIVE = 32;
 export const MAX_SKIPPED = 24;
+// 0.6.0: one cap for the capability-card collection. `readCardEntries` refuses a
+// record above it, so the writer must refuse the same number — otherwise a card
+// written through `pool.note` for a model outside the pool could push the record
+// past the read limit and make the whole library unreadable.
+export const MAX_CARDS = MAX_MODELS * 2;
 export const STRATEGY_TYPES = Object.freeze(['fixed', 'auto']);
 // Why a saved default route was not imported into a brand-new session.
 export const SKIP_REASONS = Object.freeze(['unauthorized', 'fixed-target-unauthorized']);
@@ -413,7 +418,7 @@ export function readPoolEntriesLenient(raw) {
 export function readCardEntries(raw, field = '能力卡') {
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw)) fail(`${field}数据无效`);
-  if (raw.length > MAX_MODELS * 2) fail(`${field}条目过多`);
+  if (raw.length > MAX_CARDS) fail(`${field}条目过多`);
   const seen = new Set();
   return raw.map((item) => {
     if (!isObject(item)) fail(`${field}条目无效`);
@@ -457,7 +462,12 @@ export function setCard(library, route, value) {
   if (value.source === 'preset' || value.source === 'user') next.source = value.source;
   if (value.presetVersion) next.presetVersion = value.presetVersion;
   if (existing) Object.assign(existing, next);
-  else cards.push(next);
+  else {
+    // 0.6.0: the writer enforces the same cap the reader enforces, so a write
+    // can never create a record that the next read rejects.
+    if (cards.length >= MAX_CARDS) fail(`${'能力卡'}条目已达上限 ${MAX_CARDS}`);
+    cards.push(next);
+  }
   return next;
 }
 

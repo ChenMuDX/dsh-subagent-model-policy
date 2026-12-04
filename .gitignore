@@ -12,6 +12,9 @@ release/
 # 本机 profile 备份（含存储域与配置快照，仅本机保留）
 runs/backup-*/
 
+# 本机全量测试原始输出（TAP 日志，仅本机留存；台账只记结论与数量）
+runs/test-*.txt
+
 # 运行时与工具输出
 coverage/
 *.log
