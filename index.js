@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
-import { defaults, validatePolicy, renderContext, selectRoute, exactCandidate, checkAdmission, sameRoute, routeKey, fail, executionEvidence } from './policy.js';
+import { defaults, validatePolicy, renderContext, selectRoute, exactCandidate, checkAdmission, sameRoute, routeKey, fail, executionEvidence, readJudgeAnswer, MAX_DEPTH, MAX_MODELS } from './policy.js';
 import {
   readLibrary, readDefault, legacyLibrary, materializeLegacy, emptyLibrary, buildPolicy,
   snapshotForStrategy, sameSnapshotContent, sameStrategyContent, readStrategyDraft,
   readPoolEntries, validateStrategyRefs, assertStrategyNameFree, validateForUse,
-  validatePoolSave, defaultFromStrategy, importDefault, strategyNeedsAdjust,
+  assertPoolAdditions, defaultFromStrategy, importDefault, strategyNeedsAdjust,
   validateDefaultRefs,
   limitsConflict, readRoutes, LEGACY_STRATEGY_ID, LEGACY_INHERIT_ID,
   assertHostActive, PLUGIN_MAX_ACTIVE, refreshSnapshotInfo,
@@ -14,7 +14,7 @@ import {
   resolveProjectScope, readProjectRecord, readPresetCards, buildPresetIndex, resolveEntrySource,
   cardOf, setCard, readCardEntries, readPoolEntriesLenient, applySubmittedCards, restorePresetCard,
   readStoredStrategies, readSavedLimits, readPointer, pruneLibraryToPool, pruneStrategyToPool,
-  poolImpactPreview, usableStrategy,
+  poolImpactPreview, usableStrategy, readReasoning, noReasoning, MAX_PURPOSE, MAX_NOTE,
 } from './management.js';
 
 export const name = 'lez-subagent-policy';
@@ -98,6 +98,14 @@ function versionConflict(message) {
   throw error;
 }
 
+// Request and tool-argument bounds. One home for each bound, so the command, the
+// delegation tool and the panel cannot disagree about what "too long" means.
+const MAX_REQUEST_CHARS = 40000;
+const MAX_PROMPT_CHARS = 100000;
+const MAX_LABEL_CHARS = 200;
+const MAX_REASON_CHARS = 500;
+const MAX_ROUTE_FIELD_CHARS = 200;
+
 const packageJsonUrl = () => new URL('./package.json', import.meta.url);
 // F-52: the preset capability cards ship with the package. A missing or
 // malformed file means no presets, never a broken plugin.
@@ -145,7 +153,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
   const leases = new Map(), residents = new Map(), pending = new Map();
   let closed = false, writes = Promise.resolve();
   ctx.effect(()=>()=>{closed=true; leases.clear(); residents.clear(); pending.clear(); cwdCache.clear();});
-  // 0.6.0: the awaited registration yields the handle the Host now documents;
+  // F-72: the awaited registration yields the handle the Host now documents;
   // the legacy callable form and `stateOf(session, key)` are deprecated.
   const evidence = await ctx.sessionProjections.register(evidenceDefinition);
   // One guarded read: a projection that cannot be materialized must never break a
@@ -163,7 +171,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
   // plugin instance's resolved Config, so `value.maxActiveSubagents` is the
   // effective limit. The service is optional and must never be a hard inject.
   const SETTINGS_NS = 'subagent';
-  // 0.6.0: the Host's own getter throws when its configured depth is invalid.
+  // F-72: the Host's own getter throws when its configured depth is invalid.
   // A broken Host setting must not break this plugin's reads (the injected text
   // is assembled on every model call), so a failed read falls back to
   // a restrictive zero instead of relaxing admission or propagating.
@@ -171,8 +179,8 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     let value;
     try { value = ctx.subagents.resolveMaxDepth(); }
     catch { return 0; }
-    if(value==null) return 32;
-    return Number.isSafeInteger(value) && value >= 0 ? Math.min(32, value) : 0;
+    if(value==null) return MAX_DEPTH;
+    return Number.isSafeInteger(value) && value >= 0 ? Math.min(MAX_DEPTH, value) : 0;
   };
   const unknownCapacity = reason => ({ maxActive: null, maxActiveKnown: false, maxActiveReason: reason });
   const reasonOf = error => String(error?.message ?? error);
@@ -290,7 +298,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     if(selectionContract()==='allowedRoutes') return {source:'host', frozen:null, routes:current.allowedModels.map(r=>({...r}))};
     const frozen=frozenSnapshot(own) ?? frozenSnapshot(root);
     if(frozen && liveRootSession(own)) return {source:'host', frozen:frozen.length, routes:current.allowedModels.map(r=>({...r}))};
-    if(frozen) return {source:'session', frozen:frozen.length, routes:frozen.filter(r=>allowed.has(routeKey(r))).slice(0,24)};
+    if(frozen) return {source:'session', frozen:frozen.length, routes:frozen.filter(r=>allowed.has(routeKey(r))).slice(0,MAX_MODELS)};
     if(liveRootSession(root)) return {source:'host', frozen:null, routes:current.allowedModels.map(r=>({...r}))};
     return {source:'none', frozen:null, routes:[]};
   }
@@ -345,7 +353,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
   const cwdCache = new Map();
   function canonicalCwd(sessionId) {
     if(cwdCache.has(sessionId)) return cwdCache.get(sessionId);
-    // 0.6.0: only a resolved directory is cached. A session that has no working
+    // F-72: only a resolved directory is cached. A session that has no working
     // directory yet (it was reported before its header existed) or a path that
     // could not be resolved must be read again on the next call, otherwise the
     // first early read would hide the project scope for the whole session.
@@ -668,7 +676,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       };
     }
     // Outside a workspace the session's own library is the activity library.
-    const own = mergedView(sessionRecordView(id, agent), id);
+    const own = mergedView(sessionRecordView(id, agent));
     if (own.policy?.enabled) {
       return {
         ...own, source: 'session', sourceKey: id, revision: own.revision, sessionRevision: own.revision,
@@ -692,7 +700,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     const active=library.active;
     return {...library,pool,...(active?.snapshot ? {active:{...active,snapshot:refreshSnapshotInfo(active.snapshot,pool)}} : {})};
   }
-  function mergedView(base, id) {
+  function mergedView(base) {
     if(!base.library) return base;
     // Outside a workspace the session's own library is the activity library:
     // there is no shared pool to merge into it any more (F-66).
@@ -737,21 +745,6 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     try { return {value:readDefault(global), issue:null}; }
     catch(error) { return {value:null, issue:`新会话默认内容无法读取：${String(error.message ?? error)}`}; }
   }
-  // Thinking levels are Host metadata: never hardcode names or an implicit
-  // fallback order. Missing or malformed metadata becomes an explicit empty set.
-  function reasoningOf(info) {
-    const raw=info?.reasoning, efforts=[];
-    if(Array.isArray(raw?.efforts)) for(const item of raw.efforts.slice(0,24)) {
-      const id=typeof item?.id==='string'?item.id.trim():'';
-      if(!id || id.length>80) continue;
-      const name=typeof item?.name==='string'&&item.name.trim()?item.name.trim().slice(0,80):id;
-      if(efforts.some(row=>row.id===id)) continue;
-      efforts.push({id,name});
-    }
-    const wanted=typeof raw?.defaultEffort==='string'?raw.defaultEffort.trim():'';
-    return {efforts,defaultEffort:efforts.some(row=>row.id===wanted)?wanted:''};
-  }
-  const noReasoning=()=>({efforts:[],defaultEffort:''});
   // Resolve one route through the Host's own catalog. A failing or unregistered
   // resolve is reported as unavailable, never guessed; callers keep whichever
   // fallback name (model id, pool name or recorded default name) they hold.
@@ -763,7 +756,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         if(!registered.has(route.provider)) throw new Error('unregistered');
         const info=await ctx.llm.resolveModelInfo(route.provider,route.model,signal);
         row.name=info?.name || route.model; row.description=info?.description ?? ''; row.available=true;
-        row.reasoning=reasoningOf(info);
+        row.reasoning=readReasoning(info);
       } catch { row.available=false; }
       return row;
     };
@@ -826,7 +819,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     const found=evidenceOf(live) ?? row.evidenceSnapshot;
     const result={...row};
     delete result.policy; delete result.evidenceSnapshot;
-    // 0.6.0: the panel no longer matches on a Chinese sentence. `evidenceKind`
+    // F-73: the panel no longer matches on a Chinese sentence. `evidenceKind`
     // is a stable enum; `evidence` stays for older panels and for the tool text.
     if(found?.actual) {
       result.actualProvider=found.actual.provider; result.actualModel=found.actual.model;
@@ -974,7 +967,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     return request.expectedRevision;
   }
   function rejectUnknown(request, allowed) {
-    // 0.6.0: `editTarget` is accepted by every user-facing action, the legacy
+    // F-72: `editTarget` is accepted by every user-facing action, the legacy
     // save/reset pair included, so the field never depends on the action.
     const targetActions = ['read','save','reset','strategy.save','strategy.enable','strategy.delete','strategy.close','pool.save','pool.note','pool.sync','pool.preset','pool.preview','limits.save','strategy.default','default.clear','scope.save','scope.pick','scope.effective','plugin.toggle'];
     for(const key of Object.keys(request)) {
@@ -1171,7 +1164,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       const host=hostCeilings(), authz=hostAuth(agent);
       const available=await availabilityOf(draft.models,innerSignal);
       const limits=shared ? effectiveLimitsFor(agent) : library.limits;
-      validateForUse(draft,pool,limits,{authorized:authz.routes,available:[...available],ceiling:host.maxDepth,hostActive:host.maxActive,hostActiveKnown:host.maxActiveKnown,hostActiveReason:host.maxActiveReason});
+      validateForUse(draft,pool,limits,{authorized:authz.routes,available:[...available],hostActiveKnown:host.maxActiveKnown,hostActiveReason:host.maxActiveReason});
       let version=existing.version+(changed?1:0);
       if(!shared && changed && library.active.snapshot.version>=version) version=library.active.snapshot.version+1;
       const candidate=changed?{...draft,version}:{...existing,version};
@@ -1208,7 +1201,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         const available=await availabilityOf(strategy.models,innerSignal);
         const host=hostCeilings();
         const limits=effectiveLimitsFor(agent);
-        validateForUse(strategy,shared.pool,limits,{authorized:authz.routes,available:[...available],ceiling:host.maxDepth,hostActive:host.maxActive,hostActiveKnown:host.maxActiveKnown,hostActiveReason:host.maxActiveReason});
+        validateForUse(strategy,shared.pool,limits,{authorized:authz.routes,available:[...available],hostActiveKnown:host.maxActiveKnown,hostActiveReason:host.maxActiveReason});
         const catalog=await modelCatalog(agent,{pool:shared.pool},authz,innerSignal);
         const applied=buildSnapshotFor({pool:shared.pool},strategy,catalog,Date.now());
         const pointer=sessionPointerOf(agent.id);
@@ -1223,7 +1216,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       const authz=hostAuth(agent);
       const available=await availabilityOf(strategy.models,innerSignal);
       const host=hostCeilings();
-      validateForUse(strategy,pool,library.limits,{authorized:authz.routes,available:[...available],ceiling:host.maxDepth,hostActive:host.maxActive,hostActiveKnown:host.maxActiveKnown,hostActiveReason:host.maxActiveReason});
+      validateForUse(strategy,pool,library.limits,{authorized:authz.routes,available:[...available],hostActiveKnown:host.maxActiveKnown,hostActiveReason:host.maxActiveReason});
       const catalog=await modelCatalog(agent,{...library,pool},authz,innerSignal);
       const applied=buildSnapshotFor({...library,pool},strategy,catalog,Date.now());
       if(library.active && library.active.strategyId===strategy.id && sameSnapshotContent(library.active.snapshot,applied)) return false;
@@ -1308,7 +1301,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       // strategy of the library in this same write: an auto strategy narrows to
       // the remaining candidates, a fixed strategy whose target left keeps its
       // row without models and cannot run until a new target is saved.
-      validatePoolSave(next,library.pool,library.active?library.active.snapshot:null,{authorized:authz.routes,available:[...available]});
+      assertPoolAdditions(next,library.pool,{authorized:authz.routes,available:[...available]});
       const impacts=poolRemovalImpactCounts(library,next);
       library.pool=next;
       library.strategies=pruneLibraryToPool(library,next).strategies;
@@ -1329,7 +1322,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
    * F-66: the impact a candidate pool would have on the shared strategies. The
    * panel shows it before the pool is saved.
    */
-  async function previewPool(agent, request, signal) {
+  async function previewPool(agent, request) {
     ensureRoot(agent);
     const id=agent.id;
     const view=contentView(id,agent);
@@ -1341,8 +1334,8 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     return mutateContent(agent, request, async ({library})=>{
       const route={provider:request.provider,model:request.model};
       readRoutes([route],'模型');
-      if(typeof request.purpose!=='string' || request.purpose.length>500) fail('简短用途无效或过长');
-      if(typeof request.note!=='string' || request.note.length>500) fail('通用使用说明无效或过长');
+      if(typeof request.purpose!=='string' || request.purpose.length>MAX_PURPOSE) fail('简短用途无效或过长');
+      if(typeof request.note!=='string' || request.note.length>MAX_NOTE) fail('通用使用说明无效或过长');
       // F-63: a capability card may be written for a candidate that is not in
       // the pool. The card lives in its own collection; the pool membership is
       // left untouched.
@@ -1397,7 +1390,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
    * record the project's. `editTarget` still chooses between them.
    */
   async function saveLimits(agent, request, signal) {
-    // 0.6.0: every other write path refuses a child session; limits are no
+    // F-72: every other write path refuses a child session; limits are no
     // exception — a child could otherwise raise its own ceilings.
     ensureRoot(agent);
     const limits=request.limits;
@@ -1573,7 +1566,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       // that pool.save would reject for unavailability must be rejected here too.
       if(!policy.enabled && additions.length) {
         const available=await availabilityOf(additions,signal);
-        validatePoolSave([...pool.values()],library.pool,null,{authorized:officialRoutes(agent),available:[...available]});
+        assertPoolAdditions([...pool.values()],library.pool,{authorized:officialRoutes(agent),available:[...available]});
       }
       // F-61/F-66: with a shared pool the pool belongs to the workspace, so this
       // legacy write must not replace it with the session's own copy. The
@@ -1632,7 +1625,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     const authz=hostAuth(agent);
     const available=await availabilityOf(strategy.models,signal);
     const host=hostCeilings();
-    validateForUse(strategy,shared.pool,effectiveLimitsFor(agent),{authorized:authz.routes,available:[...available],ceiling:host.maxDepth,hostActive:host.maxActive,hostActiveKnown:host.maxActiveKnown,hostActiveReason:host.maxActiveReason});
+    validateForUse(strategy,shared.pool,effectiveLimitsFor(agent),{authorized:authz.routes,available:[...available],hostActiveKnown:host.maxActiveKnown,hostActiveReason:host.maxActiveReason});
     return {strategy,authz};
   }
   async function sessionPointerFor(agent, shared, target, signal) {
@@ -1781,7 +1774,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         const authz=hostAuth(agent);
         const available=await availabilityOf(strategy.models,signal);
         const host=hostCeilings();
-        validateForUse(strategy,library.pool,library.limits,{authorized:authz.routes,available:[...available],ceiling:host.maxDepth,hostActive:host.maxActive,hostActiveKnown:host.maxActiveKnown,hostActiveReason:host.maxActiveReason});
+        validateForUse(strategy,library.pool,library.limits,{authorized:authz.routes,available:[...available],hostActiveKnown:host.maxActiveKnown,hostActiveReason:host.maxActiveReason});
         const catalog=await modelCatalog(agent,{...library,pool:library.pool},authz,signal);
         const applied=buildSnapshotFor({...library,pool:library.pool},strategy,catalog,Date.now());
         library.active={strategyId:strategy.id,appliedAt:Date.now(),snapshot:applied};
@@ -1808,7 +1801,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
   async function setEffectiveScope(agent, request, signal) {
     const target = request.effective;
     if (target !== 'session' && target !== 'project') fail('生效范围只能是 session 或 project');
-    // 0.6.0: the project layer only exists inside a registered workspace. A
+    // F-72: the project layer only exists inside a registered workspace. A
     // stored 'project' outside one would leave the panel claiming a layer that
     // the precedence never reads, so it is refused here.
     if (target === 'project') {
@@ -1868,7 +1861,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
   ctx.commands.register({name:'subagent-policy',description:'查看或由用户配置当前会话的子智能体模型策略',recordInput:true,input:{hint:'JSON action: read / save / strategy.save / pool.save / limits.save / scope.save / scope.pick（scope.save 的 expectedRevision 是项目记录的版本，scope.pick 是被选用那一层的版本）…'},
     async handler(inv){
       try {
-        if(inv.rawInput.length>40000) fail('请求过长');
+        if(inv.rawInput.length>MAX_REQUEST_CHARS) fail('请求过长');
         const request=inv.rawInput.trim()?JSON.parse(inv.rawInput):{action:'read'};
         if(!request || typeof request!=='object' || Array.isArray(request)) fail('请求必须是 JSON 对象');
         const action=request.action ?? 'read';
@@ -1911,7 +1904,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
             value=await savePoolPreset(inv.agent,request,inv.signal);
           } else if(action==='pool.preview') {
             rejectUnknown(request,['action','expectedRevision','expectedPoolRevision','pool']);
-            value=await previewPool(inv.agent,request,inv.signal);
+            value=await previewPool(inv.agent,request);
           } else if(action==='limits.save') {
             rejectUnknown(request,['action','expectedRevision','limits']);
             value=await saveLimits(inv.agent,request,inv.signal);
@@ -1943,7 +1936,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         return {kind:'success',text:JSON.stringify(value)};
       } catch(error){
         const message=error instanceof SyntaxError?'策略请求不是合法 JSON':String(error.message ?? error);
-        // 0.6.0: the panel needs a stable fact, not a sentence match, to tell
+        // F-73: the panel needs a stable fact, not a sentence match, to tell
         // a version conflict from any other failure.
         const code=error?.code==='conflict'?'conflict':'';
         return {kind:'error',text:code?JSON.stringify({message,code}):message};
@@ -2057,7 +2050,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
   async function judge(agent, policy, task, candidates, signal) {
     const judgeRoute=baseline(agent);
     if(!judgeRoute.provider || !judgeRoute.model) return null;
-    // 0.6.0: the auxiliary call is bounded. A stuck provider must not hang a
+    // F-72: the auxiliary call is bounded. A stuck provider must not hang a
     // delegation forever, and the task text is cut before it is sent: the judge
     // only needs enough of the task to classify it, not a whole transcript.
     const JUDGE_TIMEOUT_MS=45000, JUDGE_TASK_MAX=8000;
@@ -2097,39 +2090,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     }
     if(finish==='aborted') fail('路由判定已取消');
     if(finish!=='stop') return null;
-    return exactCandidate(parseJudgeAnswer(text),candidates);
-  }
-  // The judge answers with JSON, but a fenced or prefixed answer is common.
-  // 0.6.0: only the first balanced object is read, so trailing prose or a
-  // second object cannot break the parse; a bare `null` is the model's own
-  // refusal rather than a parse failure.
-  function parseJudgeAnswer(text) {
-    const trimmed=String(text||'').trim();
-    if(!trimmed) return null;
-    const fenced=trimmed.match(/```(?:json)?\s*([\s\S]*?)```/);
-    const body=(fenced?fenced[1]:trimmed).trim();
-    if(/^null[\s.,;]*$/i.test(body)) return null;
-    const start=body.indexOf('{');
-    if(start<0) return null;
-    let depth=0,inString=false,escaped=false;
-    for(let i=start;i<body.length;i+=1){
-      const ch=body[i];
-      if(inString) {
-        if(escaped) escaped=false;
-        else if(ch==='\\') escaped=true;
-        else if(ch==='"') inString=false;
-        continue;
-      }
-      if(ch==='"') { inString=true; continue; }
-      if(ch==='{') depth+=1;
-      else if(ch==='}') {
-        depth-=1;
-        if(depth===0) {
-          try { return JSON.parse(body.slice(start,i+1)); } catch { return null; }
-        }
-      }
-    }
-    return null;
+    return exactCandidate(readJudgeAnswer(text),candidates);
   }
   // Only routes that are still authorized AND still available may be used. The
   // check runs again after the judge call, because authorization and
@@ -2164,12 +2125,12 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     isConcurrencySafe:()=>true,output:{schema:{type:'object',additionalProperties:true},render},
     async execute(args,exec){
       const agent=exec.agent;
-      // 0.6.0: a malformed call is a caller error, so the argument shape is
+      // F-72: a malformed call is a caller error, so the argument shape is
       // checked before the session's policy state.
-      if(typeof args.prompt!=='string'||!args.prompt.trim()||args.prompt.length>100000) fail('任务提示词无效或过长');
-      if(typeof args.description!=='string'||args.description.length>200||typeof args.reason!=='string'||!args.reason.trim()||args.reason.length>500) fail('任务标签或选择依据无效');
+      if(typeof args.prompt!=='string'||!args.prompt.trim()||args.prompt.length>MAX_PROMPT_CHARS) fail('任务提示词无效或过长');
+      if(typeof args.description!=='string'||args.description.length>MAX_LABEL_CHARS||typeof args.reason!=='string'||!args.reason.trim()||args.reason.length>MAX_REASON_CHARS) fail('任务标签或选择依据无效');
       if(args.context!==undefined && !['fresh','fork'].includes(args.context)) fail('context 无效');
-      // 0.6.0: the raw tool registration does not validate `parameters`, so the
+      // F-72: the raw tool registration does not validate `parameters`, so the
       // route fields are checked here — a non-string or an unknown key must not
       // reach `resolveCallConfig` or the activation spec.
       const KNOWN_ARGS=['prompt','description','reason','context','provider','model','reasoning_effort'];
@@ -2177,7 +2138,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       if(unknownArg) fail(`存在未知参数：${unknownArg}`);
       for(const field of ['provider','model','reasoning_effort']) {
         const value=args[field];
-        if(value!==undefined && (typeof value!=='string' || !value.trim() || value.length>200)) fail(`${field} 无效`);
+        if(value!==undefined && (typeof value!=='string' || !value.trim() || value.length>MAX_ROUTE_FIELD_CHARS)) fail(`${field} 无效`);
       }
       const rec=recordFor(agent), p=rec.policy;
       if(!p.enabled) fail('当前会话尚未启用策略，请由用户在配置栏启用');

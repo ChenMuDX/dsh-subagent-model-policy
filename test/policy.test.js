@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {defaults,validatePolicy,selectRoute,checkAdmission,renderContext,executionEvidence} from '../policy.js';
+import {defaults,validatePolicy,selectRoute,checkAdmission,renderContext,executionEvidence,readJudgeAnswer} from '../policy.js';
 const a={provider:'p',model:'a'}, b={provider:'p',model:'b'};
 const policy=(mode='auto')=>({...defaults(2,[a,b]),enabled:true,mode,fixedProvider:'p',fixedModel:'a'});
 test('default is off and does not inject',()=>assert.equal(renderContext({revision:0,policy:defaults()}),''));
@@ -34,3 +34,18 @@ test('session-sourced injection still labels the official snapshot',()=>{const s
 test('fork seed is not child response evidence',()=>{const s={};const e={seq:2,type:'assistant/message',data:{message:{source:a}}};assert.equal(executionEvidence(s,e,3),s);});
 test('request header alone is not actual response',()=>{const s=executionEvidence({}, {seq:2,type:'request/header',data:{header:{config:a}}});assert.equal(s.actual,undefined);assert.deepEqual(s.requested,a);});
 test('actual route derives from assistant source, not self-report text',()=>{const s=executionEvidence({}, {seq:3,type:'assistant/message',data:{message:{source:b,content:[{type:'text',text:'I am model A'}]}}});assert.deepEqual(s.actual,b);});
+
+test('readJudgeAnswer: only a whole object is read, and null is a refusal',()=>{
+  assert.deepEqual(readJudgeAnswer('{"provider":"a","model":"b"}'),{provider:'a',model:'b'});
+  assert.deepEqual(readJudgeAnswer('```json\n{"provider":"a","model":"b"}\n```'),{provider:'a',model:'b'});
+  assert.deepEqual(readJudgeAnswer('The answer is {"provider":"a","model":"b"}.'),{provider:'a',model:'b'});
+  // Trailing prose or a second object cannot break the parse.
+  assert.deepEqual(readJudgeAnswer('{"provider":"a","model":"b"} and {"other":1}'),{provider:'a',model:'b'});
+  // A bare null is the model's own refusal, not a parse failure.
+  assert.equal(readJudgeAnswer('null'),null);
+  assert.equal(readJudgeAnswer(''),null);
+  assert.equal(readJudgeAnswer('no object here'),null);
+  assert.equal(readJudgeAnswer('{"provider":'),null);
+  // A brace inside a string does not end the object early.
+  assert.deepEqual(readJudgeAnswer('{"provider":"a{b","model":"c}"}'),{provider:'a{b',model:'c}'});
+});

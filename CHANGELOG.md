@@ -2,6 +2,33 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的结构，版本号遵循 SemVer。
 
+## [Unreleased]
+
+本节只记录公开研发线的内部整理，不改变用户可见行为，也不构成发布。
+
+### Added
+
+- `scripts/check.mjs`（`npm run check:contract`）：纯 Node、零依赖的契约自查。检查六类隐式契约——命令 `ACTIONS`、`action==='…'` 分派与 `rejectUnknown` 字段白名单三方一致；宿主 `snapshot()` 产出的字段覆盖面板读取的每个 `snap.*`；中英字典键集合与占位符一致且无死键；`fail()` 文案统一为中文、非 `fail()` 抛错只有内部 marker；`inject` 的每个服务都被使用；上限只在纯模块声明一次、面板镜像值与之一致。另含编码、行尾、无 `console`/`TODO`/Tab 等卫生检查。`npm run verify` 现在会先跑它再打包。
+
+### Changed
+
+- 上限集中到单一来源：`policy.js` 导出 `MAX_DEPTH`/`MAX_ACTIVE`/`MAX_MODELS`/`MAX_REASONING_EFFORTS`，`management.js` 由它派生并再导出，`index.js` 与 `client.js` 不再重复字面量；命令与委派工具的请求上限集中在 `index.js` 顶部。
+- 纯函数下沉：`parseJudgeAnswer` 移到 `policy.js` 成为 `readJudgeAnswer`，`reasoningOf` 移到 `management.js` 成为 `readReasoning`（各补单元测试）。
+- 命名归一：`validatePoolSave` 改名为 `assertPoolAdditions`（它抛错，属 `assert*` 家族），并去掉它从未读取的第三个参数。
+- 约定成文：`policy.js`、`management.js` 头部写明 `read*`/`validate*`/`assert*`/`resolve*`/`build*`/`apply*` 的语义，注释用英文、用户可见错误用中文、日志用英文，新代码行宽 ≤120。
+- 池与能力卡条目构造统一为 `entryOf()`。
+
+### Removed
+
+- 一个无人引用的导出：`applyPresetOnAdd`。
+- 三个死 i18n 键：`hostLimitBlocked`、`evidenceRequested`、`evidencePending`。
+- 四个未使用参数：`mergedView(base, id)` 的 `id`、`previewPool(…, signal)` 的 `signal`、`validateForUse(…, {ceiling})` 的 `ceiling`、`assertHostActive(…, {maxActive})` 的 `maxActive`。
+
+### Fixed
+
+- 合并文案完全相同的 `noPoolFixed` 与 `noPoolAuto` 为 `noPoolEmpty`；`client.js` 依据 `startsWith` 判断仓库地址而非正则。
+- `assertPoolAdditions` 恢复返回 `true`，与改名前的 `validatePoolSave` 行为一致。
+
 ## [0.5.1]
 
 ### Added
