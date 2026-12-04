@@ -4,16 +4,13 @@
 
 [![npm](https://img.shields.io/npm/v/%40lienze%2Fdsh-subagent-model-policy.svg?style=flat-square)](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy) [![npm downloads](https://img.shields.io/npm/dm/%40lienze%2Fdsh-subagent-model-policy.svg?style=flat-square)](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy) [![GitHub](https://img.shields.io/badge/GitHub-ChenMuDX%2Fdsh--subagent--model--policy-blue.svg?style=flat-square&logo=github)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![GitHub stars](https://img.shields.io/github/stars/ChenMuDX/dsh-subagent-model-policy.svg?style=flat-square)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE) [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/chenmudx/dsh-subagent-model-policy)
 
-Author: lez · Version `0.6.0` · Target host DeepSeek Harness `>=0.2.2-rc.1` (minimum supported) · Node `>=24.12.0`.
+Author: lez · DeepSeek Harness `>=0.2.2-rc.1` · Node `>=24.12.0`.
 
-> **Key changes in 0.6.0** (2026-12-03):
-> - **Routing dry run**: from "Status and diagnostics" the panel can run one real selection pass over a representative task and report which model it would route to and whether the capability cards or the configured default decided. It creates no subagent and writes nothing; it is how you check that a strategy routes as intended.
-> - **Diagnostics are visible**: a collapsible block shows the blocking reasons the host reports, the coverage list, the effective limits and the host ceiling, and the exact text injected into the agent. The backend always computed these; the panel used to drop them, so users could not see *why* a policy was not applying.
-> - **Stop using**: either layer's choice can be released from the strategy page (`scope.save` without an id; `strategy.close` outside a workspace). Before this, an enabled strategy could not be released while deleting it required exactly that, which was a dead end.
-> - **The new-session default is editable**: a row on the strategy page plus "Set as new-session default" in the editor, with a clear action. It used to appear only as a reason the delete button was disabled, with nowhere to change it.
-> - **"Re-check availability" on the model pool**: re-validates authorization and availability without touching the pool or its revision.
-> - **Fixes**: a new pool entry no longer copies the host model description into `purpose` (which had permanently blocked preset cards); saving the card of a model outside the pool no longer closes the editor silently; plus the routing default select, validation focus, pool impact preview invalidation, pool cap notice, bilingual evidence lines, bilingual default strategy names, a stable conflict error code, argument validation in `delegate_with_policy`, the root-session check in `saveLimits`, and one cap shared by the card reader and writer.
-> - **Tests**: a new `test/` suite (`node --test`, 68 tests) covering the pure rules, the panel's pure helpers and dictionary completeness, and the host command/tool behaviour end to end.
+> **What's new in 0.5.1**:
+> - **Clearer strategy status**: the home page outlines the scope that currently decides and labels it “In effect.” Model IDs follow the strategy name, which opens the editor. The selection list distinguishes in-effect, chosen, and unselected strategies.
+> - **Stop using a strategy from the home page**: the action clears only that session or project's selection. It does not delete the strategy or clear the other scope's selection. Selecting a strategy no longer shows a success notice; warnings remain visible.
+> - **Re-check model availability**: the model pool can re-check host authorization and model availability without changing its contents or revision. This update also fixes preset capability cards, saving edits, model-pool impact previews, and version conflict handling.
+> - **Insights**: the page notes that the feature is still in development and links to the GitHub repository to leave a star. See the [changelog](CHANGELOG.md) for details.
 
 > **Key changes in 0.5.0** (implemented 2026-11-27, direct picking added 2026-12-02):
 > - **One shared strategy library**: strategies, the model pool and the capability cards belong to the workspace; the session and the project each pick one entry. Clicking a row in one layer's list makes that layer effective; when both layers point at the same strategy, clicking it in the other layer's list hands the decision to that layer and the other layer's selection is kept. "Edit" only changes content, not the selection.
@@ -27,10 +24,10 @@ Manage the model selection policy for subagents in the current session: one shar
 
 ## Install
 
-Install from the DeepSeek Harness plugin manager:
+Enter this package specifier in the DeepSeek Harness plugin manager to install the latest stable version on npm. To install a specific version, check that it is available in the [npm version list](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy?activeTab=versions) before appending the version to the package name.
 
 ```text
-@lienze/dsh-subagent-model-policy@0.6.0
+@lienze/dsh-subagent-model-policy
 ```
 
 After installing or updating, reload the plugin and page the way your Harness does; a source change is not a running instance. If your Harness manages profiles through the CLI, add the same package specifier to that profile.
@@ -41,7 +38,9 @@ The `@lienze` scope is the publishing account's scope. Internal identifiers keep
 
 Follow these steps for a first complete setup; the sections below remain the source of truth for each behavior.
 
-1. **Install and enable the plugin**: finish installing and enabling `@lienze/dsh-subagent-model-policy@0.6.0` in the host's "Plugins" panel, then reload the plugin and page the way your Harness does.
+The plugin screenshots below are from 0.5.0. They still show where to find the controls, but strategy state indicators look different in 0.5.1.
+
+1. **Install and enable the plugin**: follow the installation instructions above in the host's “Plugins” panel, then reload the plugin and page.
 
 ![The host "Plugins" panel: install, enable and configure plugins](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/host-plugin-manager.png)
 
@@ -61,31 +60,28 @@ Follow these steps for a first complete setup; the sections below remain the sou
 
 ![Session strategy selection: click the strategy row; editing is separate](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/stSelect-v0.5.0.png)
 
-6. **Check the routing (optional)**: for an agent-choice strategy, open "Status and diagnostics" on the strategy page and run one dry run over a representative task to see whether it lands on the expected model. The dry run creates no subagent and changes nothing that was saved.
+6. **Delegate and read evidence**: whether to delegate is still decided by the task. After a delegation, the "Execution insights" page shows the policy captured at creation time and the actual response route; `assistant/message` is the actual-response evidence, `request/header` only the intended request route.
 
-7. **Delegate and read evidence**: whether to delegate is still decided by the task. After a delegation, the "Execution insights" page shows the policy captured at creation time and the actual response route; `assistant/message` is the actual-response evidence, `request/header` only the intended request route.
+### Stop using and re-check
 
-### Trying it out and diagnosing
-
-- **Routing dry run**: offered only for an enabled agent-choice strategy; it spends one auxiliary call on this session's own model. The decision source reads "LLM capability-card selection" or "Default model fallback" — the latter means no candidate fit and the strategy's configured default took over.
-- **Status and diagnostics**: the collapsible block lists the blocking reasons the host reports (for example no official authorization snapshot, or an unreadable host concurrency ceiling), the coverage list, the effective limits and host ceiling, and the exact injected text, so it is clear *why* a session is not using a policy.
-- **Stop using**: releases one layer's selection; the other layer's selection and every saved strategy stay as they are. It is the prerequisite for deleting a strategy that is in use.
+- **Stop using**: releases one layer's selection from that scope's row on the home page; the other layer's selection and every saved strategy stay as they are. It is the prerequisite for deleting a strategy that is in use.
+- **Re-check availability**: the model-pool action re-validates authorization and availability without changing the pool or its revision.
 
 ### First-use questions
 
 - **Nothing changed after saving**: saving a still-disabled policy only updates the strategy library; new content of an enabled policy takes effect on the next main-agent model call, and already-created subagents keep their creation-time policy.
 - **The expected model is missing**: the pool only shows candidates the host currently allows; enable the model on the host side first — the plugin does not manage API keys or authorization.
 - **A "model mismatch" error at delegation**: under a fixed policy a mismatch fails instead of silently switching; if a native entry is refused because it cannot name the target model, use `delegate_with_policy`.
-- **Switching or stopping a policy**: click another strategy in the "Session" or "Project" list to change the selection; when both layers use the same one, clicking it in the other layer's list switches the decision over while that layer keeps its selection. You can also press "Stop using" on that layer to release it. Or move the plugin switch to "DSH default" — the policy is kept, the main model does not change and already-created subagents are not terminated; turning it off also drops this session's own choice, and turning it back on returns to following the project. An enabled policy must be released before deletion.
-- **A policy does not seem to apply**: open "Status and diagnostics" on the strategy page; its blocking reasons, effective limits and host ceiling are the evidence. For an agent-choice strategy you can also run one routing dry run to see which model it would pick.
+- **Switching or stopping a policy**: click another strategy in the "Session" or "Project" list to change the selection; when both layers use the same one, clicking it in the other layer's list switches the decision over while that layer keeps its selection. You can also press "Stop using" on that layer's home row to release it. Or move the plugin switch to "DSH default" — the policy is kept, the main model does not change and already-created subagents are not terminated; turning it off also drops this session's own choice, and turning it back on returns to following the project. An enabled policy must be released before deletion.
+- **A policy does not seem to apply**: check the plugin switch, both scope selections and the host authorization first. Under a fixed policy a mismatch fails instead of silently switching; if a native entry is refused, use `delegate_with_policy`.
 
 ## Entry points
 
 The "Subagent Model Policy" button in the session title bar, or the entry with the same name in the right sidebar tabs. The panel has three pages:
 
-- **Strategy**: the effective policy (its name opens the editor), the "Session" and "Project" scope entries (picking happens directly in that scope's strategy list, and "Stop using" releases that layer), the plugin switch, the new-session default row, and the collapsible "Status and diagnostics" (blocking reasons, coverage, effective limits and host ceiling, the injected text, and the routing dry run).
+- **Strategy**: the effective policy (its name opens the editor), the "Session" and "Project" scope rows (picking happens directly in that scope's strategy list, "Stop using" on the row releases that layer, and the models the strategy would use follow its name) and the plugin switch. The layer that currently decides is marked "In effect" on its row.
 - **Model pool**: candidate ticks (into a draft, with a live impact preview before saving), "Re-check availability" and ability cards.
-- **Insights**: real creations and response evidence recorded by this plugin; a request route that differs from the observed response is called out.
+- **Insights**: real creations and response evidence recorded by this plugin; a request route that differs from the observed response is called out. A notice at the top says the page is still under development and links to the GitHub Star page.
 
 ## Policy semantics
 
@@ -96,8 +92,7 @@ The "Subagent Model Policy" button in the session title bar, or the entry with t
 - **Plugin switch off = "DSH default"**: the host decides for this session and neither pointer applies; turning it off also drops the session's own choice, and turning it back on returns to following the project.
 - After saving an enabled policy, the new content takes effect on the next main-agent model call; saving a disabled policy only updates the library, picking makes it effective. Already-created subagents keep their creation-time policy.
 - Saving without changes does not create a new revision.
-- A strategy still selected by the session or project cannot be deleted. Pick a different strategy in the corresponding list first, or press "Stop using" on that layer; handing the decision to the other layer does not remove that layer's selection.
-- The routing dry run is read-only: it spends one auxiliary call on this session's own model, creates no subagent and writes nothing; a failed judgement or an empty candidate set is reported as an error instead of silently falling back.
+- A strategy still selected by the session or project cannot be deleted. Pick a different strategy in the corresponding list first, or press "Stop using" on that layer's home row; handing the decision to the other layer does not remove that layer's selection.
 
 ## Model pool and limits
 
@@ -111,11 +106,7 @@ The "Subagent Model Policy" button in the session title bar, or the entry with t
 - `subagent_policy`: reads the policy, model notes, injection preview and runtime readback.
 - `delegate_with_policy`: creates a local fresh/fork subagent and returns its id; agent-choice mode must pass an exact provider/model and a one-line reason. Arguments are shape-checked first (unknown parameters and non-string route fields are refused) and the policy state is checked afterwards; results are delivered by the native subagent runtime.
 
-Every write and the dry run in the panel are user actions: an agent cannot edit the policy, flip the switch, pick a strategy, set the default or run a routing test on its own.
-
-## Tests
-
-The repository ships a `node --test` suite (`pnpm test` or `node --test test/*.test.js`, 68 tests): the pure rules of `policy.js` and `management.js`, the panel's pure helpers and its bilingual dictionary completeness (key sets, placeholders, untranslated entries), the panel rendered in a minimal React environment (all three pages and the editor views), and the host command/tool behaviour end to end. The tests need no host, no network and no model: the host side runs against a stub with the same service shapes, and `node_modules` only needs `zod` (`pnpm install`).
+Every write in the panel is a user action: an agent cannot edit the policy, flip the switch or pick a strategy on its own.
 
 Saving a policy never creates subagent tasks; whether to delegate is still decided by the user's task and the agent.
 
@@ -134,7 +125,7 @@ Local creations through native `subagent`, `subagent_fork`, `workflow` and `spaw
 
 - Covers the shared strategy library, model pool and defaults inside the current session; sessions in the same registered workspace share the strategy library, model pool, capability cards and the project pointer. Does not modify host authorization, the main model, official profile configuration or native tool parameters.
 - After the host revokes authorization, subsequent requests of already-bound sub-agents are refused by the host; the plugin does not fall back silently.
-- The 0.6.0 changes pass 68 automated tests in the repository (pure rules, panel helpers and dictionaries, panel rendering, host command/tool stub tests); the real Web visual and interaction acceptance, the desktop install and its acceptance are still pending. Real depth/liveness overflow and the latency and cost of a real routing dry run remain deferred; passing synthetic tests does not mean these scenarios were measured. A 0.3.x storage migrates automatically on the first workspace read; sessions outside a workspace behave as before.
+- Depth and liveness limit violations have not been exercised with real delegations. A 0.3.x storage migrates automatically on the first workspace read; sessions outside a workspace behave as before.
 
 ## Uninstall
 

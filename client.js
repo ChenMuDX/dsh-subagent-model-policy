@@ -20,7 +20,6 @@ window.__ModuleLoader__.load({
       navLabel: 'Policy management pages', pageStrategies: 'Strategy', pageModels: 'Model pool', pageRecords: 'Insights',
       policyLabelOn: 'Plugin policy: enabled', policyLabelOff: 'Plugin policy: disabled',
       resultOff: 'DSH default', resultHost: 'Decided by the Host',
-      tagSession: 'This session only', tagProject: 'Project-wide',
       scopeSessionTitle: 'This session', scopeProjectTitle: 'Project',
       scopeFollowOff: 'DSH default', scopeFollowProject: 'Follows the project', scopeNoChoice: 'No separate choice',
       scopeNoProject: 'No registered workspace', scopeNotEnabled: 'Not enabled',
@@ -29,7 +28,6 @@ window.__ModuleLoader__.load({
       pluginTitle: 'Plugin', pluginOnHint: 'This plugin configures subagent model selection.', pluginOffHint: 'DSH default (usually follows the parent model): the plugin steps aside and the Host decides.',
       homeNotice: 'Concurrency and recursion: follow the Host settings.',
       pluginOnNotice: 'Plugin policy enabled.', pluginOffNotice: "Switched to the DSH default; this session's delegations are decided by the Host.",
-      useSessionDone: 'Now used by this session only.', useProjectDone: 'Applied to the project.',
       pickTitleSession: 'Choose a strategy for this session', pickTitleProject: 'Choose a strategy for the project',
       pickEmpty: 'The strategy library is still empty.', pickInUse: 'In use',
       statusBlocked: 'The fixed target left the model pool; pick a new one',
@@ -88,22 +86,17 @@ window.__ModuleLoader__.load({
       mustRefresh: 'Refresh is required before another write.',
       hostCapacityUnknownBlocked: 'The Host concurrent-subagent ceiling is currently unavailable, so enabling a strategy is blocked. Refresh after the Host can report it.',
       hostLimitBlocked: 'The saved session limits (depth {depth} · concurrency {active}) exceed the current Host ceiling (depth {ceilingDepth} · concurrency {ceilingActive}); enabling is blocked.',
-      // 0.6.0: diagnostics, scope release, new-session default, routing dry run.
-      diagTitle: 'Status and diagnostics',
-      diagNone: 'No blocking reason reported.', diagCoverage: 'Coverage', diagPreview: 'Text injected into the agent',
-      diagLimits: 'Effective limits: depth {depth} · concurrency {active}', diagHostKnown: 'Host ceiling: depth {depth} · concurrency {active}',
+      // PR #1: scope release and pool re-check; the 0.5.0 panel surfaces stay.
       stopUse: 'Stop using', stopUseHint: 'Clear this layer’s choice; the other layer stays as it is.',
       stopUseDone: 'This layer no longer uses a strategy.', stopUseLabel: 'Stop using the strategy of {scope}',
-      defaultTitle: 'New-session default', defaultNone: 'Not set', defaultSet: 'Set as new-session default', defaultValue: '{name}',
-      defaultCleared: 'New-session default cleared.', defaultSetDone: 'Set as the new-session default.', defaultClear: 'Clear default',
-      defaultHint: 'Only used to seed new sessions; it never changes this session or other existing ones.',
-      routeTestTitle: 'Test the routing', routeTestHint: 'Runs the same capability-card judgement a delegation would run, without creating a subagent. Uses one extra call on this session’s own model.',
-      routeTestPlaceholder: 'Paste a representative task to see which model it would be routed to', routeTestRun: 'Run test',
-      routeTestDone: 'Would route to {route}.', routeTestSourceLlm: 'Chosen from the capability cards', routeTestSourceDefault: 'No candidate fit; the configured default model applies',
       poolFull: 'The model pool is limited to {max} models.', poolRecheck: 'Re-check availability', poolRechecked: 'Candidates re-checked against the Host.',
-      typeLegacy: 'Legacy follow', candidatesLabel: 'Candidates', namePrefixFixed: 'Fixed-', namePrefixAuto: 'Auto-',
+      candidatesLabel: 'Candidates', namePrefixFixed: 'Fixed-', namePrefixAuto: 'Auto-',
       evidenceKindActual: 'assistant/message', evidenceKindRequested: 'request/header (no response yet)', evidenceKindPending: 'pending (no response yet)',
       evidenceMismatch: 'The actual model differs from the requested one.', evidenceMissing: 'No actual model was observed.',
+      // F-67: the three states by shape, border and label. The home page marks
+      // only the layer in effect; "chosen" belongs to the strategy pool list.
+      resultCap: 'In effect', chipOn: 'In effect', chipPicked: 'Chosen', pickedHint: 'Chosen; picking it hands the decision to this layer',
+      devTitle: 'Insights are under development', devStar: 'If it helps, please leave a Star on GitHub.', devStarLink: 'Leave a Star',
     };
     const zh = {
       title: '子智能体模型策略', open: '打开子智能体模型策略',
@@ -117,7 +110,6 @@ window.__ModuleLoader__.load({
       navLabel: '策略管理页面', pageStrategies: '策略', pageModels: '模型池', pageRecords: '洞察',
       policyLabelOn: '插件策略：已启用', policyLabelOff: '插件策略：未启用',
       resultOff: 'DSH默认', resultHost: '由宿主决定',
-      tagSession: '仅本会话', tagProject: '项目生效',
       scopeSessionTitle: '本会话', scopeProjectTitle: '项目',
       scopeFollowOff: '按 DSH 默认', scopeFollowProject: '跟随项目', scopeNoChoice: '未单独选择',
       scopeNoProject: '未归属已注册项目', scopeNotEnabled: '未启用',
@@ -126,7 +118,6 @@ window.__ModuleLoader__.load({
       pluginTitle: '插件', pluginOnHint: '使用本插件配置子代理模型选择', pluginOffHint: 'DSH默认（通常跟随父模型）：插件不介入，交给宿主决定',
       homeNotice: '并发与递归：跟随宿主设置。',
       pluginOnNotice: '已启用插件策略。', pluginOffNotice: '已切换到 DSH 默认，本会话的委派交给宿主决定。',
-      useSessionDone: '已仅在本会话使用。', useProjectDone: '已应用到项目。',
       pickTitleSession: '本会话选用策略', pickTitleProject: '项目选用策略',
       pickEmpty: '策略库还是空的。', pickInUse: '正在使用',
       statusBlocked: '目标模型已移出模型池，需重新指定',
@@ -185,22 +176,15 @@ window.__ModuleLoader__.load({
       mustRefresh: '再次写入前需要先刷新确认。',
       hostCapacityUnknownBlocked: '当前无法读取宿主并发子智能体数量上限，因此无法选用策略。待宿主可报告后刷新。',
       hostLimitBlocked: '已保存的本会话限制（深度 {depth} · 并发 {active}）超出当前宿主上限（深度 {ceilingDepth} · 并发 {ceilingActive}），无法选用策略。',
-      // 0.6.0：诊断、停止使用、新会话默认、路由试运行。
-      diagTitle: '状态与诊断',
-      diagNone: '没有报告阻断原因。', diagCoverage: '覆盖范围', diagPreview: '注入给 Agent 的文本',
-      diagLimits: '当前生效限制：深度 {depth} · 并发 {active}', diagHostKnown: '宿主上限：深度 {depth} · 并发 {active}',
-      stopUse: '停止使用', stopUseHint: '清除本层的选用；另一层的选用不受影响。',
-      stopUseDone: '本层已不再使用策略。', stopUseLabel: '停止使用{scope}的策略',
-      defaultTitle: '新会话默认', defaultNone: '未设置', defaultSet: '设为新会话默认', defaultValue: '{name}',
-      defaultCleared: '已清除新会话默认。', defaultSetDone: '已设为新会话默认。', defaultClear: '清除默认',
-      defaultHint: '仅用于新会话初始化，不影响本会话与其他已有会话。',
-      routeTestTitle: '试运行选型', routeTestHint: '按与委派相同的规则跑一次能力卡判定，不会创建子智能体；会占用一次本会话自身模型调用。',
-      routeTestPlaceholder: '粘贴一段有代表性的任务，看它会被路由到哪个模型', routeTestRun: '开始试运行',
-      routeTestDone: '将路由到 {route}。', routeTestSourceLlm: '由能力卡判定选出', routeTestSourceDefault: '没有候选匹配，使用已配置的默认模型',
+      stopUse: '停用', stopUseHint: '清除本层的选用；另一层的选用不受影响。',
+      stopUseDone: '本层已不再使用策略。', stopUseLabel: '停用{scope}的策略',
       poolFull: '模型池最多 {max} 个模型。', poolRecheck: '重新校验可用性', poolRechecked: '已按宿主重新校验候选。',
-      typeLegacy: '旧版跟随', candidatesLabel: '候选模型', namePrefixFixed: '固-', namePrefixAuto: '灵-',
+      candidatesLabel: '候选模型', namePrefixFixed: '固-', namePrefixAuto: '灵-',
       evidenceKindActual: 'assistant/message', evidenceKindRequested: 'request/header（尚无响应）', evidenceKindPending: 'pending（尚无响应）',
       evidenceMismatch: '实际响应模型与请求模型不一致。', evidenceMissing: '尚未观察到实际响应模型。',
+      // F-67：三态用形状、边框与文字标签区分；首页只标「生效中」，「已选用」只出现在策略池列表。
+      resultCap: '当前生效', chipOn: '生效中', chipPicked: '已选用', pickedHint: '已选用；点选后由本层决定',
+      devTitle: '洞察功能开发中', devStar: '欢迎在 GitHub 点个 Star 支持一下。', devStarLink: '去点 Star',
     };
     const CSS = `
       .lezsp{box-sizing:border-box;width:100%;height:100%;min-width:0;overflow:auto;overflow-wrap:anywhere;padding:14px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-module-platform);font:inherit;font-size:13px;line-height:1.55}
@@ -285,11 +269,6 @@ window.__ModuleLoader__.load({
       .lezsp .lezsp-form-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l2)}
       .lezsp .lezsp-section-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 8px}
       .lezsp .lezsp-count{color:var(--dsw-alias-label-tertiary);font-weight:400;font-size:12px}
-      .lezsp .lezsp-diag-list{margin:4px 0 0;padding-left:16px;font-size:12px;line-height:1.5}
-      .lezsp .lezsp-diag-list li{margin:2px 0}
-      .lezsp .lezsp-fold h4{margin:10px 0 2px;font-size:12px;font-weight:600}
-      .lezsp .lezsp-preview{margin:0;padding:8px 9px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-module-platform);font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:16em;overflow:auto}
-      .lezsp .lezsp-scope-actions{flex-wrap:nowrap;gap:6px}
       .lezsp .lezsp-detail-title{margin-top:8px;font-size:16px;line-height:1.35}.lezsp .lezsp-note{margin:9px 0;padding:8px 10px;border:1px solid var(--dsw-alias-border-l2);border-left:4px solid var(--dsw-alias-brand-primary);border-radius:8px;background:var(--dsw-alias-bg-layer-1);font-size:12px}
       .lezsp .lezsp-note.warn{border-left-color:var(--dsw-alias-state-warn-primary,var(--dsw-alias-label-primary))}
       .lezsp .lezsp-session-chip{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-tertiary);font-size:11px;font-weight:600;white-space:nowrap}
@@ -306,8 +285,6 @@ window.__ModuleLoader__.load({
       .lezsp .lezsp-result h2{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:19px;line-height:1.3;font-weight:680;letter-spacing:.015em;margin:0}
       .lezsp .lezsp-linkish{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-color:var(--dsw-alias-border-l2);text-underline-offset:3px;border-radius:2px}
       .lezsp .lezsp-linkish:hover{background:none;text-decoration-color:var(--dsw-alias-brand-primary)}
-      .lezsp .lezsp-tag{display:inline-flex;align-items:center;font-size:11px;font-weight:600;color:var(--dsw-alias-label-tertiary);border:1px solid var(--dsw-alias-border-l2);border-radius:5px;padding:1px 6px;white-space:nowrap}
-      .lezsp .lezsp-tag.on{color:var(--dsw-alias-brand-primary);border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-module-platform);font-weight:700}
       .lezsp .lezsp-scope-row{padding:11px 0;border-top:1px solid var(--dsw-alias-border-l2);margin:0}
       .lezsp .lezsp-scope-row.on{background:var(--dsw-alias-interactive-bg-hover);border-top-color:transparent;border-bottom:1px solid var(--dsw-alias-border-l2)}
       .lezsp .lezsp-scope-row.on+.lezsp-scope-row{border-top-color:transparent}
@@ -331,6 +308,51 @@ window.__ModuleLoader__.load({
       .lezsp .lezsp-compare>div{min-width:0}
       .lezsp .lezsp-compare h3{font-size:12px;margin-bottom:3px}
       .lezsp .lezsp-compare pre{margin:0;padding:7px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;background:var(--dsw-alias-bg-module-platform);font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:9em;overflow:auto}
+      /* F-67: three states by shape, border and label. The accent colour marks
+         only "in effect" and "chosen"; everything else stays neutral. */
+      .lezsp .lezsp-muted{color:var(--dsw-alias-label-secondary)}
+      .lezsp :is(button,input,textarea,select,summary):focus-visible{outline-color:var(--dsw-alias-state-business-primary)}
+      .lezsp .lezsp-repo-link{color:var(--dsw-alias-state-business-primary)}
+      /* Home: the header is only a quick link into the editor, no card. */
+      .lezsp .lezsp-result{padding:2px 0 12px 18px}
+      .lezsp .lezsp-result h2{gap:2px 8px;font-size:15px;font-weight:650}
+      .lezsp .lezsp-result-cap{flex:none;font-size:11px;font-weight:700;letter-spacing:.02em;color:var(--dsw-alias-label-secondary)}
+      .lezsp .lezsp-linkish{font-weight:650}
+      .lezsp .lezsp-linkish:hover{text-decoration-color:var(--dsw-alias-state-business-primary)}
+      /* Home rows: no fill; the layer in effect is boxed with the accent
+         colour and keeps its label, the strategy name is followed by its model
+         ids and cut with an ellipsis. Every row keeps the same inner padding,
+         so the box changes the frame only. */
+      .lezsp :is(.lezsp-scope-row,.lezsp-switch-row,.lezsp-home-notice){padding-left:18px;padding-right:18px}
+      .lezsp .lezsp-scope-row.on{background:transparent;border:2px solid var(--dsw-alias-state-business-primary);border-radius:10px;padding:10px 16px;margin:8px 0}
+      .lezsp .lezsp-scope-row.on+.lezsp-scope-row{border-top-color:var(--dsw-alias-border-l2)}
+      .lezsp .lezsp-scope-row h3{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+      .lezsp .lezsp-scope-row .lezsp-stack{flex:1 1 0}
+      .lezsp .lezsp-row-actions{display:flex;flex:none;align-items:center;gap:12px}
+      .lezsp .lezsp-value{display:flex;align-items:baseline;gap:6px;min-width:0;margin:5px 0 0;color:var(--dsw-alias-label-primary);font-size:13px}
+      .lezsp .lezsp-value-name{flex:none}
+      .lezsp .lezsp-value-models{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary)}
+      .lezsp .lezsp-chip{display:inline-flex;align-items:center;padding:0 7px;border:1px solid var(--dsw-alias-state-business-primary);border-radius:999px;background:transparent;color:var(--dsw-alias-label-primary);font-size:11px;font-weight:600;line-height:18px;white-space:nowrap}
+      .lezsp .lezsp-chip.on{background:var(--dsw-alias-state-business-tertiary);font-weight:700}
+      .lezsp .lezsp-quiet{padding:4px 2px;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px;font-weight:600}
+      .lezsp .lezsp-quiet:hover:not(:disabled){background:transparent;color:var(--dsw-alias-label-primary);text-decoration:underline;text-underline-offset:2px}
+      /* Pick list: one card per row; in effect = 2px accent border, a filled
+         check and a label; chosen = an accent dot and a label; idle = a grey ring. */
+      .lezsp .lezsp-pick-row{display:flex;align-items:center;gap:8px;margin:0;padding:4px 8px 4px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-1)}
+      .lezsp .lezsp-pick-row.on{padding:3px 7px 3px 9px;border:2px solid var(--dsw-alias-state-business-primary)}
+      .lezsp .lezsp-pick-row .lezsp-pick-entry{padding:6px 4px}
+      .lezsp .lezsp-pick-row>.lezsp-small{flex:none;white-space:nowrap}
+      .lezsp .lezsp-pick-name{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+      .lezsp .lezsp-pick-mark{border-color:var(--dsw-alias-label-tertiary)}
+      .lezsp .lezsp-pick-mark.picked{border-color:var(--dsw-alias-state-business-primary)}
+      .lezsp .lezsp-pick-mark.picked::before{background:var(--dsw-alias-state-business-primary)}
+      .lezsp .lezsp-pick-mark.on{border-color:var(--dsw-alias-state-business-primary);background:var(--dsw-alias-state-business-primary)}
+      .lezsp .lezsp-pick-mark.on::before{content:none}
+      .lezsp .lezsp-check{width:5px;height:9px;border:solid var(--dsw-alias-bg-module-platform);border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+      /* Insights: the notice that the page is still being built, with the Star link. */
+      .lezsp .lezsp-devnote{display:grid;gap:3px;margin:10px 0;padding:10px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-1)}
+      .lezsp .lezsp-devnote strong{font-size:13px}
+      .lezsp .lezsp-devnote p{margin:0;color:var(--dsw-alias-label-secondary)}
       @media(max-width:420px){.lezsp{padding:10px}.lezsp-nav button{font-size:11px}.lezsp dl{grid-template-columns:1fr;gap:1px}.lezsp dd{margin-bottom:6px}.lezsp-pool-row{grid-template-columns:auto minmax(0,1fr)}.lezsp .lezsp-compare{grid-template-columns:1fr}}
     `;
 
@@ -513,7 +535,7 @@ window.__ModuleLoader__.load({
 
         function PolicySession({ sessionId, t, visible, tabSignal }) {
           const prefix = useId();
-          const [ui, setUi] = useState({ snap: null, page: 'policy', view: null, viewStack: [], poolDraft: null, poolPreview: null, strategyDraft: null, modelDraft: null, busy: null, error: null, notice: null, noticeKind: '', conflict: false, mustRefresh: false, routeTask: '', routeTest: null, routeTesting: false });
+          const [ui, setUi] = useState({ snap: null, page: 'policy', view: null, viewStack: [], poolDraft: null, poolPreview: null, strategyDraft: null, modelDraft: null, busy: null, error: null, notice: null, noticeKind: '', conflict: false, mustRefresh: false });
           const uiRef = useRef(ui);
           const operation = useRef(null);
           const serial = useRef(0);
@@ -526,6 +548,7 @@ window.__ModuleLoader__.load({
           const wasVisible = useRef(visible);
           const previewSerial = useRef(0);
           const previewAbort = useRef(null);
+          const invalidatePreview = () => { previewSerial.current += 1; previewAbort.current?.abort(); previewAbort.current = null; };
           const commit = useCallback((update) => {
             const next = typeof update === 'function' ? update(uiRef.current) : update;
             uiRef.current = next;
@@ -540,6 +563,7 @@ window.__ModuleLoader__.load({
           useEffect(() => {
             alive.current = true;
             const stop = () => {
+              invalidatePreview();
               const active = operation.current;
               serial.current += 1;
               active?.controller.abort();
@@ -561,7 +585,6 @@ window.__ModuleLoader__.load({
             return () => {
               alive.current = false;
               stop();
-              previewAbort.current?.abort();
               tabSignal?.removeEventListener('abort', stop);
             };
           }, [tabSignal]);
@@ -587,9 +610,7 @@ window.__ModuleLoader__.load({
             return fmt(t(key), { name: reset.name || '' });
           }
 
-          // `raw` skips the snapshot contract: the routing dry run answers with a
-          // decision object, not a policy snapshot.
-          const request = useCallback(async (body, signal, options = {}) => {
+          const request = useCallback(async (body, signal) => {
             const reply = await ctx.remote.commands.execute(sessionId, '/subagent-policy ' + JSON.stringify(body), [], signal);
             if (!reply?.ok) { const error = reply?.error || new Error(t('serverError')); error.transport = true; throw error; }
             const outcome = reply.value?.result;
@@ -604,17 +625,17 @@ window.__ModuleLoader__.load({
             }
             let snap;
             try { snap = JSON.parse(outcome.text); } catch { throw new Error(t('badResponse')); }
-            if (options.raw) return snap;
             try { return assertSnapshotShape(snap, sessionId); } catch (error) { throw new Error(t(error.code === 'staleResponse' ? 'staleResponse' : 'badResponse')); }
           }, [sessionId, t]);
 
           const perform = useCallback(async (kind, body, reset = {}) => {
             if (!sessionId || operation.current || tabSignal?.aborted) return;
+            invalidatePreview();
             const generation = ++serial.current;
             const controller = new AbortController();
             operation.current = { controller, generation, kind };
             const isCurrent = () => !isStale(generation, serial.current, alive.current) && !controller.signal.aborted && !tabSignal?.aborted;
-            commit((state) => ({ ...state, busy: kind, error: null, notice: null, noticeKind: '' }));
+            commit((state) => ({ ...state, busy: kind, poolPreview: null, error: null, notice: null, noticeKind: '' }));
             try {
               const payload = body || { action: 'read' };
               const prev = uiRef.current.snap;
@@ -1016,34 +1037,6 @@ window.__ModuleLoader__.load({
               : (Number.isSafeInteger(view.sessionRevision) ? view.sessionRevision : current.revision);
             mutation('scope.save', { scope, expectedRevision: revision }, { notice: 'stopUseDone' });
           }
-          // 0.6.0: the new-session default is a global record, so it is written
-          // and cleared with its own version counter.
-          function setDefaultValue(id) {
-            const current = uiRef.current.snap;
-            if (!current) return;
-            mutation('strategy.default', { id, expectedDefaultRevision: current.defaultSetting.revision }, { notice: 'defaultSetDone' });
-          }
-          function clearDefaultValue() {
-            const current = uiRef.current.snap;
-            if (!current) return;
-            mutation('default.clear', { expectedDefaultRevision: current.defaultSetting.revision }, { notice: 'defaultCleared' });
-          }
-          // 0.6.0: the routing dry run. It answers with a decision object, not a
-          // snapshot, so it uses the raw request path and never touches `snap`.
-          const runRouteTest = useCallback(async () => {
-            const current = uiRef.current.snap;
-            const task = String(uiRef.current.routeTask || '').trim();
-            if (!current || !task || uiRef.current.routeTesting) return;
-            commit((state) => ({ ...state, routeTesting: true, routeTest: null, error: null, notice: null, noticeKind: '' }));
-            try {
-              const decision = await request({ action: 'route.test', task }, undefined, { raw: true });
-              if (!alive.current) return;
-              commit((state) => ({ ...state, routeTesting: false, routeTest: decision && typeof decision === 'object' ? decision : null }));
-            } catch (error) {
-              if (!alive.current) return;
-              commit((state) => ({ ...state, routeTesting: false, error: { message: error?.message || String(error) } }));
-            }
-          }, [request]);
 
           // F-66: the pick action of the list. Inside a workspace the pick
           // writes the pointer of that layer AND hands the decision of this
@@ -1053,6 +1046,8 @@ window.__ModuleLoader__.load({
           // library for the project. Outside a workspace the session's own
           // library is the activity library, so the pick enables the strategy
           // there.
+          // F-67: a pick shows no notice — the home page it returns to already
+          // marks the layer that now decides.
           function useStrategy(scope, id) {
             const snap = uiRef.current.snap;
             if (!snap) return;
@@ -1061,11 +1056,11 @@ window.__ModuleLoader__.load({
             // with it off the Host decides, so the panel sends no pick.
             if (scopeView.pluginOn === false) return;
             if (scope === 'project') {
-              mutation('scope.pick', { scope: 'project', id, expectedRevision: Number.isSafeInteger(scopeView.libraryRevision) ? scopeView.libraryRevision : snap.revision }, { closeView: true, notice: 'useProjectDone' });
+              mutation('scope.pick', { scope: 'project', id, expectedRevision: Number.isSafeInteger(scopeView.libraryRevision) ? scopeView.libraryRevision : snap.revision }, { closeView: true, notice: null });
             } else if (scopeView.project) {
-              mutation('scope.pick', { scope: 'session', id, expectedRevision: Number.isSafeInteger(scopeView.sessionRevision) ? scopeView.sessionRevision : snap.revision }, { closeView: true, notice: 'useSessionDone' });
+              mutation('scope.pick', { scope: 'session', id, expectedRevision: Number.isSafeInteger(scopeView.sessionRevision) ? scopeView.sessionRevision : snap.revision }, { closeView: true, notice: null });
             } else {
-              mutation('strategy.enable', { id }, { closeView: true, notice: 'useSessionDone' });
+              mutation('strategy.enable', { id }, { closeView: true, notice: null });
             }
           }
 
@@ -1096,6 +1091,19 @@ window.__ModuleLoader__.load({
             else if (ui.view?.kind === 'pick') focusEl(titleRefs.current.pick);
             else focusEl(titleRefs.current[ui.page]);
           }, [ui.page, ui.view, snap?.revision]);
+          // F-67: a status notice only confirms what the panel already shows,
+          // so it clears itself after a moment; a warning stays until the next
+          // action, and an error is not a notice at all.
+          useEffect(() => {
+            if (!ui.notice || ui.noticeKind) return undefined;
+            const timer = setTimeout(() => {
+              if (!alive.current) return;
+              commit((state) => (state.notice && !state.noticeKind ? { ...state, notice: null, noticeKind: '' } : state));
+            }, 2500);
+            // A pending timer must not keep a Node test process alive.
+            if (timer && typeof timer === 'object' && typeof timer.unref === 'function') timer.unref();
+            return () => clearTimeout(timer);
+          }, [ui.notice, ui.noticeKind]);
 
           const button = (label, handler, options = {}) => h('button', { type: 'button', onClick: handler, disabled: options.disabled, className: options.className, title: options.title, 'aria-label': options.aria || label }, label);
           const banner = (content, kind = '') => h('div', { className: `lezsp-banner ${kind}`.trim(), role: kind === 'err' ? 'alert' : 'status' }, content);
@@ -1106,7 +1114,7 @@ window.__ModuleLoader__.load({
             const pad = (number) => String(number).padStart(2, '0');
             return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
           };
-          const typeLabel = (type) => type === 'fixed' ? t('typeFixed') : type === 'auto' ? t('typeAuto') : t('typeLegacy');
+          const typeLabel = (type) => type === 'fixed' ? t('typeFixed') : type === 'auto' ? t('typeAuto') : t('legacyBadge');
           function modelName(route) {
             const found = snap?.management.pool.find((row) => sameRoute(row, route)) || snap?.candidates.find((row) => sameRoute(row, route));
             return found?.name || route?.model || '';
@@ -1137,6 +1145,9 @@ window.__ModuleLoader__.load({
           // F-66: the home page. The effective strategy is a link into its
           // editor; the two scope rows carry the pointers; the plugin switch is
           // the only master control.
+          // F-67: the header is only that quick link (no card, no layer tag);
+          // the row of the deciding layer is the one that is marked, and each
+          // row names the models its strategy would use.
           function policyPage() {
             const sessionStrategy = strategyById(scopeView.sessionStrategyId);
             const projectStrategy = strategyById(scopeView.projectStrategyId);
@@ -1146,32 +1157,40 @@ window.__ModuleLoader__.load({
             // 0.6.0: a source whose entry is no longer in the library renders as
             // plain text; the old button looked clickable and did nothing.
             const effectiveOpenable = Boolean(effectiveId && strategyById(effectiveId));
-            const defaultValue = snap.defaultSetting?.snapshot || null;
+            const editLabel = fmt(t('editLabel'), { name: effectiveName });
             const result = h('header', { className: `lezsp-result${pluginOn ? '' : ' lezsp-off'}` },
               h('h2', { tabIndex: -1, ref: titleRef('policy') },
+                h('span', { className: 'lezsp-result-cap' }, t('resultCap')),
                 (effectiveSource === 'session' || effectiveSource === 'project') && effectiveOpenable
-                  ? h('button', { type: 'button', className: 'lezsp-linkish', onClick: () => openEdit(effectiveId, effectiveSource), 'aria-label': fmt(t('editLabel'), { name: effectiveName }) }, effectiveName)
-                  : effectiveSource === 'off' ? t('resultOff') : effectiveSource === 'host' ? t('resultHost') : effectiveName,
-                effectiveSource === 'session' ? h('span', { className: 'lezsp-tag' }, t('tagSession'))
-                  : effectiveSource === 'project' ? h('span', { className: 'lezsp-tag' }, t('tagProject')) : null));
+                  ? h('button', { type: 'button', className: 'lezsp-linkish', onClick: () => openEdit(effectiveId, effectiveSource), 'aria-label': editLabel, title: editLabel }, effectiveName)
+                  : h('span', null, effectiveSource === 'off' ? t('resultOff') : effectiveSource === 'host' ? t('resultHost') : effectiveName)));
             const scopeRow = (scope) => {
               const lit = Boolean(activeLayer === scope && pluginOn);
               const pointerSet = Boolean(scope === 'session' ? scopeView.sessionStrategyId : scopeView.projectStrategyId);
+              const strategy = scope === 'session' ? sessionStrategy : projectStrategy;
+              const scopeLabel = scope === 'session' ? t('scopeSessionTitle') : t('scopeProjectTitle');
               const value = scope === 'session'
-                ? (sessionStrategy ? sessionStrategy.name : !pluginOn ? t('scopeFollowOff') : (inWorkspace && projectStrategy) ? t('scopeFollowProject') : t('scopeNoChoice'))
-                : (!inWorkspace ? t('scopeNoProject') : (projectStrategy ? `${scopeView.project.title} · ${projectStrategy.name}` : t('scopeNotEnabled')));
+                ? (strategy ? strategy.name : !pluginOn ? t('scopeFollowOff') : (inWorkspace && projectStrategy) ? t('scopeFollowProject') : t('scopeNoChoice'))
+                : (!inWorkspace ? t('scopeNoProject') : (strategy ? `${scopeView.project.title} · ${strategy.name}` : t('scopeNotEnabled')));
               const canPick = editable && pluginOn && (scope === 'session' || inWorkspace);
-              // F-66: the home page carries no second action beside the list
-              // button. The pick happens in the list of that layer, and the
-              // list is where the deciding layer is handed over as well.
+              // F-67: the models follow the strategy name by model id (not the
+              // display name of the ability card) and are cut with an ellipsis
+              // when the row is too narrow; the name itself is never cut.
+              const modelIds = strategy
+                ? (strategy.blocked ? t('statusBlocked') : (strategy.models || []).map((route) => route && route.model).filter(Boolean).join(t('listSeparator')) || t('noModelsSelected'))
+                : '';
               return h('section', { key: scope, className: `lezsp-scope-row${lit ? ' on' : ''}${pluginOn ? '' : ' lezsp-off'}` },
                 h('div', { className: 'lezsp-between lezsp-row' },
                   h('div', { className: 'lezsp-stack' },
-                    h('h3', null, scope === 'session' ? t('scopeSessionTitle') : t('scopeProjectTitle')),
-                    h('p', { className: 'lezsp-muted' }, value)),
-                  h('div', { className: 'lezsp-row lezsp-scope-actions' },
-                    pointerSet ? button(t('stopUse'), () => stopUsing(scope), { className: 'lezsp-small', disabled: !editable || !pluginOn, title: t('stopUseHint'), aria: fmt(t('stopUseLabel'), { scope: scope === 'session' ? t('scopeSessionTitle') : t('scopeProjectTitle') }) }) : null,
-                    button(pointerSet ? t('pickChange') : t('pickChoose'), () => openPick(scope), { disabled: !canPick, title: scope === 'project' && !inWorkspace ? t('scopeUnavailable') : undefined }))));
+                    h('h3', null, scopeLabel, lit ? h('span', { className: 'lezsp-chip on' }, t('chipOn')) : null),
+                    strategy
+                      ? h('p', { className: 'lezsp-value' }, h('span', { className: 'lezsp-value-name' }, value), h('span', { className: 'lezsp-value-models' }, modelIds))
+                      : h('p', { className: 'lezsp-muted' }, value)),
+                  h('div', { className: 'lezsp-row-actions' },
+                    // F-67: releasing this layer's choice sits here, beside the
+                    // list button; the list itself only picks and edits.
+                    pointerSet ? button(t('stopUse'), () => stopUsing(scope), { className: 'lezsp-quiet', disabled: !canPick, title: t('stopUseHint'), aria: fmt(t('stopUseLabel'), { scope: scopeLabel }) }) : null,
+                    button(pointerSet ? t('pickChange') : t('pickChoose'), () => openPick(scope), { className: 'lezsp-small lezsp-scope-open', disabled: !canPick, title: scope === 'project' && !inWorkspace ? t('scopeUnavailable') : undefined }))));
             };
             return h(React.Fragment, null,
               result,
@@ -1183,78 +1202,24 @@ window.__ModuleLoader__.load({
                     h('h3', null, t('pluginTitle')),
                     h('p', { className: 'lezsp-muted' }, pluginOn ? t('pluginOnHint') : t('pluginOffHint'))),
                   switchControl('policyToggle', pluginOn, !editable, pluginOn ? t('policyLabelOn') : t('policyLabelOff'), togglePlugin))),
-              h('section', { className: 'lezsp-switch-row' },
-                h('div', { className: 'lezsp-between lezsp-row' },
-                  h('div', { className: 'lezsp-stack' },
-                    h('h3', null, t('defaultTitle')),
-                    h('p', { className: 'lezsp-muted' }, defaultValue ? fmt(t('defaultValue'), { name: defaultValue.name }) : t('defaultNone')),
-                    h('small', { className: 'lezsp-muted' }, t('defaultHint'))),
-                  defaultValue ? button(t('defaultClear'), clearDefaultValue, { className: 'lezsp-small', disabled: !editable }) : null)),
-              h('p', { className: 'lezsp-home-notice' }, t('homeNotice')),
-              diagnosticsBlock());
-          }
-
-          // 0.6.0: what the Host already knows and the panel used to drop — the
-          // blocking reasons, the coverage, the effective limits and the exact
-          // text injected into the agent. Collapsed by default: it is a
-          // diagnosis, not the daily view.
-          function diagnosticsBlock() {
-            const diagnostics = Array.isArray(snap.diagnostics) ? snap.diagnostics : [];
-            const coverage = Array.isArray(snap.coverage) ? snap.coverage : [];
-            const host = snap.host || {};
-            const limits = snap.policy || {};
-            const hostLine = host.maxActiveKnown
-              ? fmt(t('diagHostKnown'), { depth: host.maxDepth, active: host.maxActive })
-              : fmt(t('diagHostKnown'), { depth: host.maxDepth, active: '?' });
-            return h('details', { className: 'lezsp-fold' },
-              h('summary', null, t('diagTitle')),
-              h('div', { className: 'lezsp-stack' },
-                h('p', { className: 'lezsp-muted' }, fmt(t('diagLimits'), { depth: limits.maxDepth ?? '—', active: limits.maxActive ?? '—' })),
-                h('p', { className: 'lezsp-muted' }, hostLine),
-                hostLine && !host.maxActiveKnown && host.maxActiveReason ? h('p', { className: 'lezsp-warn' }, host.maxActiveReason) : null,
-                diagnostics.length
-                  ? h('ul', { className: 'lezsp-diag-list' }, diagnostics.map((line, index) => h('li', { key: `diag-${index}` }, String(line))))
-                  : h('p', { className: 'lezsp-muted' }, t('diagNone')),
-                coverage.length ? h('div', null,
-                  h('h4', null, t('diagCoverage')),
-                  h('ul', { className: 'lezsp-diag-list' }, coverage.map((row, index) => h('li', { key: `cover-${index}` },
-                    h('strong', null, `${row.entry} · ${row.status}`), ' ', h('span', { className: 'lezsp-muted' }, row.detail || ''))))) : null,
-                snap.preview ? h('div', null,
-                  h('h4', null, t('diagPreview')),
-                  h('pre', { className: 'lezsp-preview' }, snap.preview)) : null,
-                routeTestBlock()));
-          }
-
-          // 0.6.0: the routing dry run, shown only for the mode that actually
-          // routes: an auto strategy, enabled for this session.
-          function routeTestBlock() {
-            if (!snap.policy?.enabled || snap.policy.mode !== 'auto') return null;
-            const decision = ui.routeTest;
-            const route = decision ? routeLabel({ provider: decision.provider, model: decision.model }) : '';
-            return h('section', { className: 'lezsp-note' },
-              h('strong', null, t('routeTestTitle')),
-              h('p', { className: 'lezsp-muted' }, t('routeTestHint')),
-              h('textarea', { rows: 3, maxLength: 4000, value: ui.routeTask, disabled: !editable || ui.routeTesting, placeholder: t('routeTestPlaceholder'), 'aria-label': t('routeTestTitle'), onChange: (event) => commit((state) => ({ ...state, routeTask: event.target.value, routeTest: null })) }),
-              h('div', { className: 'lezsp-actions' },
-                button(t('routeTestRun'), () => void runRouteTest(), { className: 'lezsp-small', disabled: !editable || ui.routeTesting || !String(ui.routeTask || '').trim() })),
-              ui.routeTesting ? h('p', { className: 'lezsp-muted', role: 'status' }, t('loading')) : null,
-              decision && route ? h('p', { role: 'status' },
-                fmt(t('routeTestDone'), { route }) + ' · ' + (decision.routingSource === 'default' ? t('routeTestSourceDefault') : t('routeTestSourceLlm'))) : null);
+              h('p', { className: 'lezsp-home-notice' }, t('homeNotice')));
           }
 
           // F-66: the pick page. One shared library; each layer picks a pointer
           // into it. The row is the pick action itself, and the edit stays a
           // separate action beside it. The row names the strategy and its
           // models; a strategy that cannot run keeps its diagnostic.
+          // F-67: the row is a card. The marker shows the entry this layer has
+          // chosen; the filled check, the accent border and the label show the
+          // one this layer decides with.
           function pickPage(scope) {
             const title = scope === 'session' ? t('pickTitleSession') : t('pickTitleProject');
             const pointerId = scope === 'session' ? scopeView.sessionStrategyId : scopeView.projectStrategyId;
             const capacityReason = capacityBlockMessage('strategy.enable');
             const rows = snap.management.strategies.map((strategy) => {
               const pointed = pointerId === strategy.id;
-              // F-66: both layers may point at the same strategy. The marker
-              // shows the entry this layer decides with, so one click in the
-              // list of the other layer hands the decision over.
+              // F-66: both layers may point at the same strategy. One click in
+              // the list of the other layer hands the decision over.
               const current = pointed && effectiveSource === scope;
               const blocked = Boolean(strategy.blocked);
               const pending = Boolean(strategy.pendingRecovery) && pendingNames(strategy).length > 0;
@@ -1268,18 +1233,17 @@ window.__ModuleLoader__.load({
               // A write in flight and the plugin switch off both refuse the
               // click, so one click sends one write.
               const disabled = blocked || pending || strategy.type === 'inherit' || !editable || !pluginOn || Boolean(capacityReason);
-              const titleAttr = current ? t('pickInUse') : blocked ? t('statusBlocked') : pending ? pendingText : strategy.type === 'inherit' ? t('legacyBadge') : capacityReason || undefined;
-              return h('section', { key: strategy.id, className: `lezsp-scope-row${current ? ' on' : ''}` },
-                h('div', { className: 'lezsp-between lezsp-row' },
-                  h('button', {
-                    type: 'button', className: 'lezsp-pick-entry', onClick: () => useStrategy(scope, strategy.id),
-                    disabled, 'aria-pressed': current, title: titleAttr,
-                  },
-                    h('span', { className: `lezsp-pick-mark${current ? ' on' : ''}`, 'aria-hidden': true }),
-                    h('span', { className: 'lezsp-pick-body' },
-                      h('span', { className: 'lezsp-pick-name' }, strategy.name),
-                      h('span', { className: 'lezsp-muted' }, description))),
-                  button(t('edit'), () => openEdit(strategy.id, scope), { disabled: busy, className: 'lezsp-small', aria: fmt(t('editLabel'), { name: strategy.name }) })));
+              const titleAttr = current ? t('pickInUse') : blocked ? t('statusBlocked') : pending ? pendingText : strategy.type === 'inherit' ? t('legacyBadge') : capacityReason || (pointed ? t('pickedHint') : undefined);
+              return h('section', { key: strategy.id, className: `lezsp-pick-row${current ? ' on' : ''}` },
+                h('button', {
+                  type: 'button', className: 'lezsp-pick-entry', onClick: () => useStrategy(scope, strategy.id),
+                  disabled, 'aria-pressed': current, title: titleAttr,
+                },
+                  h('span', { className: `lezsp-pick-mark${current ? ' on' : pointed ? ' picked' : ''}`, 'aria-hidden': true }, current ? h('span', { className: 'lezsp-check' }) : null),
+                  h('span', { className: 'lezsp-pick-body' },
+                    h('span', { className: 'lezsp-pick-name' }, strategy.name, current ? h('span', { className: 'lezsp-chip on' }, t('chipOn')) : pointed ? h('span', { className: 'lezsp-chip' }, t('chipPicked')) : null),
+                    h('span', { className: 'lezsp-muted' }, description))),
+                button(t('edit'), () => openEdit(strategy.id, scope), { disabled: busy, className: 'lezsp-small', aria: fmt(t('editLabel'), { name: strategy.name }) }));
             });
             return h(React.Fragment, null,
               h('div', { className: 'lezsp-row' }, button(t('backPick'), back, { className: 'lezsp-link' })),
@@ -1373,20 +1337,20 @@ window.__ModuleLoader__.load({
                   h('span', null, t('routingLabel')),
                   h('select', {
                     id: idFor('sRoutingDefault'), disabled: !editable || !draft.models.size,
+                    value: draft.routingDefault,
                     'aria-invalid': errors.routing ? 'true' : undefined,
                     onChange: (event) => editStrategyField('routingDefault', event.target.value),
                   },
-                    h('option', { value: '', selected: !draft.routingDefault }, draft.models.size ? t('routingNone') : t('routingEmpty')),
+                    h('option', { value: '' }, draft.models.size ? t('routingNone') : t('routingEmpty')),
                     [...draft.models].map((key) => {
                       const info = choiceLabel(key);
-                      return h('option', { value: key, selected: draft.routingDefault === key }, info.name + ' - ' + info.provider);
+                      return h('option', { key, value: key }, info.name + ' - ' + info.provider);
                     })),
                   h('small', { className: 'lezsp-muted' }, t('routingHint')),
                   errors.routing ? h('small', { className: 'lezsp-error' }, errors.routing) : null) : null,
                 ui.error?.fields ? h('div', { className: 'lezsp-banner err', role: 'alert' }, t('formError')) : null,
                 h('div', { className: 'lezsp-form-actions' },
                   h('button', { type: 'submit', className: 'lezsp-primary', disabled: !editable }, t('saveStrategy')),
-                  saved && saved.type !== 'inherit' ? button(t('defaultSet'), () => setDefaultValue(saved.id), { disabled: !editable }) : null,
                   saved ? button(t('delete'), deleteStrategyDraft, { disabled: !editable || inUse || isDefaultSource, title: deleteTitle, aria: fmt(t('deleteLabel'), { name: draft.name }) }) : null)));
           }
 
@@ -1430,7 +1394,7 @@ window.__ModuleLoader__.load({
               // saved/draft entry, so the editor and the list agree.
               const cardSource = byKey.get(key)?.source || candidate.savedCard?.source;
               const cardText = entry?.note || entry?.purpose || candidate.savedCard?.note || candidate.savedCard?.purpose || candidate.description || t('noPurpose');
-              const inputId = idFor(`pool-${candidate.provider}-${candidate.model}`);
+              const inputId = idFor(`pool-${encodeURIComponent(key)}`);
               return h('div', { key, className: `lezsp-pool-row${stale ? ' stale' : ''}` },
                 h('input', { id: inputId, type: 'checkbox', checked, disabled: !editable || (!checked && stale), 'aria-label': fmt(stale ? t('poolToggleLabelStale') : t('poolToggleLabel'), { name: candidate.name || candidate.model }), onChange: (event) => { event.stopPropagation(); togglePool(candidate); } }),
                 h('label', { className: 'lezsp-choice-body', htmlFor: inputId },
@@ -1468,7 +1432,7 @@ window.__ModuleLoader__.load({
                 : h('div', { className: 'lezsp-empty' }, t('emptyModels')),
               h('div', { className: 'lezsp-form-actions' },
                 button(t('savePool'), savePool, { className: 'lezsp-primary', disabled: !editable || !dirty }),
-                dirty ? button(t('discardPool'), () => commit((state) => ({ ...state, poolDraft: draftsFrom(snap).poolDraft, error: null })), { disabled: busy }) : null));
+                dirty ? button(t('discardPool'), () => { invalidatePreview(); commit((state) => ({ ...state, poolDraft: draftsFrom(snap).poolDraft, poolPreview: null, error: null })); }, { disabled: busy }) : null));
           }
 
           function modelDetail() {
@@ -1513,6 +1477,12 @@ window.__ModuleLoader__.load({
               h('div', { className: 'lezsp-between lezsp-row' },
                 h('h2', { id: idFor('recordsTitle'), tabIndex: -1, ref: titleRef('records') }, t('recordsTitle')),
                 h('span', { className: 'lezsp-count' }, String(snap.runs.length))),
+              // F-67: the page says it is still being built and invites a Star.
+              // The link uses the repository the Host read from the package; a
+              // snapshot without one shows the sentence only.
+              h('section', { className: 'lezsp-devnote', role: 'note' },
+                h('strong', null, t('devTitle')),
+                h('p', null, t('devStar'), packageRepository ? h('a', { className: 'lezsp-repo-link', href: packageRepository, target: '_blank', rel: 'noopener noreferrer', 'aria-label': fmt(t('repoLinkLabel'), { repo: packageRepoName || packageRepository }) }, t('devStarLink')) : null)),
               h('p', { className: 'lezsp-sub' }, t('recordsSub')),
               h('p', { className: 'lezsp-muted' }, t('recordsHint')),
               snap.runs.length ? h('div', { className: 'lezsp-stack' }, snap.runs.map((record) => {

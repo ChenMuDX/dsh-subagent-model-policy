@@ -1,6 +1,6 @@
 {
   "name": "@lienze/dsh-subagent-model-policy",
-  "version": "0.6.0",
+  "version": "0.5.1",
   "private": false,
   "type": "module",
   "description": "Session-scoped subagent policy, model guidance and execution evidence for DeepSeek Harness.",
@@ -36,46 +36,22 @@
   "publishConfig": {
     "access": "public"
   },
-  "scripts": {
-    "test": "node --test test/*.test.js"
-  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
-  "files": [
-    "index.js",
-    "policy.js",
-    "management.js",
-    "client.js",
-    "cordis.patch.yml",
-    "locale/*.json",
-    "presets/*.json",
-    "icon.svg",
-    "README.md",
-    "README_en.md",
-    "CHANGELOG.md"
-  ],
-  "dependencies": {
-    "zod": "4.4.3"
-  },
-  "engines": {
-    "dsh": ">=0.2.2-rc.1",
-    "node": ">=24.12.0"
-  },
+  "files": ["index.js", "policy.js", "management.js", "client.js", "cordis.patch.yml", "locale/*.json", "presets/*.json", "icon.svg", "README.md", "README_en.md", "CHANGELOG.md"],
+  "dependencies": { "zod": "4.4.3" },
+  "engines": { "dsh": ">=0.2.2-rc.1", "node": ">=24.12.0" },
+  "scripts": { "test": "node --test --test-isolation=none test/*.test.js", "check": "node --check index.js && node --check policy.js && node --check management.js && node --check client.js", "verify": "npm run check && npm test && npm pack --dry-run", "export:public": "node scripts/export-public.mjs" },
   "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    },
+    "bundle": { "patch": "./cordis.patch.yml" },
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": [
-        "@deepseek-ai/dsh-client-ui-sidebar-right",
-        "@deepseek-ai/dsh-api-remotes"
-      ]
+      "inject": ["@deepseek-ai/dsh-client-ui-sidebar-right", "@deepseek-ai/dsh-api-remotes"]
     }
   }
 }
