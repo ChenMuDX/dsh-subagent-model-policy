@@ -708,11 +708,29 @@ test('client dictionaries keep identical keys and every used literal key exists'
   assert.deepEqual(Object.keys(en).sort(), Object.keys(zh).sort());
   for (const [name, value] of Object.entries(en)) assert.ok(typeof value === 'string' && value.length > 0, `en.${name}`);
   for (const [name, value] of Object.entries(zh)) assert.ok(typeof value === 'string' && value.length > 0, `zh.${name}`);
-  const used = new Set([...source.matchAll(/\bt\('([^']+)'\)/g)].map((match) => match[1]));
+  // Every dictionary key the panel asks for, in any call shape. In a
+  // conditional call only the result arms are dictionary keys; the condition
+  // side compares a value (a strategy type, a page name).
+  const used = new Set();
+  for (const match of source.matchAll(/\b(?:t|translate)\(([^()]*)\)/g)) {
+    const argument = match[1];
+    const direct = argument.match(/^'([A-Za-z][A-Za-z0-9_]*)'$/);
+    if (direct) { used.add(direct[1]); continue; }
+    for (const arm of argument.matchAll(/\?\s*'([A-Za-z][A-Za-z0-9_]*)'\s*:\s*'([A-Za-z][A-Za-z0-9_]*)'/g)) {
+      used.add(arm[1]);
+      used.add(arm[2]);
+    }
+  }
   assert.ok(used.size > 80, `literal keys found: ${used.size}`);
   for (const name of used) {
     assert.ok(Object.hasOwn(en, name), `missing en key: ${name}`);
     assert.ok(Object.hasOwn(zh, name), `missing zh key: ${name}`);
+  }
+  // The two dictionaries fill the same placeholders. A key that lost a
+  // placeholder in one language shows the raw "{name}" to the user.
+  const placeholders = (text) => [...String(text).matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+  for (const [name, value] of Object.entries(en)) {
+    assert.deepEqual(placeholders(value), placeholders(zh[name]), `placeholder mismatch for ${name}`);
   }
 });
 

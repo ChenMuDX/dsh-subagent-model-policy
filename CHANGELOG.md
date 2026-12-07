@@ -8,10 +8,12 @@
 
 ### Added
 
-- `scripts/check.mjs`（`npm run check:contract`）：纯 Node、零依赖的契约自查。检查六类隐式契约——命令 `ACTIONS`、`action==='…'` 分派与 `rejectUnknown` 字段白名单三方一致；宿主 `snapshot()` 产出的字段覆盖面板读取的每个 `snap.*`；中英字典键集合与占位符一致且无死键；`fail()` 文案统一为中文、非 `fail()` 抛错只有内部 marker；`inject` 的每个服务都被使用；上限只在纯模块声明一次、面板镜像值与之一致。另含编码、行尾、无 `console`/`TODO`/Tab 等卫生检查。`npm run verify` 现在会先跑它再打包。
+- `scripts/check.mjs`（`npm run check:contract`）：纯 Node、零依赖的契约自查。覆盖那些无法用行为断言表达的契约——`fail()` 文案统一为中文、非 `fail()` 抛错只有内部 marker；`inject` 的每个服务都被使用；上限只在纯模块声明一次、面板镜像值与之一致；版本与文档一致。另含编码、行尾、无 `console`/`TODO`/Tab 等卫生检查。`npm run verify` 现在会先跑它再打包。
+- 跨模块契约的行为断言：宿主产出的快照喂给面板自己的守卫（`test/host.test.js`），把「宿主产出」与「面板可读」两侧钉在一起；命令动作集合、分派分支与字段白名单改为逐个驱动每个声明的动作（`test/host.test.js`）；中英字典键集合与占位符由 `test/client.test.js` 读取两个字典后比较。
 
 ### Changed
 
+- 契约检查的分工成文：能用行为断言表达的契约由行为测试负责，静态自查只作兜底，且只保留运行时看不见的那几项（失败文案语种、上限唯一来源、注入服务是否被使用、版本一致性、卫生规则）。`CONTRIBUTING.md` 与 `docs/TESTING.md` 记录这条分工。
 - 上限集中到单一来源：`policy.js` 导出 `MAX_DEPTH`/`MAX_ACTIVE`/`MAX_MODELS`/`MAX_REASONING_EFFORTS`，`management.js` 由它派生并再导出，`index.js` 与 `client.js` 不再重复字面量；命令与委派工具的请求上限集中在 `index.js` 顶部。
 - 纯函数下沉：`parseJudgeAnswer` 移到 `policy.js` 成为 `readJudgeAnswer`，`reasoningOf` 移到 `management.js` 成为 `readReasoning`（各补单元测试）。
 - 命名归一：`validatePoolSave` 改名为 `assertPoolAdditions`（它抛错，属 `assert*` 家族），并去掉它从未读取的第三个参数。

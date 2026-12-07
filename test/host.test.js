@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 const workspaceKey=id=>`ws-${createHash('sha256').update(id,'utf16le').digest('hex')}`;
 import {apply, applyWithPackageMeta, readPackageMeta} from '../index.js';
 import {defaults} from '../policy.js';
@@ -2187,4 +2189,68 @@ test('PR #4: a cancelled command is refused before the action runs',async()=>{
   const r=await f.commands.get('subagent-policy').handler({agent:f.root,rawInput:JSON.stringify({action:'pool.preview',expectedRevision:0,expectedPoolRevision:0,pool:[]}),signal:controller.signal});
   assert.equal(r.kind,'error');
   assert.equal(f.table('policies').get('root'),undefined);
+});
+
+test('PR #4: the snapshot the Host produces passes the panel guard',async()=>{
+  // The panel guard lives in the browser module. It is extracted the same way
+  // the client test extracts it, so the guard is checked as it ships.
+  const source=readFileSync(new URL('../client.js',import.meta.url),'utf8');
+  const start=source.indexOf('// @lez-pure-start'), end=source.indexOf('// @lez-pure-end');
+  assert.ok(start>0&&end>start,'pure block markers');
+  const context=vm.createContext({module:{exports:{}}});
+  vm.runInContext(source.slice(start,end)+'\nmodule.exports = {assertSnapshotShape};',context);
+  const {assertSnapshotShape}=context.module.exports;
+
+  const f=fixture();await apply(f.ctx);
+  // A fresh session: the panel reads a snapshot of a session that has not
+  // enabled anything yet.
+  const fresh=f.add('fresh','root');
+  const empty=await f.command({action:'read'},fresh);
+  assert.doesNotThrow(()=>assertSnapshotShape(empty,'fresh'),'the empty snapshot is accepted');
+  // A session with a strategy, a pool and records: the full shape.
+  await f.command({action:'save',expectedRevision:0,policy:f.p});
+  const saved=await f.command({action:'save',expectedRevision:0,policy:f.p});
+  assert.equal(saved.kind,'error');
+  const used=await f.command({action:'read'});
+  assert.doesNotThrow(()=>assertSnapshotShape(used,'root'),'the used snapshot is accepted');
+  // Every field the panel reads must be present in the Host snapshot.
+  const read=['sessionId','revision','canEdit','preview','policy','effective','candidates','host','scope','management','defaultSetting','runs','diagnostics','coverage'];
+  for(const key of read) assert.ok(key in used,`the Host snapshot carries ${key}`);
+  // A session the panel is not showing is still refused.
+  assert.throws(()=>assertSnapshotShape(used,'other'),(error)=>error.code==='staleResponse');
+});
+
+test('PR #4: every declared command action is dispatched and accepts its own field',async()=>{
+  // The action set is read from the source because the Host does not export it.
+  // The assertion is behavioural: every declared action reaches a branch, and
+  // every action that reaches a branch is declared.
+  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8');
+  const actionsBlock=/const ACTIONS = new Set\(\[([\s\S]*?)\]\);/.exec(source)[1];
+  const declared=[...actionsBlock.matchAll(/'([a-z.]+)'/g)].map((match)=>match[1]);
+  const dispatched=[...source.matchAll(/action==='([a-z.]+)'/g)].map((match)=>match[1]);
+  assert.ok(declared.length>15,`declared actions: ${declared.length}`);
+  assert.ok(dispatched.length>15,`dispatched actions: ${dispatched.length}`);
+  // A branch that no declared action can reach is dead code; a declared action
+  // with no branch would silently do nothing.
+  for(const action of dispatched) assert.ok(declared.includes(action),`dispatched but not declared: ${action}`);
+  for(const action of declared) assert.ok(dispatched.includes(action),`declared but never dispatched: ${action}`);
+
+  const f=fixture();await apply(f.ctx);
+  // Every declared action reaches its branch: it answers with its own refusal
+  // or its own result, never with the unknown-action refusal.
+  for(const action of declared) {
+    const r=await f.command({action});
+    if(r.kind==='error') assert.ok(!/未知 action/.test(r.text),`${action} was refused as unknown`);
+    else assert.notEqual(r.text,'undefined',`${action} reached no branch`);
+  }
+  // An action the Host does not declare is refused, whatever it is called.
+  const unknown=await f.command({action:'not.declared'});
+  assert.equal(unknown.kind,'error');
+  assert.match(unknown.text,/未知 action/);
+  // Every action accepts its own name and refuses a field it does not know.
+  for(const action of declared) {
+    const r=await f.command({action,notAField:1});
+    assert.equal(r.kind,'error',JSON.stringify({action,r}));
+    assert.match(r.text,/未知字段/);
+  }
 });

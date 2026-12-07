@@ -4,13 +4,21 @@
 //
 // Run: node scripts/check.mjs   (or: npm run check:contract)
 //
-// The checks exist because three contracts stay implicit in the code and drift
-// silently when only one side is edited:
-//   1. the command action set, its dispatch branches and its field whitelists;
-//   2. the snapshot the Host produces and the fields the panel reads;
-//   3. the two dictionaries and the keys the panel asks for.
-// The rest are the cheap hygiene rules the repository already follows.
-import { readFileSync } from 'node:fs';
+// A contract is checked here only when no behaviour test can state it. The
+// behaviour tests are the primary judge; the checks here are the backstop for
+// the two facts no runtime can show:
+//   - a user-facing failure message is Chinese (striking every failure path
+//     to read its text is not practical);
+//   - a ceiling has exactly one home (a runtime sees the value, not the
+//     number of places it is written down).
+// Everything else is asserted by behaviour:
+//   - the command actions, their dispatch branches and their field
+//     whitelists: test/host.test.js drives every declared action;
+//   - the snapshot the Host produces against the guard the panel applies:
+//     test/host.test.js feeds one into the other;
+//   - the two dictionaries and their placeholders: test/client.test.js reads
+//     both.
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -53,19 +61,11 @@ function block(source, start) {
   return '';
 }
 
-// ---- 1. the command action contract -------------------------------------
-{
-  const actions = all(index, /const ACTIONS = new Set\(\[([\s\S]*?)\]\);/)[0];
-  const declared = new Set((actions[0] || '').match(/'[a-z.]+'/g)?.map((value) => value.slice(1, -1)) || []);
-  const dispatched = new Set(all(index, /action\s*===\s*'([a-z.]+)'/g).map((match) => match[0]));
-  const whitelists = all(index, /rejectUnknown\(request,\[([^\]]*)\]\)/g).map((match) => match[0]);
-
-  for (const action of declared) if (!dispatched.has(action)) fail('actions', `declared but never dispatched: ${action}`);
-  for (const action of dispatched) if (!declared.has(action)) fail('actions', `dispatched but not in ACTIONS: ${action}`);
-  for (const list of whitelists) if (!list.includes("'action'")) fail('actions', `a rejectUnknown whitelist omits 'action': ${list}`);
-}
-
-// ---- 2. the snapshot contract -------------------------------------------
+// ---- 1. the snapshot contract, as a backstop ----------------------------
+// The behaviour test in test/host.test.js reads one Host snapshot through the
+// panel's own guard. That is the primary judge. This check is the backstop
+// for the direction a single snapshot cannot show: a field the panel reads
+// that the Host never produces stays invisible until that field is read.
 /** Top-level property names of one object literal, shorthand included. */
 function topLevelKeys(objectText) {
   const inner = objectText.slice(1, -1);
@@ -110,7 +110,7 @@ function topLevelKeys(objectText) {
   if (unused.length) note('snapshot', `produced but never read by the panel: ${unused.join(', ')}`);
 }
 
-// ---- 3. the dictionaries -------------------------------------------------
+// ---- 2. the dictionaries -------------------------------------------------
 {
   const en = client.slice(client.indexOf('const en = {'), client.indexOf('const zh = {'));
   const zh = client.slice(client.indexOf('const zh = {'), client.indexOf('const CSS = '));
@@ -118,31 +118,18 @@ function topLevelKeys(objectText) {
   const enKeys = keysOf(en);
   const zhKeys = keysOf(zh);
 
-  for (const key of enKeys) if (!zhKeys.includes(key)) fail('i18n', `missing in zh: ${key}`);
-  for (const key of zhKeys) if (!enKeys.includes(key)) fail('i18n', `missing in en: ${key}`);
-
-  const placeholders = (text, key) => {
-    const match = text.match(new RegExp(`${key}\\s*:\\s*'((?:[^'\\\\]|\\\\.)*)'`)) || text.match(new RegExp(`${key}\\s*:\\s*"([^"]*)"`));
-    return match ? [...match[1].matchAll(/\{(\w+)\}/g)].map((item) => item[1]).sort().join(',') : '';
-  };
-  for (const key of enKeys) {
-    if (placeholders(en, key) !== placeholders(zh, key)) fail('i18n', `placeholder mismatch for ${key}`);
-  }
-  // A key that only appears inside the two dictionaries is dead.
+  // The behaviour test in test/client.test.js reads both dictionaries and
+  // asserts the same three facts on the real values: the key sets match, the
+  // placeholders match, and every key the panel asks for exists. This check
+  // is the backstop for the one fact a dictionary read cannot show: a key
+  // nobody asks for. A dead key is dead weight in every shipped bundle.
   const body = client.replace(en, '').replace(zh, '');
   for (const key of enKeys) {
     if (!new RegExp(`['"\`]${key}['"\`]`).test(body)) fail('i18n', `dead dictionary key: ${key}`);
   }
-  // Every literal the panel asks for must exist.
-  for (const match of client.matchAll(/\b(?:t|translate)\(([^()]*)\)/g)) {
-    const argument = match[1].replace(/(?:[=!]==\s*'[^']*'|'[^']*'\s*[=!]==)/g, '');
-    for (const literal of argument.matchAll(/'([A-Za-z][A-Za-z0-9_]*)'/g)) {
-      if (!enKeys.includes(literal[1])) fail('i18n', `used but not defined: ${literal[1]}`);
-    }
-  }
 }
 
-// ---- 4. the failure convention ------------------------------------------
+// ---- 3. the failure convention ------------------------------------------
 {
   for (const [name, source] of [['index.js', index], ['management.js', management], ['policy.js', policy]]) {
     for (const match of source.matchAll(/\bfail\((`[^`]*`|'[^']*')/g)) {
@@ -160,7 +147,7 @@ function topLevelKeys(objectText) {
   }
 }
 
-// ---- 5. injected services are used --------------------------------------
+// ---- 4. injected services are used --------------------------------------
 {
   const injected = all(index, /export const inject = \[([^\]]*)\]/)[0];
   for (const service of (injected[0] || '').match(/'[a-zA-Z]+'/g)?.map((value) => value.slice(1, -1)) || []) {
@@ -168,7 +155,7 @@ function topLevelKeys(objectText) {
   }
 }
 
-// ---- 6. the ceilings have one home --------------------------------------
+// ---- 5. the ceilings have one home --------------------------------------
 {
   // policy.js owns the shared ceilings; management.js owns the text lengths.
   // The Host modules must use the exported constants instead of repeating the
@@ -200,7 +187,8 @@ function topLevelKeys(objectText) {
   // The panel may not repeat a limit inline.
   for (const match of client.matchAll(/size >= (\d+)/g)) fail('limits', `hardcoded limit in client.js: size >= ${match[1]}`);
   // Every exported helper of the pure modules is imported or used somewhere.
-  const tests = ['client.test.js', 'host.test.js', 'management.test.js', 'panel.test.js', 'policy.test.js']
+  const tests = readdirSync(`${root}test`)
+    .filter((name) => name.endsWith('.test.js'))
     .map((name) => read(`test/${name}`)).join('');
   for (const match of management.matchAll(/^export function ([A-Za-z0-9_]+)/gm)) {
     const name = match[1];
@@ -211,7 +199,7 @@ function topLevelKeys(objectText) {
   }
 }
 
-// ---- 7. version and document consistency -------------------------------
+// ---- 6. version and document consistency -------------------------------
 {
   const version = pkg.version;
   const readme = read('README.md');
@@ -235,7 +223,7 @@ function topLevelKeys(objectText) {
   if (!changelog.includes(`## [${version}]`)) fail('version', `CHANGELOG.md has no ${version} section`);
 }
 
-// ---- 8. hygiene --------------------------------------------------------
+// ---- 7. hygiene --------------------------------------------------------
 {
   for (const [name, source] of [['index.js', index], ['client.js', client], ['management.js', management], ['policy.js', policy]]) {
     if (source.charCodeAt(0) === 0xfeff) fail('hygiene', `${name} starts with a byte-order mark`);
