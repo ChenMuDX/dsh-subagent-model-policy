@@ -11,11 +11,24 @@ git clone https://github.com/ChenMuDX/dsh-subagent-model-policy.git
 cd dsh-subagent-model-policy
 pnpm install --frozen-lockfile --ignore-scripts
 npm run check
+npm run check:contract
 npm test
 git diff --check
 ```
 
 以本次输出的通过、失败和跳过为准，不把测试总数写死。Windows 下创建符号链接可能需要开发人员模式或相应权限；缺 Bash 会跳过动态发布模拟。跳过不是通过：影响合入范围时，在具备前置条件的环境补测。不要仅为了跑测试而修改生产 profile 或扩大模型授权。
+
+`npm run check` 只做语法门禁；`npm run check:contract` 是零依赖的契约自查，只覆盖无法用行为断言表达的那几项：用户可见失败文案必须是中文、上限只能有一个来源、注入的服务必须被使用、版本与文档一致，以及编码行尾等卫生规则。改动这些契约时一并更新脚本，并确认脚本仍能抓到故意的破坏（例如把一条失败文案改成英文、让一个上限被写死两遍、注入一个不用的服务、插一个死 i18n 键）。`npm run verify` 会依次执行语法检查、契约自查、测试与打包预检。
+
+其余契约由行为测试负责，格式检查不重复断言它们：
+
+| 契约 | 行为测试入口 |
+| --- | --- |
+| 命令动作集合、分派分支与字段白名单 | `test/host.test.js` 逐个驱动每个声明的动作 |
+| 宿主快照与面板守卫 | `test/host.test.js` 把宿主产出的快照喂给面板自己的守卫 |
+| 中英字典键集合与占位符 | `test/client.test.js` 读取两个字典后比较 |
+
+改动上表里的契约时改对应的测试，并确认测试仍能抓到故意的破坏（例如删掉一个宿主快照字段、给某个动作换掉白名单、把一个字典键的占位符改名）。
 
 ## 2. 按改动定位测试
 

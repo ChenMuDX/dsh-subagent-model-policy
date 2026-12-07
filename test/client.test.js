@@ -708,11 +708,29 @@ test('client dictionaries keep identical keys and every used literal key exists'
   assert.deepEqual(Object.keys(en).sort(), Object.keys(zh).sort());
   for (const [name, value] of Object.entries(en)) assert.ok(typeof value === 'string' && value.length > 0, `en.${name}`);
   for (const [name, value] of Object.entries(zh)) assert.ok(typeof value === 'string' && value.length > 0, `zh.${name}`);
-  const used = new Set([...source.matchAll(/\bt\('([^']+)'\)/g)].map((match) => match[1]));
+  // Every dictionary key the panel asks for, in any call shape. In a
+  // conditional call only the result arms are dictionary keys; the condition
+  // side compares a value (a strategy type, a page name).
+  const used = new Set();
+  for (const match of source.matchAll(/\b(?:t|translate)\(([^()]*)\)/g)) {
+    const argument = match[1];
+    const direct = argument.match(/^'([A-Za-z][A-Za-z0-9_]*)'$/);
+    if (direct) { used.add(direct[1]); continue; }
+    for (const arm of argument.matchAll(/\?\s*'([A-Za-z][A-Za-z0-9_]*)'\s*:\s*'([A-Za-z][A-Za-z0-9_]*)'/g)) {
+      used.add(arm[1]);
+      used.add(arm[2]);
+    }
+  }
   assert.ok(used.size > 80, `literal keys found: ${used.size}`);
   for (const name of used) {
     assert.ok(Object.hasOwn(en, name), `missing en key: ${name}`);
     assert.ok(Object.hasOwn(zh, name), `missing zh key: ${name}`);
+  }
+  // The two dictionaries fill the same placeholders. A key that lost a
+  // placeholder in one language shows the raw "{name}" to the user.
+  const placeholders = (text) => [...String(text).matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+  for (const [name, value] of Object.entries(en)) {
+    assert.deepEqual(placeholders(value), placeholders(zh[name]), `placeholder mismatch for ${name}`);
   }
 });
 
@@ -2265,4 +2283,50 @@ test('F-52 (2026-11-24): a blank in-pool row and an out-of-pool row show the pre
   assert.ok(text.includes('池外预设场景'), 'the out-of-pool row shows the effective preset scenarios');
   const cRow = text.slice(text.indexOf('C p'), text.indexOf('C p') + 300);
   assert.ok(cRow.includes('No ability card yet'), 'a genuinely unmatched candidate keeps the empty label');
+});
+
+test('PR #4: the pool cap is reported at 24 and the 25th candidate is refused', async () => {
+  const routes = Array.from({length: 24}, (_, index) => ({provider: 'p', model: `m${index}`}));
+  const start = snapshot({
+    management: management({pool: routes.map((route) => poolEntry(route)), active: null}),
+    candidates: [...routes.map((route) => candidate(route)), candidate({provider: 'p', model: 'm24'})],
+  });
+  const {harness} = await mount(start);
+  await harness.clickButton('Model pool');
+  assert.ok(harness.text().includes('24 / 25'), 'the draft count shows the saved cap');
+  await harness.checkControl('Model pool: M24', true);
+  // The cap is reported instead of silently ignoring the click.
+  assert.ok(harness.text().includes('The model pool is limited to 24 models.'), 'the cap is reported');
+  assert.equal(harness.control('Model pool: M24').props.checked, false, 'the 25th candidate is not added');
+});
+
+test('PR #4: the empty-pool hint still renders after the two texts were merged', async () => {
+  const {harness} = await mount(snapshot({management: management({pool: []}), candidates: []}));
+  await harness.clickButton('Change');
+  await harness.clickButton('New strategy');
+  // The two identical texts became one key; the sentence itself is unchanged.
+  assert.ok(harness.flatText().includes('The model pool is empty. Add and save models on the model pool page first.'));
+});
+
+test('PR #4: a record without evidenceKind falls back to the legacy evidence field', async () => {
+  const legacy = (id, evidence) => ({id, label: id, status: 'admitted', requestedProvider: 'p', requestedModel: 'a', evidence, strategyId: 's1', strategyName: 'Main', strategyVersion: 1, version: 3, createdAt: 1700000000000});
+  const {harness} = await mount(snapshot({runs: [legacy('c1', 'pending'), legacy('c2', 'request/header')]}));
+  await harness.clickButton('Insights');
+  // An older Host sends only `evidence`. Each legacy value keeps its own
+  // meaning: the fallback is a chain, not one blanket default.
+  assert.ok(harness.flatText().includes('pending (no response yet)'), 'the legacy pending field is read as the pending kind');
+  assert.ok(harness.flatText().includes('request/header (no response yet)'), 'the legacy request field is read as the requested kind');
+  assert.ok(harness.flatText().includes('Not confirmed'), 'a request without an actual response is not shown as one');
+});
+
+test('PR #4: a conflict from an older Host without a code is still recognized', async () => {
+  const {harness} = await mount(snapshot(), {handler: (body) => body.action === 'strategy.save' ? commandError('版本冲突：策略库已在其他位置更新，请刷新后重试') : undefined});
+  await harness.clickButton('Change');
+  await harness.clickButton('Edit strategy: 实现');
+  await harness.setInput('sName', '改名');
+  await harness.clickButton('Save');
+  // The code is the stable fact; the sentence match stays as the fallback for
+  // a Host that does not send one.
+  assert.ok(harness.flatText().includes('Version conflict, not written'));
+  assert.ok(harness.flatText().includes('Your draft'));
 });

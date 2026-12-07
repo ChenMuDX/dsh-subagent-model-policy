@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 const workspaceKey=id=>`ws-${createHash('sha256').update(id,'utf16le').digest('hex')}`;
 import {apply, applyWithPackageMeta, readPackageMeta} from '../index.js';
 import {defaults} from '../policy.js';
@@ -47,7 +49,7 @@ function fixture(){
   const fire=async(n,...args)=>{for(const f of events.get(n)??[])await f(...args);};
   const command=async(request,agent=root)=>{const r=await commands.get('subagent-policy').handler({agent,rawInput:JSON.stringify(request),signal:new AbortController().signal});return r.kind==='success'?JSON.parse(r.text):r;};
   const p={...defaults(2,[a,b]),enabled:true,mode:'auto',maxActive:1};
-  return {ctx,tools,contexts,events,live,sessions,root,add,fire,command,p,table,started,setInitiator:v=>{initiator=v;},setChildDescriptor:(id,data)=>descriptors.set(id,[{type:'subagent/descriptor',seq:0,data}]),setRoutes:v=>{hostRoutes=v;},setFrozen:v=>{frozen=v;},setEnabled:v=>{hostEnabled=v;},effects,globalGet:()=>globalValue,setGlobal:v=>{globalValue=structuredClone(v);},failNextPut:()=>{failPut=true;},
+  return {ctx,tools,commands,contexts,events,live,sessions,root,add,fire,command,p,table,started,setInitiator:v=>{initiator=v;},setChildDescriptor:(id,data)=>descriptors.set(id,[{type:'subagent/descriptor',seq:0,data}]),setRoutes:v=>{hostRoutes=v;},setFrozen:v=>{frozen=v;},setEnabled:v=>{hostEnabled=v;},effects,globalGet:()=>globalValue,setGlobal:v=>{globalValue=structuredClone(v);},failNextPut:()=>{failPut=true;},
     setSettings:v=>{if(v==='missing'){settingsPresent=false;settingsThrow=false;return;}if(v==='throw'){settingsPresent=true;settingsThrow=true;return;}settingsPresent=true;settingsThrow=false;settingsDescriptors=Array.isArray(v)?v:[v];},
     setJudge:v=>{judgeAnswer=v;},judgeCalls,
     // F-58: install (or remove) the Host workspace registry and the session cwd.
@@ -2136,4 +2138,153 @@ test('PR #1: modern projection handle takes precedence and preserves evidence id
   const view=await f.command({action:'read'});
   assert.equal(view.runs[0].evidenceKind,'actual');
   assert.equal(view.runs[0].actualModel,'b');
+});
+
+test('PR #4: a stale write answers with the stable conflict code and keeps the stored content',async()=>{
+  const f=fixture();await apply(f.ctx);
+  await f.command({action:'save',expectedRevision:0,policy:f.p});
+  const r=await f.command({action:'save',expectedRevision:0,policy:f.p});
+  assert.equal(r.kind,'error');
+  // The panel reads a stable fact, not a sentence: the answer carries a code.
+  const body=JSON.parse(r.text);
+  assert.equal(body.code,'conflict');
+  assert.ok(typeof body.message==='string'&&body.message.length>0);
+  // The refused write changed nothing.
+  assert.equal((await f.command({action:'read'})).revision,1);
+});
+
+test('PR #4: the routing judge is bounded in the task and in the answer',async()=>{
+  const f=fixture();await apply(f.ctx);
+  await f.command({action:'save',expectedRevision:0,policy:{...f.p,maxActive:2,routingDefault:b}});
+  // The task is cut before it is sent: a long prompt never reaches the model.
+  f.setJudge('{"provider":"p","model":"a"}');
+  const out=await f.tools.get('delegate_with_policy').execute({prompt:'x'.repeat(12000),description:'test',reason:'simple'},{agent:f.root,signal:new AbortController().signal});
+  assert.equal(out.model,'a');
+  const asked=JSON.parse(f.judgeCalls[0].messages[0].content[0].text);
+  assert.equal(asked.task.length,8000);
+  // An answer longer than the read bound is not used: the default model takes over.
+  f.setJudge('{"provider":"p","model":"a"}'+' '.repeat(5000));
+  const fallback=await f.tools.get('delegate_with_policy').execute({prompt:'task2',description:'test2',reason:'simple'},{agent:f.root,signal:new AbortController().signal});
+  assert.equal(fallback.routingSource,'default');
+});
+
+test('PR #4: a cancelled delegation is refused and never reaches the routing model',async()=>{
+  const f=fixture();await apply(f.ctx);
+  await f.command({action:'save',expectedRevision:0,policy:{...f.p,maxActive:2,routingDefault:b}});
+  f.setJudge('{"provider":"p","model":"a"}');
+  const controller=new AbortController();
+  controller.abort();
+  await assert.rejects(f.tools.get('delegate_with_policy').execute({prompt:'task',description:'test',reason:'simple'},{agent:f.root,signal:controller.signal}));
+  // The cancelled call never reached the routing model.
+  assert.equal(f.judgeCalls.length,0);
+});
+
+test('PR #4: a cancelled command is refused before the action runs',async()=>{
+  const f=fixture();await apply(f.ctx);
+  const controller=new AbortController();
+  controller.abort();
+  // The removed `signal` argument of the pool preview was never read: the
+  // command boundary refuses a cancelled call before the action starts, so the
+  // preview cannot answer a cancelled request.
+  const r=await f.commands.get('subagent-policy').handler({agent:f.root,rawInput:JSON.stringify({action:'pool.preview',expectedRevision:0,expectedPoolRevision:0,pool:[]}),signal:controller.signal});
+  assert.equal(r.kind,'error');
+  assert.equal(f.table('policies').get('root'),undefined);
+});
+
+test('PR #4: the snapshot the Host produces passes the panel guard',async()=>{
+  // The panel guard lives in the browser module. It is extracted the same way
+  // the client test extracts it, so the guard is checked as it ships.
+  const source=readFileSync(new URL('../client.js',import.meta.url),'utf8');
+  const start=source.indexOf('// @lez-pure-start'), end=source.indexOf('// @lez-pure-end');
+  assert.ok(start>0&&end>start,'pure block markers');
+  const context=vm.createContext({module:{exports:{}}});
+  vm.runInContext(source.slice(start,end)+'\nmodule.exports = {assertSnapshotShape};',context);
+  const {assertSnapshotShape}=context.module.exports;
+
+  const f=fixture();await apply(f.ctx);
+  const empty=await f.command({action:'read'});
+  assert.equal(empty.canEdit,true);
+  assert.equal(empty.policy.enabled,false);
+  assert.equal(empty.runs.length,0);
+  assert.doesNotThrow(()=>assertSnapshotShape(empty,f.root.id));
+
+  const saved=await f.command({action:'save',expectedRevision:0,policy:f.p});
+  assert.equal(saved.policy?.enabled,true,JSON.stringify(saved));
+  f.setJudge(JSON.stringify(a));
+  const delegated=await f.tools.get('delegate_with_policy').execute(
+    {prompt:'task',description:'snapshot fixture',reason:'contract check'},
+    {agent:f.root,signal:new AbortController().signal},
+  );
+  const used=await f.command({action:'read'});
+  assert.ok(used.management.strategies.length>0);
+  assert.ok(used.management.pool.length>0);
+  assert.equal(used.runs.length,1);
+  assert.equal(used.runs[0].id,delegated.subagentId);
+  assert.equal(used.runs[0].requestedModel,a.model);
+  assert.doesNotThrow(()=>assertSnapshotShape(used,'root'),'the used snapshot is accepted');
+  // Every field the panel reads must be present in the Host snapshot.
+  const read=['sessionId','revision','canEdit','preview','policy','effective','candidates','host','scope','management','defaultSetting','runs','diagnostics','coverage'];
+  for(const key of read) assert.ok(key in used,`the Host snapshot carries ${key}`);
+  // A session the panel is not showing is still refused.
+  assert.throws(()=>assertSnapshotShape(used,'other'),(error)=>error.code==='staleResponse');
+});
+
+test('PR #4: every declared command action accepts its own fields and rejects the extra field',async()=>{
+  const draft={name:'Fixed',type:'fixed',models:[a],fixedProvider:'p',fixedModel:'a',strategyText:''};
+  const noWorkspace=/宿主未提供工作区服务，项目级不可用/;
+  const missing=/策略不存在：missing/;
+  // A numeric outcome is the expected snapshot revision; a regex is a specific business refusal.
+  const cases={
+    read:[{},0],
+    save:[{},1], // the fixture supplies the legacy policy below
+    reset:[{},1],
+    'strategy.save':[{strategy:draft},/引用的模型不在会话池/],
+    'strategy.enable':[{id:'missing'},missing],
+    'strategy.delete':[{id:'missing'},missing],
+    'strategy.close':[{},/当前没有启用中的策略/],
+    'pool.save':[{pool:[]},1],
+    'pool.note':[{...a,purpose:'test',note:''},1],
+    'pool.sync':[{},0],
+    'pool.preset':[b,/该模型没有匹配的默认能力卡/],
+    'pool.preview':[{pool:[]},{narrowed:[],blocked:[]}],
+    'limits.save':[{limits:{maxDepth:1,maxActive:1}},1],
+    'scope.save':[{scope:'project',id:'missing'},noWorkspace],
+    'scope.pick':[{scope:'project',id:'missing'},noWorkspace],
+    'scope.effective':[{effective:'project'},noWorkspace],
+    'plugin.toggle':[{pluginOn:false},1],
+    'strategy.default':[{expectedDefaultRevision:0,id:'missing'},missing],
+    'default.clear':[{expectedDefaultRevision:0},0],
+  };
+
+  // Keep the cases exhaustive without adding an export to the Host's public entry point.
+  const source=readFileSync(new URL('../index.js',import.meta.url),'utf8');
+  const actionsBlock=/const\s+ACTIONS\s*=\s*new Set\(\[([\s\S]*?)\]\)/.exec(source)?.[1];
+  assert.ok(actionsBlock,'declared action list');
+  const declared=[...actionsBlock.matchAll(/'([a-z.]+)'/g)].map((match)=>match[1]);
+  const dispatched=[...source.matchAll(/\baction\s*===\s*'([a-z.]+)'/g)].map((match)=>match[1]);
+  assert.deepEqual(declared.sort(),Object.keys(cases).sort());
+  assert.deepEqual([...new Set(dispatched)].sort(),declared);
+
+  const f=fixture();await apply(f.ctx);
+  const unknown=await f.command({action:'not.declared'});
+  assert.equal(unknown.kind,'error');
+  assert.match(unknown.text,/未知 action/);
+  for(const [action,[fields,expected]] of Object.entries(cases)) {
+    const sample=fixture();await apply(sample.ctx);
+    const request={action,...(action==='read'?{}:{expectedRevision:0}),...fields};
+    if(action==='save') request.policy=sample.p;
+    const rejected=await sample.command({...request,notAField:1});
+    assert.equal(rejected.kind,'error',action);
+    assert.match(rejected.text,/未知字段：notAField$/,action);
+    const result=await sample.command(request);
+    if(expected instanceof RegExp) {
+      assert.equal(result.kind,'error',action);
+      assert.match(result.text,expected,action);
+    } else if(typeof expected==='number') {
+      assert.equal(result.sessionId,sample.root.id,`${action}: ${JSON.stringify(result)}`);
+      assert.equal(result.revision,expected,action);
+    } else {
+      assert.deepEqual(result,expected,action);
+    }
+  }
 });
