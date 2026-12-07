@@ -174,15 +174,21 @@ function topLevelKeys(objectText) {
     }
   }
   // The panel runs in the browser and cannot import the Host modules, so it
-  // mirrors the ceilings it needs. A mirror must agree with the source of
-  // truth; the panel need not mirror every ceiling.
-  const mirrored = new Map();
-  for (const match of client.matchAll(/const (MAX_[A-Z_]+|PLUGIN_MAX_ACTIVE) = (\d+);/g)) mirrored.set(match[1], match[2]);
-  const sourceOf = (name) => declared.get(name === 'PLUGIN_MAX_ACTIVE' ? 'MAX_ACTIVE' : name);
-  for (const [name, actual] of mirrored) {
-    const expected = sourceOf(name);
-    if (expected === undefined) fail('limits', `client.js declares ${name}, which policy.js does not export`);
-    else if (actual !== expected) fail('limits', `client.js mirrors ${name} as ${actual}, but policy.js says ${expected}`);
+  // mirrors only the ceilings it needs. Require those declarations rather
+  // than silently skipping a missing mirror or an unrecognized initializer.
+  const requiredMirrors = new Map([
+    ['PLUGIN_MAX_ACTIVE', 'MAX_ACTIVE'], ['MAX_MODELS', 'MAX_MODELS'], ['MAX_TEXT', 'MAX_TEXT'],
+  ]);
+  const mirrored = new Set();
+  for (const [, name, actual] of client.matchAll(/^\s*const\s+(MAX_[A-Z_]+|PLUGIN_MAX_ACTIVE)\s*=\s*(\d+)\s*;/gm)) {
+    if (mirrored.has(name)) fail('limits', `client.js declares ${name} more than once`);
+    mirrored.add(name);
+    const expected = declared.get(requiredMirrors.get(name) ?? name);
+    if (expected === undefined) fail('limits', `client.js declares ${name} with no matching exported ceiling`);
+    else if (actual !== expected) fail('limits', `client.js mirrors ${name} as ${actual}, but the Host says ${expected}`);
+  }
+  for (const name of requiredMirrors.keys()) {
+    if (!mirrored.has(name)) fail('limits', `client.js must declare ${name} as a decimal integer literal`);
   }
   // The panel may not repeat a limit inline.
   for (const match of client.matchAll(/size >= (\d+)/g)) fail('limits', `hardcoded limit in client.js: size >= ${match[1]}`);

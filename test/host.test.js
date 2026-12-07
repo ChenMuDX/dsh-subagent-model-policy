@@ -2202,16 +2202,25 @@ test('PR #4: the snapshot the Host produces passes the panel guard',async()=>{
   const {assertSnapshotShape}=context.module.exports;
 
   const f=fixture();await apply(f.ctx);
-  // A fresh session: the panel reads a snapshot of a session that has not
-  // enabled anything yet.
-  const fresh=f.add('fresh','root');
-  const empty=await f.command({action:'read'},fresh);
-  assert.doesNotThrow(()=>assertSnapshotShape(empty,'fresh'),'the empty snapshot is accepted');
-  // A session with a strategy, a pool and records: the full shape.
-  await f.command({action:'save',expectedRevision:0,policy:f.p});
+  const empty=await f.command({action:'read'});
+  assert.equal(empty.canEdit,true);
+  assert.equal(empty.policy.enabled,false);
+  assert.equal(empty.runs.length,0);
+  assert.doesNotThrow(()=>assertSnapshotShape(empty,f.root.id));
+
   const saved=await f.command({action:'save',expectedRevision:0,policy:f.p});
-  assert.equal(saved.kind,'error');
+  assert.equal(saved.policy?.enabled,true,JSON.stringify(saved));
+  f.setJudge(JSON.stringify(a));
+  const delegated=await f.tools.get('delegate_with_policy').execute(
+    {prompt:'task',description:'snapshot fixture',reason:'contract check'},
+    {agent:f.root,signal:new AbortController().signal},
+  );
   const used=await f.command({action:'read'});
+  assert.ok(used.management.strategies.length>0);
+  assert.ok(used.management.pool.length>0);
+  assert.equal(used.runs.length,1);
+  assert.equal(used.runs[0].id,delegated.subagentId);
+  assert.equal(used.runs[0].requestedModel,a.model);
   assert.doesNotThrow(()=>assertSnapshotShape(used,'root'),'the used snapshot is accepted');
   // Every field the panel reads must be present in the Host snapshot.
   const read=['sessionId','revision','canEdit','preview','policy','effective','candidates','host','scope','management','defaultSetting','runs','diagnostics','coverage'];
@@ -2220,37 +2229,62 @@ test('PR #4: the snapshot the Host produces passes the panel guard',async()=>{
   assert.throws(()=>assertSnapshotShape(used,'other'),(error)=>error.code==='staleResponse');
 });
 
-test('PR #4: every declared command action is dispatched and accepts its own field',async()=>{
-  // The action set is read from the source because the Host does not export it.
-  // The assertion is behavioural: every declared action reaches a branch, and
-  // every action that reaches a branch is declared.
+test('PR #4: every declared command action accepts its own fields and rejects the extra field',async()=>{
+  const draft={name:'Fixed',type:'fixed',models:[a],fixedProvider:'p',fixedModel:'a',strategyText:''};
+  const noWorkspace=/宿主未提供工作区服务，项目级不可用/;
+  const missing=/策略不存在：missing/;
+  // A numeric outcome is the expected snapshot revision; a regex is a specific business refusal.
+  const cases={
+    read:[{},0],
+    save:[{},1], // the fixture supplies the legacy policy below
+    reset:[{},1],
+    'strategy.save':[{strategy:draft},/引用的模型不在会话池/],
+    'strategy.enable':[{id:'missing'},missing],
+    'strategy.delete':[{id:'missing'},missing],
+    'strategy.close':[{},/当前没有启用中的策略/],
+    'pool.save':[{pool:[]},1],
+    'pool.note':[{...a,purpose:'test',note:''},1],
+    'pool.sync':[{},0],
+    'pool.preset':[b,/该模型没有匹配的默认能力卡/],
+    'pool.preview':[{pool:[]},{narrowed:[],blocked:[]}],
+    'limits.save':[{limits:{maxDepth:1,maxActive:1}},1],
+    'scope.save':[{scope:'project',id:'missing'},noWorkspace],
+    'scope.pick':[{scope:'project',id:'missing'},noWorkspace],
+    'scope.effective':[{effective:'project'},noWorkspace],
+    'plugin.toggle':[{pluginOn:false},1],
+    'strategy.default':[{expectedDefaultRevision:0,id:'missing'},missing],
+    'default.clear':[{expectedDefaultRevision:0},0],
+  };
+
+  // Keep the cases exhaustive without adding an export to the Host's public entry point.
   const source=readFileSync(new URL('../index.js',import.meta.url),'utf8');
-  const actionsBlock=/const ACTIONS = new Set\(\[([\s\S]*?)\]\);/.exec(source)[1];
+  const actionsBlock=/const\s+ACTIONS\s*=\s*new Set\(\[([\s\S]*?)\]\)/.exec(source)?.[1];
+  assert.ok(actionsBlock,'declared action list');
   const declared=[...actionsBlock.matchAll(/'([a-z.]+)'/g)].map((match)=>match[1]);
-  const dispatched=[...source.matchAll(/action==='([a-z.]+)'/g)].map((match)=>match[1]);
-  assert.ok(declared.length>15,`declared actions: ${declared.length}`);
-  assert.ok(dispatched.length>15,`dispatched actions: ${dispatched.length}`);
-  // A branch that no declared action can reach is dead code; a declared action
-  // with no branch would silently do nothing.
-  for(const action of dispatched) assert.ok(declared.includes(action),`dispatched but not declared: ${action}`);
-  for(const action of declared) assert.ok(dispatched.includes(action),`declared but never dispatched: ${action}`);
+  const dispatched=[...source.matchAll(/\baction\s*===\s*'([a-z.]+)'/g)].map((match)=>match[1]);
+  assert.deepEqual(declared.sort(),Object.keys(cases).sort());
+  assert.deepEqual([...new Set(dispatched)].sort(),declared);
 
   const f=fixture();await apply(f.ctx);
-  // Every declared action reaches its branch: it answers with its own refusal
-  // or its own result, never with the unknown-action refusal.
-  for(const action of declared) {
-    const r=await f.command({action});
-    if(r.kind==='error') assert.ok(!/未知 action/.test(r.text),`${action} was refused as unknown`);
-    else assert.notEqual(r.text,'undefined',`${action} reached no branch`);
-  }
-  // An action the Host does not declare is refused, whatever it is called.
   const unknown=await f.command({action:'not.declared'});
   assert.equal(unknown.kind,'error');
   assert.match(unknown.text,/未知 action/);
-  // Every action accepts its own name and refuses a field it does not know.
-  for(const action of declared) {
-    const r=await f.command({action,notAField:1});
-    assert.equal(r.kind,'error',JSON.stringify({action,r}));
-    assert.match(r.text,/未知字段/);
+  for(const [action,[fields,expected]] of Object.entries(cases)) {
+    const sample=fixture();await apply(sample.ctx);
+    const request={action,...(action==='read'?{}:{expectedRevision:0}),...fields};
+    if(action==='save') request.policy=sample.p;
+    const rejected=await sample.command({...request,notAField:1});
+    assert.equal(rejected.kind,'error',action);
+    assert.match(rejected.text,/未知字段：notAField$/,action);
+    const result=await sample.command(request);
+    if(expected instanceof RegExp) {
+      assert.equal(result.kind,'error',action);
+      assert.match(result.text,expected,action);
+    } else if(typeof expected==='number') {
+      assert.equal(result.sessionId,sample.root.id,`${action}: ${JSON.stringify(result)}`);
+      assert.equal(result.revision,expected,action);
+    } else {
+      assert.deepEqual(result,expected,action);
+    }
   }
 });
