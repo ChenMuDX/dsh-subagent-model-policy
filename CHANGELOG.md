@@ -13,6 +13,9 @@
 
 ### Changed
 
+- 宿主兼容区间收紧为 `^0.2.2-rc.1`（原 `>=0.2.2-rc.1` 无上界）：本插件在 DSH `0.2.3-alpha.4` 上实机验证，`0.2.3-alpha.4` 仍命中该区间，而从未验证的 `0.3.x` 及更高次版本不再被声明为支持。运行逻辑与已保存数据不变。
+- Node 底线随宿主抬到 `^24.22.3 || >=26.13.1`（原 `>=24.12.0`）：DSH `0.2.3-alpha.1` 起自身要求 24.22.3 或 26.13.1，旧的 24.12.0 底线已无法启动宿主。
+- `dsh.client.inject` 增补 `@deepseek-ai/dsh-client-ui-renderer`：客户端上下文注入的 `slots` 服务由该包提供（`ui-slots` 自 `0.2.3-alpha.2` 起改为 `immediately` 动态插件包后不再提供此服务），把隐式依赖写明后，精简组合也不会缺少 `slots`。
 - 契约检查的分工成文：能用行为断言表达的契约由行为测试负责，静态自查只作兜底，且只保留运行时看不见的那几项（失败文案语种、上限唯一来源、注入服务是否被使用、版本一致性、卫生规则）。`CONTRIBUTING.md` 与 `docs/TESTING.md` 记录这条分工。
 - 上限集中到单一来源：`policy.js` 导出 `MAX_DEPTH`/`MAX_ACTIVE`/`MAX_MODELS`/`MAX_REASONING_EFFORTS`，`management.js` 由它派生并再导出，`index.js` 与 `client.js` 不再重复字面量；命令与委派工具的请求上限集中在 `index.js` 顶部。
 - 纯函数下沉：`parseJudgeAnswer` 移到 `policy.js` 成为 `readJudgeAnswer`，`reasoningOf` 移到 `management.js` 成为 `readReasoning`（各补单元测试）。
