@@ -4,7 +4,7 @@
 
 [![npm](https://img.shields.io/npm/v/%40lienze%2Fdsh-subagent-model-policy.svg?style=flat-square)](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy) [![npm downloads](https://img.shields.io/npm/dm/%40lienze%2Fdsh-subagent-model-policy.svg?style=flat-square)](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy) [![GitHub](https://img.shields.io/badge/GitHub-ChenMuDX%2Fdsh--subagent--model--policy-blue.svg?style=flat-square&logo=github)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![GitHub stars](https://img.shields.io/github/stars/ChenMuDX/dsh-subagent-model-policy.svg?style=flat-square)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE) [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/chenmudx/dsh-subagent-model-policy)
 
-作者：lez · DeepSeek Harness `>=0.2.2-rc.1` · Node `>=24.12.0`。
+作者：lez · DeepSeek Harness `^0.2.2-rc.1`（已实机验证 `0.2.2-rc.1` ～ `0.2.3-alpha.4`）· Node `^24.22.3 || >=26.13.1`。
 
 > **0.5.1 更新要点**：
 > - **更清楚的生效状态**：首页用描边与「生效中」标明当前决定层，策略名后显示模型 ID；点击策略名可直接编辑。策略池区分「生效中」「已选用」和未选用。
