@@ -8,7 +8,7 @@ import {
   defaultFromStrategy, importDefault, validateStrategyRefs, validateForUse, validateDefaultRefs,
   assertPoolAdditions, assertStrategyNameFree, stalePoolRefs, strategyNeedsAdjust,
   sameStrategyContent, sameSnapshotContent, limitsConflict, defaultConflict, refreshSnapshotInfo,
-  readReasoning, noReasoning,
+  readReasoning, noReasoning, assertHostActive,
   recomputeActiveAfterPoolSave, applyPoolRemovalOutcome, poolRemovalImpactCounts, poolImpactPreview,
   pruneLibraryToPool, pruneStrategyToPool, usableStrategy,
   resolveProjectScope, isUnderDirectory, readProjectRecord,
@@ -672,4 +672,40 @@ test('readReasoning: Host metadata is normalized, never guessed',()=>{
   assert.deepEqual(readReasoning({reasoning:{efforts:[{id:'medium'},{id:'  '}]}}).efforts,[{id:'medium',name:'medium'}]);
   // A duplicated id is kept once.
   assert.equal(readReasoning({reasoning:{efforts:[{id:'a',name:'A'},{id:'a',name:'B'}]}}).efforts.length,1);
+});
+
+test('PR #4: the removed ceiling and host-capacity arguments never widened a gate',()=>{
+  // The depth bound is the plugin's own maximum, not the Host's ceiling. The
+  // `ceiling` argument was removed because nothing read it, so a value that
+  // would loosen the bound must still be ignored.
+  const base={authorized:[a,b],available:[a,b],hostActiveKnown:true};
+  assert.throws(()=>validateForUse(strategy(),pool(a),{maxDepth:33,maxActive:2},{...base,ceiling:9999}),/无效/);
+  assert.throws(()=>validateForUse(strategy(),pool(a),{maxDepth:33,maxActive:2},{...base,hostActive:9999}),/无效/);
+  // The deepest accepted value is still the plugin's own maximum.
+  assert.equal(validateForUse(strategy(),pool(a),{maxDepth:32,maxActive:2},{...base,ceiling:99}),true);
+  // An unknown Host capacity still refuses: dropping the argument did not turn
+  // "cannot confirm" into "allow".
+  assert.throws(()=>validateForUse(strategy(),pool(a),{maxDepth:1,maxActive:2},{...base,hostActiveKnown:false}),/无法确认宿主/);
+});
+
+test('PR #4: the concurrency bound is the plugin own range, and the Host value never enters it',()=>{
+  // F-66: the saved limits follow the Host and the admission check clamps, so
+  // the saved value is checked against the plugin's own range only.
+  assert.throws(()=>assertHostActive(33,{maxActiveKnown:true}),/并发子智能体数量/);
+  assert.equal(assertHostActive(32,{maxActiveKnown:true}),true);
+  // A Host ceiling of 4 does not tighten this bound; it clamps at admission.
+  assert.equal(assertHostActive(8,{maxActiveKnown:true,maxActive:4}),true);
+  // An unknown capacity still refuses.
+  assert.throws(()=>assertHostActive(8,{maxActiveKnown:false}),/无法确认宿主/);
+});
+
+test('PR #4: the pool gate answers about additions only, and reports success',()=>{
+  const previous=pool(a);
+  // The removed third argument was the enabled strategy's snapshot. The gate
+  // never read it: a removal stays allowed and the answer does not depend on
+  // that snapshot.
+  assert.equal(assertPoolAdditions([],previous,{authorized:[],available:[]}),true);
+  // An addition still needs live authorization and availability.
+  assert.throws(()=>assertPoolAdditions([...previous,b],previous,{authorized:[a],available:[a,b]}),/未获宿主授权/);
+  assert.throws(()=>assertPoolAdditions([...previous,b],previous,{authorized:[a,b],available:[a]}),/当前不可用/);
 });

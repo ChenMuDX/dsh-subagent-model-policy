@@ -2266,3 +2266,49 @@ test('F-52 (2026-11-24): a blank in-pool row and an out-of-pool row show the pre
   const cRow = text.slice(text.indexOf('C p'), text.indexOf('C p') + 300);
   assert.ok(cRow.includes('No ability card yet'), 'a genuinely unmatched candidate keeps the empty label');
 });
+
+test('PR #4: the pool cap is reported at 24 and the 25th candidate is refused', async () => {
+  const routes = Array.from({length: 24}, (_, index) => ({provider: 'p', model: `m${index}`}));
+  const start = snapshot({
+    management: management({pool: routes.map((route) => poolEntry(route)), active: null}),
+    candidates: [...routes.map((route) => candidate(route)), candidate({provider: 'p', model: 'm24'})],
+  });
+  const {harness} = await mount(start);
+  await harness.clickButton('Model pool');
+  assert.ok(harness.text().includes('24 / 25'), 'the draft count shows the saved cap');
+  await harness.checkControl('Model pool: M24', true);
+  // The cap is reported instead of silently ignoring the click.
+  assert.ok(harness.text().includes('The model pool is limited to 24 models.'), 'the cap is reported');
+  assert.equal(harness.control('Model pool: M24').props.checked, false, 'the 25th candidate is not added');
+});
+
+test('PR #4: the empty-pool hint still renders after the two texts were merged', async () => {
+  const {harness} = await mount(snapshot({management: management({pool: []}), candidates: []}));
+  await harness.clickButton('Change');
+  await harness.clickButton('New strategy');
+  // The two identical texts became one key; the sentence itself is unchanged.
+  assert.ok(harness.flatText().includes('The model pool is empty. Add and save models on the model pool page first.'));
+});
+
+test('PR #4: a record without evidenceKind falls back to the legacy evidence field', async () => {
+  const legacy = (id, evidence) => ({id, label: id, status: 'admitted', requestedProvider: 'p', requestedModel: 'a', evidence, strategyId: 's1', strategyName: 'Main', strategyVersion: 1, version: 3, createdAt: 1700000000000});
+  const {harness} = await mount(snapshot({runs: [legacy('c1', 'pending'), legacy('c2', 'request/header')]}));
+  await harness.clickButton('Insights');
+  // An older Host sends only `evidence`. Each legacy value keeps its own
+  // meaning: the fallback is a chain, not one blanket default.
+  assert.ok(harness.flatText().includes('pending (no response yet)'), 'the legacy pending field is read as the pending kind');
+  assert.ok(harness.flatText().includes('request/header (no response yet)'), 'the legacy request field is read as the requested kind');
+  assert.ok(harness.flatText().includes('Not confirmed'), 'a request without an actual response is not shown as one');
+});
+
+test('PR #4: a conflict from an older Host without a code is still recognized', async () => {
+  const {harness} = await mount(snapshot(), {handler: (body) => body.action === 'strategy.save' ? commandError('版本冲突：策略库已在其他位置更新，请刷新后重试') : undefined});
+  await harness.clickButton('Change');
+  await harness.clickButton('Edit strategy: 实现');
+  await harness.setInput('sName', '改名');
+  await harness.clickButton('Save');
+  // The code is the stable fact; the sentence match stays as the fallback for
+  // a Host that does not send one.
+  assert.ok(harness.flatText().includes('Version conflict, not written'));
+  assert.ok(harness.flatText().includes('Your draft'));
+});

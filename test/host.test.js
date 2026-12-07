@@ -47,7 +47,7 @@ function fixture(){
   const fire=async(n,...args)=>{for(const f of events.get(n)??[])await f(...args);};
   const command=async(request,agent=root)=>{const r=await commands.get('subagent-policy').handler({agent,rawInput:JSON.stringify(request),signal:new AbortController().signal});return r.kind==='success'?JSON.parse(r.text):r;};
   const p={...defaults(2,[a,b]),enabled:true,mode:'auto',maxActive:1};
-  return {ctx,tools,contexts,events,live,sessions,root,add,fire,command,p,table,started,setInitiator:v=>{initiator=v;},setChildDescriptor:(id,data)=>descriptors.set(id,[{type:'subagent/descriptor',seq:0,data}]),setRoutes:v=>{hostRoutes=v;},setFrozen:v=>{frozen=v;},setEnabled:v=>{hostEnabled=v;},effects,globalGet:()=>globalValue,setGlobal:v=>{globalValue=structuredClone(v);},failNextPut:()=>{failPut=true;},
+  return {ctx,tools,commands,contexts,events,live,sessions,root,add,fire,command,p,table,started,setInitiator:v=>{initiator=v;},setChildDescriptor:(id,data)=>descriptors.set(id,[{type:'subagent/descriptor',seq:0,data}]),setRoutes:v=>{hostRoutes=v;},setFrozen:v=>{frozen=v;},setEnabled:v=>{hostEnabled=v;},effects,globalGet:()=>globalValue,setGlobal:v=>{globalValue=structuredClone(v);},failNextPut:()=>{failPut=true;},
     setSettings:v=>{if(v==='missing'){settingsPresent=false;settingsThrow=false;return;}if(v==='throw'){settingsPresent=true;settingsThrow=true;return;}settingsPresent=true;settingsThrow=false;settingsDescriptors=Array.isArray(v)?v:[v];},
     setJudge:v=>{judgeAnswer=v;},judgeCalls,
     // F-58: install (or remove) the Host workspace registry and the session cwd.
@@ -2136,4 +2136,55 @@ test('PR #1: modern projection handle takes precedence and preserves evidence id
   const view=await f.command({action:'read'});
   assert.equal(view.runs[0].evidenceKind,'actual');
   assert.equal(view.runs[0].actualModel,'b');
+});
+
+test('PR #4: a stale write answers with the stable conflict code and keeps the stored content',async()=>{
+  const f=fixture();await apply(f.ctx);
+  await f.command({action:'save',expectedRevision:0,policy:f.p});
+  const r=await f.command({action:'save',expectedRevision:0,policy:f.p});
+  assert.equal(r.kind,'error');
+  // The panel reads a stable fact, not a sentence: the answer carries a code.
+  const body=JSON.parse(r.text);
+  assert.equal(body.code,'conflict');
+  assert.ok(typeof body.message==='string'&&body.message.length>0);
+  // The refused write changed nothing.
+  assert.equal((await f.command({action:'read'})).revision,1);
+});
+
+test('PR #4: the routing judge is bounded in the task and in the answer',async()=>{
+  const f=fixture();await apply(f.ctx);
+  await f.command({action:'save',expectedRevision:0,policy:{...f.p,maxActive:2,routingDefault:b}});
+  // The task is cut before it is sent: a long prompt never reaches the model.
+  f.setJudge('{"provider":"p","model":"a"}');
+  const out=await f.tools.get('delegate_with_policy').execute({prompt:'x'.repeat(12000),description:'test',reason:'simple'},{agent:f.root,signal:new AbortController().signal});
+  assert.equal(out.model,'a');
+  const asked=JSON.parse(f.judgeCalls[0].messages[0].content[0].text);
+  assert.equal(asked.task.length,8000);
+  // An answer longer than the read bound is not used: the default model takes over.
+  f.setJudge('{"provider":"p","model":"a"}'+' '.repeat(5000));
+  const fallback=await f.tools.get('delegate_with_policy').execute({prompt:'task2',description:'test2',reason:'simple'},{agent:f.root,signal:new AbortController().signal});
+  assert.equal(fallback.routingSource,'default');
+});
+
+test('PR #4: a cancelled delegation is refused and never reaches the routing model',async()=>{
+  const f=fixture();await apply(f.ctx);
+  await f.command({action:'save',expectedRevision:0,policy:{...f.p,maxActive:2,routingDefault:b}});
+  f.setJudge('{"provider":"p","model":"a"}');
+  const controller=new AbortController();
+  controller.abort();
+  await assert.rejects(f.tools.get('delegate_with_policy').execute({prompt:'task',description:'test',reason:'simple'},{agent:f.root,signal:controller.signal}));
+  // The cancelled call never reached the routing model.
+  assert.equal(f.judgeCalls.length,0);
+});
+
+test('PR #4: a cancelled command is refused before the action runs',async()=>{
+  const f=fixture();await apply(f.ctx);
+  const controller=new AbortController();
+  controller.abort();
+  // The removed `signal` argument of the pool preview was never read: the
+  // command boundary refuses a cancelled call before the action starts, so the
+  // preview cannot answer a cancelled request.
+  const r=await f.commands.get('subagent-policy').handler({agent:f.root,rawInput:JSON.stringify({action:'pool.preview',expectedRevision:0,expectedPoolRevision:0,pool:[]}),signal:controller.signal});
+  assert.equal(r.kind,'error');
+  assert.equal(f.table('policies').get('root'),undefined);
 });
