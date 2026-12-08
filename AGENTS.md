@@ -1,6 +1,6 @@
 # Agent 协作规范
 
-本文件适用于 GitHub `ChenMuDX/dsh-subagent-model-policy`。贡献者和 Agent 从 [贡献指南](CONTRIBUTING.md)、[测试路书](docs/TESTING.md) 与 [发布规范](docs/RELEASE.md) 开始。
+本文件适用于 GitHub `ChenMuDX/dsh-subagent-model-policy`。贡献者和 Agent 从 [贡献指南](CONTRIBUTING.md)、[测试路书](docs/TESTING.md)、[目视基线](test/VISUAL-BASELINE.md) 与 [发布规范](docs/RELEASE.md) 开始。
 
 ## 权责与分支
 
@@ -17,7 +17,22 @@
 
 ## 验证与对外材料
 
-- 改动后至少执行 `npm run check`、相关测试和 `git diff --check`；合入前按 [测试路书](docs/TESTING.md) 执行全量回归，报告通过、失败和跳过。公开用例只用合成数据和夹具，不访问账号、真实模型、个人工作区或发布凭据。
-- 发布模拟只运行夹具和经验证的 stub；CI 不持发布凭据，不触发 npm 发布。真实 Desktop 和实际响应模型回读单独验收：`request/header` 不是实际响应，原型和合成测试不能替代实际 GUI。
+- 改动后至少执行 `npm run check`、`npm run check:contract`、相关测试和 `git diff --check`；合入前按 [测试路书](docs/TESTING.md) 执行全量回归，报告通过、失败和跳过。公开用例只用合成数据和夹具，不访问账号、真实模型、个人工作区或发布凭据。
+- 发布模拟只运行夹具和经验证的 stub；CI 不持发布凭据，不触发 npm 发布。
 - 公开研发树允许测试、文档、脚本；正式源码树和 npm 包各用独立白名单。导出、扫描和实际解包通过前不出包。任何清单扩容须同步导出脚本、测试与发布规范。
 - 不公开真实会话、凭据、本机绝对路径、内部计划或原始证据。测试路书和 PR 说明应从干净 GitHub clone 可复现；真实验证若不能公开，只报告范围和结果，不上传私有原始记录。
+
+## 测试纪律
+
+证据分三层，互不替代，各有记录入口：
+
+| 层 | 证明什么 | 记录在 |
+|---|---|---|
+| 自动化回归 | 行为契约：成功路径、拒绝路径、拒绝后无副作用 | `test/*.test.js`，跑法见 [测试路书](docs/TESTING.md) |
+| 真实界面目视 | 渲染、可读性、对比度、交互可达；原型与合成测试不能替代 | [目视基线](test/VISUAL-BASELINE.md) |
+| 真实响应回读 | 实际由哪个模型响应；`request/header` 不是实际响应 | 洞察页证据，须为 `assistant/message` |
+
+- 改动前查 [目视基线](test/VISUAL-BASELINE.md) 的复验触发条件：命中即复验对应项，未命中不默认要求复验。
+- 补测试按 [测试路书](docs/TESTING.md) 的「按改动定位测试」小节定位。能用行为断言表达的契约写成行为测试，不写静态匹配。
+- 涉及宿主返回值与面板提示的改动，用宿主命令的**实际输出**驱动面板断言；两边各造一份都能通过的数据不算覆盖。
+- 真实界面与真实委派在获授权的独立环境进行，不在生产 profile 上制造场景。目视核对前先确认会话身份：停在新建空会话时的空数据不是缺陷。
