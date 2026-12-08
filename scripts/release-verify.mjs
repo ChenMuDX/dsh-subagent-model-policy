@@ -63,7 +63,8 @@ registry 证据（二选一，缺一不可判定 pass）：
   --automation-enabled <bool>   默认 false；只有显式 true 才可能发布
   --package <file>              待发布 package.json，默认仓库根 package.json
   --source <dev|public>         默认 dev；public 时按当前公开白名单（24 文件）递归检查，
-                                不跟随符号链接/Junction，docs/test/scripts/AGENTS/额外 workflow 一律拒绝
+                                不跟随符号链接/Junction；白名单外文件一律拒绝
+                                （docs 下仅白名单图片允许）
   --expected-integrity <sha512> 可选：期望的 sha512 integrity；没有 --tarball 时直接拒绝
   --json                        输出机器可读结果
   --help                        显示本帮助
@@ -138,7 +139,7 @@ function scanPublicTree(packageDir) {
         if (!PUBLIC_DIRECTORIES.has(relative)) {
           throw namedError(
             'public-tree-extra',
-            '公开副本含白名单外目录（docs/test/scripts/.github 等一律拒绝）',
+            '公开副本含白名单外目录（docs 下仅白名单图片允许，其余一律拒绝）',
             'package',
           );
         }
