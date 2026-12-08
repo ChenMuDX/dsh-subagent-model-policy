@@ -365,10 +365,12 @@ window.__ModuleLoader__.load({
       for (const key of a) if (!b.has(key)) return false;
       return true;
     };
-    // F-59/F-66: what a pool save did to the strategies, read from the two
-    // snapshots. The Host recomputes the effective content in the same write
-    // and marks a strategy whose fixed target left the pool with
-    // `poolRemovalStop`; the panel only reports the names and the outcome.
+    // F-59: what a pool save did to the strategies, read from the two
+    // snapshots. The Host prunes every strategy to the new pool in the same
+    // write, so the removed routes are already gone from `after`: what a
+    // strategy lost is read from `before`. Whether it can still run is the
+    // Host's own `blocked` flag on the row it returned — the panel never
+    // recomputes the outcome and never expects a marker of its own.
     function poolRemovalImpacts(before, after) {
       const none = { affected: [], total: 0 };
       if (!before || !after || !before.management || !after.management) return none;
@@ -376,10 +378,18 @@ window.__ModuleLoader__.load({
       const newKeys = new Set(after.management.pool.map(keyOf));
       const removed = new Set([...oldKeys].filter((key) => !newKeys.has(key)));
       if (!removed.size) return none;
+      const afterById = new Map((after.management.strategies || []).map((row) => [row.id, row]));
       const affected = [];
-      for (const strategy of after.management.strategies || []) {
-        if (!(strategy.models || []).some((route) => removed.has(keyOf(route)))) continue;
-        affected.push({ name: strategy.name, blocked: strategy.poolRemovalStop === true });
+      for (const strategy of before.management.strategies || []) {
+        const refs = [...(strategy.models || [])];
+        // A fixed target is a reference too: it can leave the pool without the
+        // model list carrying it, and the Host then reports the row as blocked.
+        if (strategy.type === 'fixed' && strategy.fixedProvider && strategy.fixedModel) {
+          refs.push({ provider: strategy.fixedProvider, model: strategy.fixedModel });
+        }
+        if (!refs.some((route) => removed.has(keyOf(route)))) continue;
+        const row = afterById.get(strategy.id);
+        affected.push({ name: (row && row.name) || strategy.name, blocked: Boolean(row && row.blocked === true) });
       }
       return { affected, total: affected.length };
     }
@@ -492,9 +502,8 @@ window.__ModuleLoader__.load({
         if (!strategy || typeof strategy.id !== 'string' || typeof strategy.name !== 'string'
           || !['fixed', 'auto', 'inherit'].includes(strategy.type) || !Number.isSafeInteger(strategy.version)
           || !Array.isArray(strategy.models) || !strategy.models.every((route) => route && typeof route.provider === 'string' && typeof route.model === 'string')) throw new Error('bad-snapshot');
-        // F-59: the Host marks a strategy it disabled because its references
-        // left the pool. The field is optional so older Host snapshots stay valid.
-        if (strategy.poolRemovalStop !== undefined && typeof strategy.poolRemovalStop !== 'boolean') throw new Error('bad-snapshot');
+        // F-59: the Host reports a strategy that can no longer run through
+        // `blocked`; the panel reads that flag and nothing else.
         // F-66: a fixed strategy with no usable model cannot run. Optional for
         // older Hosts.
         if (strategy.blocked !== undefined && typeof strategy.blocked !== 'boolean') throw new Error('bad-snapshot');
@@ -670,8 +679,9 @@ window.__ModuleLoader__.load({
                   const key = reset.notice || 'refreshed';
                   if (key === 'poolSaved') {
                     // F-59: a pool save is never blocked by strategy references.
-                    // The Host recomputes the effective content and the panel
-                    // reports the affected strategies by name.
+                    // The Host prunes the strategies and recomputes the
+                    // effective content in the same write; the panel reports
+                    // the affected strategies by name from the two snapshots.
                     const impacts = poolRemovalImpacts(state.snap, snap);
                     notice = impacts.total
                       ? fmt(t('poolSavedAffected'), {

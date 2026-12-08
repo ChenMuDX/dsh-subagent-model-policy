@@ -13,7 +13,7 @@
 | 范围 | 状态 | 依据 |
 |---|---|---|
 | 面板配置 → 注入 → 委派 → 实际响应回读 | 已实现 | `index.js` 的 `delegate_with_policy`、`subagent_policy`；执行证据区分 `assistant/message` 与 `request/header` |
-| 自动化回归 | 通过 | `npm test` 432 项：431 通过、0 失败、1 跳过（跳过项为本机不允许创建符号链接） |
+| 自动化回归 | 通过 | 以本次运行为准，不写死总数，见 [测试路书](TESTING.md)；跳过项取决于环境（Windows 符号链接、缺 Bash 时的动态发布模拟） |
 | 契约自查与语法门禁 | 通过 | `npm run check`、`npm run check:contract` |
 | 宿主兼容声明 | 已对齐 | `engines.dsh: ^0.2.2-rc.1`、`engines.node: ^24.22.3 \|\| >=26.13.1`；已在 DSH `0.2.3-alpha.4` 实机验证 |
 | 真实 GUI 目视验收 | **多项未做** | 见 §3 |
@@ -21,7 +21,7 @@
 
 ## 2. 代码中已实现的功能
 
-以下每项都能在 `main` 的源码与测试中查到对应标记。**「已实现」不等于「已目视验收」。**
+以下每项都能在 `main` 的源码中查到对应标记，多数另有行为测试。**「已实现」不等于「已目视验收」。**
 
 | 编号 | 功能 | 代码位置 | 测试 |
 |---|---|---|---|
@@ -35,7 +35,7 @@
 | F-61 | 工作区共享模型池与能力卡 | `index.js` `pools` 表 | `host.test.js` |
 | F-62 | 恢复某模型的默认能力卡 | `index.js` `pool.preset`、`management.js` `restorePresetCard` | `host.test.js`、`client.test.js` |
 | F-63 | 池外候选也可保存能力卡 | `management.js` 卡片独立集合 | `client.test.js` |
-| F-64 | 看到宿主实时列表不扩大种子会话的授权 | `index.js` `liveRootSession` | — |
+| F-64 | 看到宿主实时列表不扩大种子会话的授权 | `index.js` `liveRootSession` | `host.test.js` |
 | F-66 | 工作区共享策略库 + 会话/项目双指针 + 插件开关 | `index.js` `scope.save` / `scope.pick` / `plugin.toggle` | `host.test.js`（多项） |
 | F-67 | 生效中/已选用/未选用三态视觉区分，首页「停用」 | `client.js` `resultCap` / `chipOn` / `chipPicked` / `stopUse` | `client.test.js`（多项） |
 | F-69 | 释放某一层的选用 | `client.js` 停用动作 | `client.test.js` |

@@ -688,18 +688,61 @@ test('F-56: a new draft pre-fills a typed default name and follows an unrenamed 
   assert.equal(strategyDraftOf(null, withGap).name, '固-4');
 });
 
-test('poolRemovalImpacts reads affected strategy names from the two snapshots', () => {
+test('F-59: poolRemovalImpacts reads the lost references from before and the outcome from after', () => {
   const {poolRemovalImpacts} = pureApi();
   // The helper runs inside the client's vm realm: round-trip the result so the
   // nested arrays compare against host literals.
   const plain = (value) => JSON.parse(JSON.stringify(value));
-  const before = snapshot({management: management({pool: [poolEntry(A), poolEntry(B)]})});
-  const stopped = snapshot({management: management({pool: [poolEntry(A)], strategies: [fixedStrategy(B, {poolRemovalStop: true, blocked: true})], active: null})});
-  assert.deepEqual(plain(poolRemovalImpacts(before, stopped)), {affected: [{name: '实现', blocked: true}], total: 1});
-  const narrowed = snapshot({management: management({pool: [poolEntry(A)], strategies: [autoStrategy([A, B])], active: null})});
+  // The Host prunes every strategy to the new pool in the same write, so the
+  // `after` rows no longer carry the removed route: what a strategy lost is
+  // read from `before`, and whether it can still run is the Host's `blocked`.
+  const before = snapshot({
+    management: management({
+      pool: [poolEntry(A), poolEntry(B)],
+      strategies: [fixedStrategy(A), autoStrategy([A, B])],
+      active: {strategyId: 's1', appliedAt: 1, snapshot: applied(A)},
+    }),
+  });
+  // The fixed target left the pool: the row keeps its place without models and
+  // the Host reports it as blocked.
+  const stopped = snapshot({
+    management: management({
+      pool: [poolEntry(B)],
+      strategies: [
+        fixedStrategy(A, {models: [], fixedProvider: '', fixedModel: '', blocked: true}),
+        autoStrategy([B]),
+      ],
+      active: null,
+    }),
+  });
+  assert.deepEqual(plain(poolRemovalImpacts(before, stopped)), {
+    affected: [{name: '实现', blocked: true}, {name: '自选', blocked: false}], total: 2,
+  });
+  // Only the auto strategy referenced the removed model: it narrowed.
+  const narrowed = snapshot({
+    management: management({
+      pool: [poolEntry(A)],
+      strategies: [fixedStrategy(A), autoStrategy([A])],
+      active: {strategyId: 's1', appliedAt: 1, snapshot: applied(A)},
+    }),
+  });
   assert.deepEqual(plain(poolRemovalImpacts(before, narrowed)), {affected: [{name: '自选', blocked: false}], total: 1});
-  const untouched = snapshot({management: management({pool: [poolEntry(A), poolEntry(B)]})});
+  // Nothing was removed, and a removal no strategy referenced is no impact.
+  const untouched = snapshot({management: management({pool: [poolEntry(A), poolEntry(B)], strategies: [fixedStrategy(A), autoStrategy([A, B])]})});
   assert.deepEqual(plain(poolRemovalImpacts(before, untouched)), {affected: [], total: 0});
+  // A removed model no strategy referenced is no impact at all.
+  const noRefBefore = snapshot({
+    management: management({pool: [poolEntry(A), poolEntry(B)], strategies: [fixedStrategy(A), autoStrategy([A])]}),
+  });
+  const unreferenced = snapshot({
+    management: management({pool: [poolEntry(A)], strategies: [fixedStrategy(A), autoStrategy([A])]}),
+  });
+  assert.deepEqual(plain(poolRemovalImpacts(noRefBefore, unreferenced)), {affected: [], total: 0});
+  // A fixed strategy whose target left the pool while its model list did not
+  // carry it still cannot run: the Host's `blocked` flag is the outcome.
+  const targetOnly = snapshot({management: management({pool: [poolEntry(A), poolEntry(B)], strategies: [fixedStrategy(B, {models: [C], fixedProvider: 'p', fixedModel: 'b', blocked: false})]})});
+  const targetGone = snapshot({management: management({pool: [poolEntry(A)], strategies: [fixedStrategy(B, {models: [C], fixedProvider: '', fixedModel: '', blocked: true})]})});
+  assert.deepEqual(plain(poolRemovalImpacts(targetOnly, targetGone)), {affected: [{name: '实现', blocked: true}], total: 1});
   const missing = poolRemovalImpacts(null, snapshot());
   assert.deepEqual(plain(missing), {affected: [], total: 0});
 });
@@ -1093,9 +1136,11 @@ test('F-67: a status notice clears itself after a moment, a warning stays', asyn
     management: management({pool: [poolEntry(A), poolEntry(B)], strategies: [fixedStrategy(A)], active: {strategyId: 's1', appliedAt: 1, snapshot: applied(A)}}),
     candidates: [candidate(A), candidate(B)],
   });
+  // What the Host really returns: the removed route is pruned from the
+  // strategy in the same write and the row is reported as blocked.
   const saved = snapshot({
     revision: 4,
-    management: management({pool: [poolEntry(B)], strategies: [fixedStrategy(A, {needsAdjust: true, poolRemovalStop: true, blocked: true})], active: null}),
+    management: management({pool: [poolEntry(B)], strategies: [fixedStrategy(A, {models: [], fixedProvider: '', fixedModel: '', blocked: true})], active: null}),
     candidates: [candidate(A), candidate(B)],
   });
   const warn = await mount(start, {handler: (body) => body.action === 'pool.save' ? ok(saved) : undefined});
@@ -1704,11 +1749,11 @@ test('F-59: a pool save is not blocked by a reference of the enabled strategy', 
     management: management({pool: [poolEntry(A), poolEntry(B)], strategies: [fixedStrategy(A)], active: {strategyId: 's1', appliedAt: 1, snapshot: applied(A)}}),
     candidates: [candidate(A), candidate(B)],
   });
-  // The Host recomputes the effective content in the same write: the fixed
-  // target left the pool, so the strategy is disabled and marked.
+  // The Host prunes the strategy in the same write: the row keeps its place
+  // without models, the effective content is cleared and the row is blocked.
   const saved = snapshot({
     revision: 4,
-    management: management({pool: [poolEntry(B)], strategies: [fixedStrategy(A, {needsAdjust: true, poolRemovalStop: true, blocked: true})], active: null}),
+    management: management({pool: [poolEntry(B)], strategies: [fixedStrategy(A, {models: [], fixedProvider: '', fixedModel: '', blocked: true})], active: null}),
     candidates: [candidate(A), candidate(B)],
   });
   const {server, harness} = await mount(start, {handler: (body) => body.action === 'pool.save' ? ok(saved) : undefined});
@@ -1722,19 +1767,48 @@ test('F-59: a pool save is not blocked by a reference of the enabled strategy', 
   assert.ok(!harness.flatText().includes('Cannot save:'), 'the old blocking message is gone');
 });
 
-test('F-59: a pool save without affected strategies keeps the main notice', async () => {
+test('F-59: an auto strategy that lost a reference is reported as narrowed', async () => {
   const start = snapshot({
-    management: management({pool: [poolEntry(A)], strategies: [fixedStrategy(A)], active: {strategyId: 's1', appliedAt: 1, snapshot: applied(A)}}),
+    management: management({
+      pool: [poolEntry(A), poolEntry(B)],
+      strategies: [autoStrategy([A, B])],
+      active: {strategyId: 's2', appliedAt: 1, snapshot: applied(A, {type: 'auto', models: [A, B], fixedProvider: '', fixedModel: ''})},
+    }),
     candidates: [candidate(A), candidate(B)],
   });
+  // The Host keeps the strategy and narrows it to the remaining candidate.
   const saved = snapshot({
     revision: 4,
-    management: management({pool: [poolEntry(A), poolEntry(B)], strategies: [fixedStrategy(A)], active: {strategyId: 's1', appliedAt: 1, snapshot: applied(A)}}),
+    management: management({
+      pool: [poolEntry(A)],
+      strategies: [autoStrategy([A])],
+      active: {strategyId: 's2', appliedAt: 2, snapshot: applied(A, {type: 'auto', models: [A], fixedProvider: '', fixedModel: ''})},
+    }),
     candidates: [candidate(A), candidate(B)],
   });
   const {server, harness} = await mount(start, {handler: (body) => body.action === 'pool.save' ? ok(saved) : undefined});
   await harness.clickButton('Model pool');
-  await harness.checkControl('Model pool: B', true);
+  await harness.checkControl('Model pool: B', false);
+  await harness.clickButton('Save model pool');
+  assert.equal(server.calls.at(-1).body.action, 'pool.save');
+  assert.ok(harness.flatText().includes('Model pool saved: 自选 (narrowed to the remaining candidates).'));
+  assert.ok(harness.banner().props.className.includes('warn'));
+});
+
+test('F-59: a pool save without affected strategies keeps the main notice', async () => {
+  const start = snapshot({
+    management: management({pool: [poolEntry(A), poolEntry(B)], strategies: [fixedStrategy(A)], active: {strategyId: 's1', appliedAt: 1, snapshot: applied(A)}}),
+    candidates: [candidate(A), candidate(B)],
+  });
+  // Only a model no strategy referenced left the pool.
+  const saved = snapshot({
+    revision: 4,
+    management: management({pool: [poolEntry(A)], strategies: [fixedStrategy(A)], active: {strategyId: 's1', appliedAt: 1, snapshot: applied(A)}}),
+    candidates: [candidate(A), candidate(B)],
+  });
+  const {server, harness} = await mount(start, {handler: (body) => body.action === 'pool.save' ? ok(saved) : undefined});
+  await harness.clickButton('Model pool');
+  await harness.checkControl('Model pool: B', false);
   await harness.clickButton('Save model pool');
   assert.equal(server.calls.at(-1).body.action, 'pool.save');
   assert.ok(harness.flatText().includes('Model pool saved.'));

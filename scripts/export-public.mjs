@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * 从开发库导出公开发布副本。
+ * 从公开研发树（GitHub `main`）导出清洗后的发布副本。
  *
- * 单一事实源是开发库：公开仓库与 npm 包都由本脚本按固定清单生成，不手工复制。
- * 脚本只读开发库、只写 --out 指定的目录；不改 package.json、不碰 git。
+ * 单一事实源是公开研发树：发布维护线与 npm 包内容都按本脚本的固定清单生成，
+ * 不手工复制。脚本只读本仓库、只写 --out 指定的目录；不改 package.json、不碰 git。
  *
  * 用法：
  *   node scripts/export-public.mjs                      # 输出到 <仓库>/release/<name>-<version>（已 gitignore）
@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = dirname(HERE);
 
-/** 进入公开副本的文件白名单。开发台账、docs、test、evidence 永不在此出现。 */
+/** 进入公开副本的文件白名单。docs 下只有下列白名单图片会进入公开副本；台账、测试、脚本与内部证据永不在此出现。 */
 export const PUBLIC_FILES = [
   '.editorconfig',
   '.gitattributes',

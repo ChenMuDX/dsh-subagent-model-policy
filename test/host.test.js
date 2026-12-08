@@ -125,7 +125,9 @@ test('outbound check catches route changes after admission',async()=>{const f=fi
 test('host revocation blocks subsequent model requests',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:f.p});const c=f.add('c','root');await f.fire('agent/created',{agent:c,source:'startup'});f.setRoutes([]);assert.throws(()=>f.events.get('llm/stream')[0]({sessionId:'c',...a},()=>[]),/撤销/);});
 test('pending request is not displayed as actual model',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:f.p});const c=f.add('c','root');await f.fire('agent/created',{agent:c,source:'startup'});f.sessions.get('c').evidence={requested:a};let s=await f.command({action:'read'});assert.equal(s.runs[0].actualModel,'');f.sessions.get('c').evidence={requested:a,actual:b};s=await f.command({action:'read'});assert.equal(s.runs[0].actualModel,'b');assert.equal(s.runs[0].evidence,'assistant/message');});
 test('later root policy updates future delegation context but not existing model binding',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:f.p});const c=f.add('c','root');await f.fire('agent/created',{agent:c,source:'startup'});await f.command({action:'save',expectedRevision:1,policy:{...f.p,mode:'fixed',fixedProvider:'p',fixedModel:'b'}});assert.ok(f.contexts[0].text({agent:c}).includes('v2'));assert.deepEqual(f.events.get('llm/stream')[0]({sessionId:'c',...a},()=>['ok']),['ok']);});
-test('custom creation without an explicit route is judged, and refused when no candidate fits',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:f.p});await assert.rejects(f.tools.get('delegate_with_policy').execute({prompt:'task',description:'test',reason:'simple'}, {agent:f.root,signal:new AbortController().signal}),/默认模型/);});
+test('custom creation without an explicit route is judged, and refused when no candidate fits',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:f.p});await assert.rejects(f.tools.get('delegate_with_policy').execute({prompt:'task',description:'test',reason:'simple'}, {agent:f.root,signal:new AbortController().signal}),/默认模型/);
+  assert.equal(f.started.length,0,'a refused delegation starts no activation');
+});
 test('F-54: the judge routes an auto delegation, and the default model only covers a miss',async()=>{
   const f=fixture();await apply(f.ctx);
   const saved=await f.command({action:'save',expectedRevision:0,policy:{...f.p,maxActive:2,routingDefault:b}});
@@ -150,6 +152,7 @@ test('F-54: an answer outside the candidate set never becomes a route',async()=>
   await f.command({action:'save',expectedRevision:0,policy:f.p});
   f.setJudge('{"provider":"p","model":"not-a-candidate"}');
   await assert.rejects(f.tools.get('delegate_with_policy').execute({prompt:'task',description:'test',reason:'simple'},{agent:f.root,signal:new AbortController().signal}),/默认模型/);
+  assert.equal(f.started.length,0,'an answer outside the candidates starts no activation');
   // A fenced answer is still read as the candidate it names.
   f.setJudge('```json\n{"provider":"p","model":"a"}\n```');
   const out=await f.tools.get('delegate_with_policy').execute({prompt:'task',description:'test',reason:'simple'},{agent:f.root,signal:new AbortController().signal});
@@ -168,6 +171,7 @@ test('F-54: a route that loses authorization during the judge call is not used',
   await f.command({action:'save',expectedRevision:0,policy:f.p});
   f.setJudge(()=>{f.setRoutes([b]);return '{"provider":"p","model":"a"}';});
   await assert.rejects(f.tools.get('delegate_with_policy').execute({prompt:'task',description:'test',reason:'simple'},{agent:f.root,signal:new AbortController().signal}),/默认模型/);
+  assert.equal(f.started.length,0,'a route that lost authorization starts no activation');
 });
 test('F-54: the routing decision is recorded on the run',async()=>{
   const f=fixture();await apply(f.ctx);
@@ -378,6 +382,61 @@ test('F-66: the two pointers are checked against their own record versions',asyn
   assert.equal(cleared.kind,undefined,JSON.stringify(cleared));
   assert.equal(cleared.scope.sessionStrategyId,'');
   assert.equal(cleared.effective.source,'project');
+});
+// F-66: a pool write refused by a version conflict must leave the record it
+// would have written exactly as it was: content and version alike.
+test('F-66: a pool write refused by a version conflict changes nothing',async()=>{
+  const f=fixture();
+  f.setSessionCwd(process.cwd());
+  f.setWorkspaces([{id:'w',path:process.cwd(),title:'demo'}]);
+  await apply(f.ctx);
+  const seedPool=[a,b].map(route=>({...route,purpose:'',note:''}));
+  const seeded=await f.command({action:'pool.save',expectedRevision:0,expectedPoolRevision:0,pool:seedPool});
+  assert.equal(seeded.kind,undefined,JSON.stringify(seeded));
+  const storedBefore=f.table('pools').get(workspaceKey('w'));
+  const readBefore=await f.command({action:'read'});
+  assert.equal(readBefore.management.poolRevision,storedBefore.revision);
+  const nextPool=[b].map(route=>({...route,purpose:'',note:''}));
+  // The two numbers must name one version: a panel that mixes them is refused.
+  const mixed=await f.command({action:'pool.save',expectedRevision:storedBefore.revision,
+    expectedPoolRevision:storedBefore.revision-1,pool:nextPool});
+  assert.equal(mixed.kind,'error');
+  assert.equal(JSON.parse(mixed.text).code,'conflict','the answer carries a stable fact, not a sentence');
+  assert.deepEqual(f.table('pools').get(workspaceKey('w')),storedBefore);
+  // A version the shared record already left behind is refused the same way.
+  const stale=await f.command({action:'pool.save',expectedRevision:0,expectedPoolRevision:0,pool:nextPool});
+  assert.equal(stale.kind,'error');
+  assert.equal(JSON.parse(stale.text).code,'conflict');
+  const storedAfter=f.table('pools').get(workspaceKey('w'));
+  assert.equal(storedAfter.revision,storedBefore.revision);
+  assert.deepEqual(storedAfter,storedBefore);
+  const readAfter=await f.command({action:'read'});
+  assert.equal(readAfter.revision,readBefore.revision);
+  assert.equal(readAfter.management.poolRevision,readBefore.management.poolRevision);
+  assert.deepEqual(readAfter.management.pool,readBefore.management.pool);
+  // The very same request is accepted with the current version, so both
+  // refusals above were real write attempts and not a validation shortcut.
+  const accepted=await f.command({action:'pool.save',expectedRevision:storedBefore.revision,
+    expectedPoolRevision:storedBefore.revision,pool:nextPool});
+  assert.equal(accepted.kind,undefined,JSON.stringify(accepted));
+  const storedWritten=f.table('pools').get(workspaceKey('w'));
+  assert.equal(storedWritten.revision,storedBefore.revision+1);
+  assert.deepEqual(storedWritten.pool.map(row=>row.model),['b']);
+  // Outside a workspace the pool lives in the session's own record.
+  const own=fixture();await apply(own.ctx);
+  const ownSeed=await own.command({action:'pool.save',expectedRevision:0,expectedPoolRevision:0,pool:seedPool});
+  assert.equal(ownSeed.kind,undefined,JSON.stringify(ownSeed));
+  const ownBefore=own.table('policies').get('root');
+  const ownStale=await own.command({action:'pool.save',expectedRevision:0,expectedPoolRevision:0,pool:nextPool});
+  assert.equal(ownStale.kind,'error');
+  assert.equal(JSON.parse(ownStale.text).code,'conflict');
+  const ownAfter=own.table('policies').get('root');
+  assert.equal(ownAfter.revision,ownBefore.revision);
+  assert.deepEqual(ownAfter,ownBefore);
+  const ownAccepted=await own.command({action:'pool.save',expectedRevision:ownBefore.revision,
+    expectedPoolRevision:ownBefore.revision,pool:nextPool});
+  assert.equal(ownAccepted.kind,undefined,JSON.stringify(ownAccepted));
+  assert.deepEqual(own.table('policies').get('root').library.pool.map(row=>row.model),['b']);
 });
 test('F-66: without an explicit target the label follows the effective source',async()=>{
   const f=fixture();
@@ -1391,6 +1450,67 @@ test('F-66: an enabled auto strategy narrows when a reference is removed',async(
   assert.deepEqual(s.management.strategies[0].models,[]);
 });
 
+// F-59: the panel reports what a pool save did by comparing the two snapshots
+// the Host really returns. This runs the real Host write and feeds its own
+// before/after snapshots to the panel's helper, so the notice cannot drift
+// from the pruned rows the Host produces.
+function panelPoolImpacts(before,after){
+  const source=readFileSync(new URL('../client.js',import.meta.url),'utf8');
+  const start=source.indexOf('// @lez-pure-start');
+  const end=source.indexOf('// @lez-pure-end');
+  assert.ok(start>0&&end>start,'pure block markers');
+  const context=vm.createContext({module:{exports:{}}});
+  vm.runInContext(source.slice(start,end)+'\nmodule.exports={poolRemovalImpacts};',context);
+  return JSON.parse(JSON.stringify(context.module.exports.poolRemovalImpacts(before,after)));
+}
+async function poolSaveScenario({strategy,enable=true,nextPool}){
+  const f=fixture();await apply(f.ctx);
+  await f.command({action:'limits.save',expectedRevision:0,limits:{maxDepth:1,maxActive:2}});
+  const pool=await f.command({action:'pool.save',expectedRevision:1,pool:[a,b].map(route=>({...route,purpose:'',note:''}))});
+  assert.equal(pool.kind,undefined,JSON.stringify(pool));
+  const saved=await f.command({action:'strategy.save',expectedRevision:2,strategy});
+  assert.equal(saved.kind,undefined,JSON.stringify(saved));
+  const id=saved.management.strategies.find(row=>row.name===strategy.name).id;
+  if(enable){
+    const enabled=await f.command({action:'strategy.enable',expectedRevision:3,id});
+    assert.equal(enabled.kind,undefined,JSON.stringify(enabled));
+  }
+  const before=await f.command({action:'read'});
+  const after=await f.command({action:'pool.save',expectedRevision:enable?4:3,pool:nextPool.map(route=>({...route,purpose:'',note:''}))});
+  assert.equal(after.kind,undefined,JSON.stringify(after));
+  return {before,after};
+}
+
+test('F-59: the panel reads the impact of a pool save from the real Host snapshots',async()=>{
+  // 1. The fixed target left the pool: the Host prunes the row in the same
+  // write (no model, no target, `blocked`) and clears the effective content.
+  const stopped=await poolSaveScenario({
+    strategy:{name:'S',type:'fixed',models:[a],fixedProvider:'p',fixedModel:'a',strategyText:''},
+    nextPool:[b],
+  });
+  const stoppedRow=stopped.after.management.strategies[0];
+  assert.deepEqual(stoppedRow.models,[],'the removed route is gone from the after row');
+  assert.equal(stoppedRow.fixedProvider,'');
+  assert.equal(stoppedRow.blocked,true);
+  assert.equal(stoppedRow.poolRemovalStop,undefined,'the Host never writes a disable marker');
+  assert.deepEqual(panelPoolImpacts(stopped.before,stopped.after),{affected:[{name:'S',blocked:true}],total:1});
+  // 2. An auto strategy narrows to the remaining candidate.
+  const narrowed=await poolSaveScenario({
+    strategy:{name:'AB',type:'auto',models:[a,b],fixedProvider:'',fixedModel:'',strategyText:''},
+    nextPool:[a],
+  });
+  assert.deepEqual(narrowed.after.management.strategies[0].models.map(row=>row.model),['a']);
+  assert.equal(narrowed.after.management.strategies[0].blocked,false);
+  assert.deepEqual(panelPoolImpacts(narrowed.before,narrowed.after),{affected:[{name:'AB',blocked:false}],total:1});
+  // 3. A removed model no strategy referenced is no impact.
+  const untouched=await poolSaveScenario({
+    strategy:{name:'S',type:'fixed',models:[a],fixedProvider:'p',fixedModel:'a',strategyText:''},
+    nextPool:[a],
+  });
+  assert.equal(untouched.after.management.strategies[0].blocked,false);
+  assert.deepEqual(panelPoolImpacts(untouched.before,untouched.after),{affected:[],total:0});
+});
+
 test('pool.sync revalidates without removing anything and reports pending references',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'limits.save',expectedRevision:0,limits:{maxDepth:1,maxActive:2}});await f.command({action:'pool.save',expectedRevision:1,pool:[{...a,purpose:'',note:''},{...b,purpose:'',note:''}]});const saved=await f.command({action:'strategy.save',expectedRevision:2,strategy:{name:'AB',type:'auto',models:[a,b],fixedProvider:'',fixedModel:'',strategyText:''}});assert.equal(saved.kind,undefined);let s=await f.command({action:'pool.sync',expectedRevision:3});assert.equal(s.revision,3);assert.equal(s.management.pool.length,2);f.setRoutes([a]);s=await f.command({action:'pool.sync',expectedRevision:3});assert.equal(s.kind,undefined);assert.equal(s.revision,3);assert.deepEqual(s.management.pool.map(item=>item.model),['a','b']);assert.deepEqual(s.management.strategies[0].models.map(item=>item.model),['a','b']);assert.equal(s.management.strategies[0].version,1);assert.equal(s.management.strategies[0].needsAdjust,false);assert.equal(s.management.strategies[0].pendingRecovery,true);assert.equal(f.table('policies').get('root').revision,3);const candidates=s.candidates.find(row=>row.model==='b');assert.equal(candidates.authorized,false);f.setRoutes([a,b]);s=await f.command({action:'pool.sync',expectedRevision:3});assert.equal(s.revision,3);assert.equal(s.management.strategies[0].pendingRecovery,false);});
 
 test('pool.sync leaves legacy strategies and policy models untouched',async()=>{const f=fixture();await apply(f.ctx);const legacy={...defaults(2,[a,b]),enabled:false,mode:'fixed',fixedProvider:'p',fixedModel:'a',models:[{...a,scenarios:'',limitations:'',cost:'unknown',speed:'unknown',source:'unverified'},{...b,scenarios:'',limitations:'',cost:'unknown',speed:'unknown',source:'unverified'}],maxDepth:1,maxActive:2};await f.table('policies').put('root',{revision:2,policy:legacy});await apply(f.ctx);const before=await f.command({action:'read'});assert.equal(before.management.explicit,false);await f.command({action:'pool.save',expectedRevision:2,pool:[{...a,purpose:'',note:''},{...b,purpose:'',note:''}]});f.setRoutes([a]);const s=await f.command({action:'pool.sync',expectedRevision:3});assert.equal(s.kind,undefined);assert.equal(s.revision,3);assert.deepEqual(s.management.pool.map(item=>item.model),['a','b']);const strategy=s.management.strategies[0];assert.equal(strategy.type,'fixed');assert.deepEqual(strategy.models.map(item=>item.model),['a','b']);assert.equal(strategy.version,1);assert.equal(strategy.pendingRecovery,true);const stored=f.table('policies').get('root');assert.equal(stored.library.legacyPolicy.models.length,2);});
@@ -1436,7 +1556,9 @@ test('a host ceiling shrink keeps the saved value and the active snapshot usable
   assert.equal(s.policy.enabled,true);
   assert.equal(s.management.active.snapshot.name,'S2');
 });
-test('closing disables the plugin policy but keeps library, runs and existing leases',async()=>{const f=fixture();await apply(f.ctx);const {id}=await setupLibrary(f);await f.command({action:'strategy.enable',expectedRevision:3,id});const child=f.add('c','root');await f.fire('agent/created',{agent:child,source:'startup'});let s=await f.command({action:'close'});assert.equal(s.kind,'error');s=await f.command({action:'strategy.close',expectedRevision:4});assert.equal(s.kind,undefined);assert.equal(s.policy.enabled,false);assert.equal(s.management.strategies.length,1);assert.equal(s.management.limits.maxDepth,1);assert.equal(s.runs.length,1);assert.equal(f.contexts[0].text({agent:f.root}),'');assert.deepEqual(f.events.get('llm/stream')[0]({sessionId:'c',...a},()=>['ok']),['ok']);assert.throws(()=>f.events.get('llm/stream')[0]({sessionId:'c',...b},()=>[]),/授权|偏离/);await assert.rejects(f.tools.get('delegate_with_policy').execute({prompt:'task',description:'test',reason:'simple',...a},{agent:f.root,signal:new AbortController().signal}),/未启用/);});
+test('closing disables the plugin policy but keeps library, runs and existing leases',async()=>{const f=fixture();await apply(f.ctx);const {id}=await setupLibrary(f);await f.command({action:'strategy.enable',expectedRevision:3,id});const child=f.add('c','root');await f.fire('agent/created',{agent:child,source:'startup'});let s=await f.command({action:'close'});assert.equal(s.kind,'error');s=await f.command({action:'strategy.close',expectedRevision:4});assert.equal(s.kind,undefined);assert.equal(s.policy.enabled,false);assert.equal(s.management.strategies.length,1);assert.equal(s.management.limits.maxDepth,1);assert.equal(s.runs.length,1);assert.equal(f.contexts[0].text({agent:f.root}),'');assert.deepEqual(f.events.get('llm/stream')[0]({sessionId:'c',...a},()=>['ok']),['ok']);assert.throws(()=>f.events.get('llm/stream')[0]({sessionId:'c',...b},()=>[]),/授权|偏离/);await assert.rejects(f.tools.get('delegate_with_policy').execute({prompt:'task',description:'test',reason:'simple',...a},{agent:f.root,signal:new AbortController().signal}),/未启用/);
+  assert.equal(f.started.length,0,'a disabled policy starts no activation');
+});
 
 test('active or default-source strategies cannot be deleted',async()=>{
   const f=fixture();await apply(f.ctx);const {id}=await setupLibrary(f);
@@ -2099,12 +2221,14 @@ test('spawn child inheriting the parent route still needs the subset',async()=>{
   await f.command({action:'save',expectedRevision:0,policy:{...f.p,models:[{...f.p.models[1]}]}});
   const c=f.add('c','root');f.setChildDescriptor('c',{provider:'spawn'});
   await assert.rejects(f.fire('agent/created',{agent:c,source:'startup'}),/delegate_with_policy/);
+  assert.equal(f.started.length,0,'a refused admission starts no activation');
 });
 test('fork child that changes the route is still rejected',async()=>{
   const f=fixture();await apply(f.ctx);
   await f.command({action:'save',expectedRevision:0,policy:{...f.p,models:[{...f.p.models[1]}]}});
   const c=f.add('c','root');c.options={provider:'p',model:'c'};f.setChildDescriptor('c',{provider:'fork'});
   await assert.rejects(f.fire('agent/created',{agent:c,source:'startup'}),/delegate_with_policy/);
+  assert.equal(f.started.length,0,'a refused admission starts no activation');
 });
 test('inheriting fork admission still respects local capacity',async()=>{
   const f=fixture();await apply(f.ctx);
@@ -2177,6 +2301,7 @@ test('PR #4: a cancelled delegation is refused and never reaches the routing mod
   await assert.rejects(f.tools.get('delegate_with_policy').execute({prompt:'task',description:'test',reason:'simple'},{agent:f.root,signal:controller.signal}));
   // The cancelled call never reached the routing model.
   assert.equal(f.judgeCalls.length,0);
+  assert.equal(f.started.length,0,'a cancelled delegation starts no activation');
 });
 
 test('PR #4: a cancelled command is refused before the action runs',async()=>{
