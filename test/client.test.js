@@ -10,7 +10,10 @@ function pureApi() {
   assert.ok(start > 0 && end > start, 'pure block markers');
   const block = source.slice(start, end);
   const context = vm.createContext({module: {exports: {}}});
-  vm.runInContext(block + '\nmodule.exports = {keyOf, routeLabel, sameRoute, sameRouteSet, poolRemovalImpacts, isStale, assertSnapshotShape, strategyDraftOf, hostCapacity, repoName};', context);
+  const exported = 'module.exports = {keyOf, routeLabel, sameRoute, sameRouteSet, poolRemovalImpacts, isStale, '
+    + 'assertSnapshotShape, strategyDraftOf, hostCapacity, repoName, templateCandidates, routeUsable, '
+    + 'isTemplateText, TEMPLATE_TEXT, STRATEGY_TEMPLATES};';
+  vm.runInContext(block + '\n' + exported, context);
   return context.module.exports;
 }
 function dictionary(name) {
@@ -113,6 +116,24 @@ function multiSnapshot(over = {}) {
     candidates: [candidate(A), candidate(B), candidate(C)],
     ...over,
   });
+}
+// F-74: an empty strategy library with the given pool and candidates, so the
+// only thing a new-draft test varies is what the pool holds.
+function newDraftSnapshot(pool, candidates) {
+  return snapshot({
+    management: management({strategies: [], pool, active: null}),
+    candidates,
+  });
+}
+// F-74: an empty library offers no strategy to edit, so the session row opens
+// the list and the list opens a new draft.
+async function openNewDraft(harness) {
+  await harness.clickButton('Choose');
+  await harness.clickButton('New strategy');
+}
+// F-74: a save that succeeds, so the submitted body can be read back.
+function saveOk() {
+  return (body) => body.action === 'strategy.save' ? ok(snapshot({revision: 4})) : undefined;
 }
 function ok(value) {
   return {ok: true, value: {result: {kind: 'success', text: JSON.stringify(value)}}};
@@ -2403,4 +2424,224 @@ test('PR #4: a conflict from an older Host without a code is still recognized', 
   // a Host that does not send one.
   assert.ok(harness.flatText().includes('Version conflict, not written'));
   assert.ok(harness.flatText().includes('Your draft'));
+});
+
+test('F-74: a new fixed draft starts empty and refuses to save without a target', async () => {
+  const {server, harness} = await mount(newDraftSnapshot([poolEntry(A), poolEntry(B)], [candidate(A), candidate(B)]));
+  await openNewDraft(harness);
+  assert.equal(harness.value('sName'), 'Fixed-1', 'the typed default name still follows the type');
+  assert.equal(harness.value('sType'), 'fixed');
+  assert.equal(harness.control('Fixed model: A').props.checked, false, 'no target is pre-filled');
+  assert.equal(harness.control('Fixed model: B').props.checked, false);
+  assert.equal(harness.input('sText'), null, 'a fixed draft carries no routing-rules note');
+  assert.ok(harness.flatText().includes(t('fixedTargetHint')), 'the fixed panel says what the target means');
+  await harness.clickButton('Save');
+  assert.ok(harness.flatText().includes(t('errFixed')), 'the empty target is refused, not filled in');
+  assert.equal(server.calls.filter((call) => call.body.action === 'strategy.save').length, 0);
+});
+
+test('F-74: the auto template pre-fills the authorized and available pool routes in pool order', async () => {
+  const {templateCandidates, TEMPLATE_TEXT, STRATEGY_TEMPLATES} = pureApi();
+  assert.equal(TEMPLATE_TEXT, '根据任务所需输入、工具和交付物选择候选；必要条件未满足或未经核实的，不作为合适候选。');
+  assert.deepEqual([...Object.keys(STRATEGY_TEMPLATES)], ['fixed-v1', 'auto-v1'],
+    'the two templates are code constants');
+  assert.deepEqual({...STRATEGY_TEMPLATES['fixed-v1']}, {type: 'fixed', prefill: 'none', text: ''},
+    'fixed-v1 fills nothing');
+  assert.deepEqual({...STRATEGY_TEMPLATES['auto-v1']}, {type: 'auto', prefill: 'pool', text: TEMPLATE_TEXT});
+  // One route of each unavailable kind is left out; the pool order is kept.
+  const pool = [
+    poolEntry(C), poolEntry(A),
+    poolEntry(B, {authorized: false}),
+    poolEntry({provider: 'q', model: 'd'}, {available: false}),
+  ];
+  assert.deepEqual([...templateCandidates(pool)], [key(C), key(A)]);
+  const {harness} = await mount(newDraftSnapshot(pool, [
+    candidate(A), candidate(B), candidate(C), candidate({provider: 'q', model: 'd'}, {available: false}),
+  ]));
+  await openNewDraft(harness);
+  await harness.setInput('sType', 'auto');
+  const options = harness.requireInput('sRoutingDefault').props.children.flat(Infinity).filter(Boolean);
+  assert.deepEqual(options.map((option) => option.props.value), ['', key(C), key(A)],
+    'the offered candidates are the exact routes in pool order');
+  assert.equal(harness.value('sText'), TEMPLATE_TEXT, 'the note starts with the template wording');
+});
+
+test('F-74: same-named models of two providers stay two candidates', async () => {
+  const one = {provider: 'p1', model: 'm'};
+  const two = {provider: 'p2', model: 'm'};
+  const {templateCandidates} = pureApi();
+  const keys = [...templateCandidates([poolEntry(one), poolEntry(two)])];
+  assert.deepEqual(keys, [key(one), key(two)], 'the exact provider/model pairs are kept apart');
+  assert.notEqual(keys[0], keys[1]);
+  const {harness} = await mount(newDraftSnapshot([poolEntry(one), poolEntry(two)], [candidate(one), candidate(two)]));
+  await openNewDraft(harness);
+  await harness.setInput('sType', 'auto');
+  const boxes = harness.hostNodes().filter((node) => node.type === 'input'
+    && String(node.props['aria-label'] || '').startsWith('Candidates: '));
+  assert.equal(boxes.length, 2, 'two candidate rows, one per pair');
+  const options = harness.requireInput('sRoutingDefault').props.children.flat(Infinity).filter(Boolean);
+  assert.deepEqual(options.map((option) => option.props.value), ['', key(one), key(two)],
+    'the panel offers both pairs');
+});
+
+test('F-74: no authorized and available route leaves the auto template empty and explains it', async () => {
+  const {TEMPLATE_TEXT} = pureApi();
+  const pool = [poolEntry(A, {authorized: false}), poolEntry(B, {available: false})];
+  const candidates = [candidate(A, {authorized: false}), candidate(B, {available: false})];
+  const {server, harness} = await mount(newDraftSnapshot(pool, candidates));
+  await openNewDraft(harness);
+  await harness.setInput('sType', 'auto');
+  assert.ok(harness.flatText().includes(t('templateEmpty')), 'the empty template says why nothing was pre-filled');
+  assert.equal(harness.requireInput('sRoutingDefault').props.disabled, true, 'the fallback offers nothing');
+  assert.equal(harness.value('sText'), TEMPLATE_TEXT, 'the note is still the template wording');
+  await harness.clickButton('Save');
+  assert.ok(harness.flatText().includes(t('errModels')), 'the existing candidate error still blocks the save');
+  assert.equal(server.calls.filter((call) => call.body.action === 'strategy.save').length, 0);
+});
+
+test('F-74: editing a saved auto strategy never applies the template', async () => {
+  const strategy = autoStrategy([A, B], {id: 's1', name: '灵-1', strategyText: '旧说明'});
+  const appliedAuto = applied(A, {
+    type: 'auto', models: [A, B], fixedProvider: '', fixedModel: '', strategyText: '旧说明',
+  });
+  const {harness} = await mount(snapshot({
+    management: management({
+      pool: [poolEntry(A), poolEntry(B, {authorized: false})],
+      strategies: [strategy],
+      active: {strategyId: 's1', appliedAt: 1, snapshot: appliedAuto},
+    }),
+    candidates: [candidate(A), candidate(B, {authorized: false})],
+  }));
+  await harness.clickButton('Edit strategy: 灵-1');
+  assert.equal(harness.control('Candidates: A').props.checked, true);
+  assert.equal(harness.control('Candidates: B').props.checked, true, 'the template would drop B; an edit keeps it');
+  assert.equal(harness.value('sText'), '旧说明', 'the stored note is not replaced by the template wording');
+});
+
+test('F-74: switching an auto draft to fixed never turns the first candidate into a target', async () => {
+  const {server, harness} = await mount(newDraftSnapshot([poolEntry(A), poolEntry(B)], [candidate(A), candidate(B)]));
+  await openNewDraft(harness);
+  await harness.setInput('sType', 'auto');
+  assert.equal(harness.control('Candidates: A').props.checked, true);
+  assert.equal(harness.control('Candidates: B').props.checked, true);
+  await harness.setInput('sType', 'fixed');
+  assert.equal(harness.control('Fixed model: A').props.checked, false,
+    'the first candidate is not picked for the user');
+  assert.equal(harness.control('Fixed model: B').props.checked, false);
+  await harness.clickButton('Save');
+  assert.ok(harness.flatText().includes(t('errFixed')), 'the empty target and the empty set are both refused');
+  assert.equal(server.calls.filter((call) => call.body.action === 'strategy.save').length, 0);
+});
+
+test('F-74: a picked target survives a type round trip while an unusable one does not', async () => {
+  const {routeUsable} = pureApi();
+  const start = newDraftSnapshot([poolEntry(A), poolEntry(B)], [candidate(A), candidate(B)]);
+  assert.equal(routeUsable(start, key(B)), true);
+  assert.equal(routeUsable(start, key({provider: 'p', model: 'gone'})), false,
+    'a route outside the pool never becomes a target');
+  const kept = await mount(start);
+  await openNewDraft(kept.harness);
+  await kept.harness.checkControl('Fixed model: B', true);
+  await kept.harness.setInput('sType', 'auto');
+  await kept.harness.setInput('sType', 'fixed');
+  assert.equal(kept.harness.control('Fixed model: B').props.checked, true, 'the picked target comes back');
+  assert.equal(kept.harness.control('Fixed model: A').props.checked, false, 'and it is the only target');
+  // A target the Host stops serving is dropped instead of kept silently.
+  const stale = newDraftSnapshot([poolEntry(A), poolEntry(B, {available: false})],
+    [candidate(A), candidate(B, {available: false})]);
+  assert.equal(routeUsable(stale, key(B)), false);
+  const dropped = await mount(stale);
+  await openNewDraft(dropped.harness);
+  await dropped.harness.checkControl('Fixed model: B', true);
+  await dropped.harness.setInput('sType', 'auto');
+  await dropped.harness.setInput('sType', 'fixed');
+  assert.equal(dropped.harness.control('Fixed model: B').props.checked, false, 'an unusable target is not kept');
+});
+
+test('F-74: the auto template note is cleared on a switch to fixed and a user note is kept', async () => {
+  const {TEMPLATE_TEXT} = pureApi();
+  const start = newDraftSnapshot([poolEntry(A)], [candidate(A)]);
+  const cleared = await mount(start, {handler: saveOk()});
+  await openNewDraft(cleared.harness);
+  await cleared.harness.setInput('sType', 'auto');
+  assert.equal(cleared.harness.value('sText'), TEMPLATE_TEXT);
+  await cleared.harness.setInput('sType', 'fixed');
+  await cleared.harness.checkControl('Fixed model: A', true);
+  await cleared.harness.clickButton('Save');
+  assert.equal(cleared.server.calls.at(-1).body.strategy.strategyText, '',
+    'the template note is not forced onto a fixed strategy');
+  const kept = await mount(start);
+  await openNewDraft(kept.harness);
+  await kept.harness.setInput('sType', 'auto');
+  await kept.harness.setInput('sText', '只使用 A');
+  await kept.harness.setInput('sType', 'fixed');
+  await kept.harness.setInput('sType', 'auto');
+  assert.equal(kept.harness.value('sText'), '只使用 A', 'the user wording survives the round trip');
+});
+
+test('F-74: the template never travels in the strategy body', async () => {
+  const start = newDraftSnapshot([poolEntry(A), poolEntry(B)], [candidate(A), candidate(B)]);
+  const {server, harness} = await mount(start, {handler: saveOk()});
+  await openNewDraft(harness);
+  await harness.checkControl('Fixed model: A', true);
+  await harness.clickButton('Save');
+  const body = server.calls.at(-1).body;
+  assert.equal(body.action, 'strategy.save');
+  assert.deepEqual(Object.keys(body.strategy).sort(),
+    ['fixedModel', 'fixedProvider', 'models', 'name', 'strategyText', 'type'], 'no template field travels');
+  assert.equal(body.strategy.strategyText, '');
+  assert.equal(body.strategy.fixedModel, 'a');
+  assert.deepEqual(body.strategy.models, [A]);
+});
+
+test('F-74: opening, switching and cancelling a new draft sends no write', async () => {
+  const start = newDraftSnapshot([poolEntry(A), poolEntry(B)], [candidate(A), candidate(B)]);
+  const {server, harness} = await mount(start);
+  const before = server.calls.length;
+  await openNewDraft(harness);
+  await harness.setInput('sType', 'auto');
+  await harness.setInput('sType', 'fixed');
+  harness.confirmResult = true;
+  await harness.clickButton('‹ Back to the strategy list');
+  const writes = server.calls.slice(before).filter((call) => call.body.action !== 'read');
+  assert.deepEqual(writes.map((call) => call.body.action), [], 'a template is local state only');
+  assert.ok(harness.flatText().includes('Choose a strategy for this session'), 'the editor closed back to the list');
+});
+
+test('F-74: the auto template pre-fills no fallback and the body carries none', async () => {
+  const {TEMPLATE_TEXT} = pureApi();
+  const start = newDraftSnapshot([poolEntry(A)], [candidate(A)]);
+  const {server, harness} = await mount(start, {handler: saveOk()});
+  await openNewDraft(harness);
+  await harness.setInput('sType', 'auto');
+  assert.equal(harness.value('sRoutingDefault'), '', 'no fallback is pre-filled');
+  assert.ok(harness.flatText().includes(t('routingNone')), 'the empty choice reuses the shared wording');
+  await harness.clickButton('Save');
+  const body = server.calls.at(-1).body;
+  assert.equal(body.strategy.routingDefault, undefined, 'no fallback travels');
+  assert.equal(body.strategy.strategyText, TEMPLATE_TEXT, 'the template note travels as the user-visible rules');
+});
+
+test('F-74: the template candidates stay within the mirrored model ceiling', () => {
+  const {templateCandidates} = pureApi();
+  const max = Number(source.match(/const MAX_MODELS = (\d+);/)[1]);
+  assert.ok(Number.isSafeInteger(max) && max > 0, 'the mirrored ceiling is a decimal integer');
+  const routes = Array.from({length: max}, (_, index) => ({provider: 'p', model: `m${index}`}));
+  const keys = [...templateCandidates(routes.map((route) => poolEntry(route)))];
+  assert.equal(keys.length, max, 'every authorized and available route is offered');
+  assert.ok(keys.length <= max, 'the pool ceiling bounds the template');
+  // The Host caps the pool at the same number, so the one-larger list cannot
+  // come from a real snapshot. The template still reports what it is handed
+  // instead of truncating a list the Host has already bounded.
+  const extra = routes.concat({provider: 'p', model: 'extra'});
+  assert.equal([...templateCandidates(extra.map((route) => poolEntry(route)))].length, max + 1);
+});
+
+test('F-74: the two new dictionary keys carry the confirmed wording', () => {
+  assert.equal(en.fixedTargetHint, 'Only the model you pick is used. When it is unavailable the delegation is refused, '
+    + 'never switched.');
+  assert.equal(zh.fixedTargetHint, '仅使用你选择的固定模型；不可用时拒绝委派，不自动替换。');
+  assert.equal(en.templateEmpty, 'No candidate was pre-filled: the model pool has no model that is both '
+    + 'Host-authorized and available. Check the model pool, or pick a candidate yourself.');
+  assert.equal(zh.templateEmpty, '未预填候选：模型池里没有同时满足宿主授权与可用的模型。请检查模型池，或自行选择候选。');
 });

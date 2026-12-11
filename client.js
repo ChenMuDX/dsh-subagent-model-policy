@@ -46,6 +46,11 @@ window.__ModuleLoader__.load({
       nameLabel: 'Strategy name', namePlaceholder: 'e.g. Implementation default', typeLabel: 'Selection mode', typeFixed: 'Fixed model', typeAuto: 'Agent chooses',
       fixedPanel: 'Fixed model', autoPanel: 'Candidates', poolOnlyHint: 'Only models saved in the model pool can be selected.',
       noPoolEmpty: 'The model pool is empty. Add and save models on the model pool page first.',
+      // F-74: the two built-in templates explain themselves here.
+      fixedTargetHint: 'Only the model you pick is used. When it is unavailable the delegation is refused, '
+        + 'never switched.',
+      templateEmpty: 'No candidate was pre-filled: the model pool has no model that is both Host-authorized '
+        + 'and available. Check the model pool, or pick a candidate yourself.',
       routingLabel: 'Default model when no candidate fits', routingNone: 'No default; refuse the delegation when nothing fits', routingEmpty: 'Select candidates first', routingHint: 'Used only when the routing LLM cannot pick a candidate from the capability cards; leave it unset to refuse such a delegation.',
       textLabel: 'Routing rules', textHint: 'The routing LLM picks a model from the task, the routing rules and the candidates’ capability cards.', textCount: '{count}/{max}',
       saveStrategy: 'Save', discard: 'Discard unsaved changes?',
@@ -135,6 +140,9 @@ window.__ModuleLoader__.load({
       nameLabel: '策略名称', namePlaceholder: '例如：实现默认', typeLabel: '选型方式', typeFixed: '固定模型', typeAuto: '按能力卡自选',
       fixedPanel: '固定模型', autoPanel: '候选模型', poolOnlyHint: '只能选已保存在模型池里的模型。',
       noPoolEmpty: '模型池为空，请先到模型池添加模型。',
+      // F-74: the two built-in templates explain themselves here.
+      fixedTargetHint: '仅使用你选择的固定模型；不可用时拒绝委派，不自动替换。',
+      templateEmpty: '未预填候选：模型池里没有同时满足宿主授权与可用的模型。请检查模型池，或自行选择候选。',
       routingLabel: '没有合适候选时的默认模型', routingNone: '不设默认，无法选出时拒绝委派', routingEmpty: '请先勾选候选模型', routingHint: '仅在路由 LLM 无法从能力卡选出候选时使用；留空则该情况下拒绝委派。',
       textLabel: '路由规则', textHint: '路由 LLM 根据任务、路由规则和已勾候选的能力卡选择模型。', textCount: '{count}/{max}',
       saveStrategy: '保存', discard: '放弃未保存的修改？',
@@ -180,7 +188,7 @@ window.__ModuleLoader__.load({
       candidatesLabel: '候选模型', namePrefixFixed: '固-', namePrefixAuto: '灵-',
       evidenceKindActual: 'assistant/message', evidenceKindRequested: 'request/header（尚无响应）', evidenceKindPending: 'pending（尚无响应）',
       evidenceMismatch: '实际响应模型与请求模型不一致。', evidenceMissing: '尚未观察到实际响应模型。',
-      // F-67：三态用形状、边框与文字标签区分；首页只标「生效中」，「已选用」只出现在策略池列表。
+      // F-67: the three states differ by shape, border and label; the home page marks only the one in effect.
       resultCap: '当前生效', chipOn: '生效中', chipPicked: '已选用', pickedHint: '已选用；点选后由本层决定',
       devTitle: '洞察功能开发中', devStar: '欢迎在 GitHub 点个 Star 支持一下。', devStarLink: '去点 Star',
     };
@@ -417,15 +425,53 @@ window.__ModuleLoader__.load({
       const match = typeof url === 'string' ? url.match(/^https:\/\/github\.com\/([^/?#]+)\/([^/?#]+?)\/?$/) : null;
       return match ? `${match[1]}/${match[2]}` : '';
     }
+    // F-74: the two built-in strategy templates are code constants: no storage,
+    // no Host command and no write when the form opens, previews or is
+    // cancelled. `fixed-v1` fills nothing — the target, the models and the note
+    // stay empty, so the user must name the target. `auto-v1` fills the pool
+    // routes the Host authorizes and serves, leaves the fallback unset and
+    // carries the routing-rules note.
+    const TEMPLATE_TEXT = '根据任务所需输入、工具和交付物选择候选；必要条件未满足或未经核实的，不作为合适候选。';
+    const STRATEGY_TEMPLATES = Object.freeze({
+      'fixed-v1': {type: 'fixed', prefill: 'none', text: ''},
+      'auto-v1': {type: 'auto', prefill: 'pool', text: TEMPLATE_TEXT},
+    });
+    const templateOf = (type) => (type === 'auto' ? STRATEGY_TEMPLATES['auto-v1'] : STRATEGY_TEMPLATES['fixed-v1']);
+    // F-74: the exact routes the auto template offers — authorized AND
+    // available, in pool order, each as an exact provider/model pair, so two
+    // providers' same-named models stay two candidates. The Host caps the pool
+    // at MAX_MODELS, the ceiling the strategy also enforces, so the template
+    // never has to truncate, reorder or merge anything.
+    function templateCandidates(pool) {
+      if (!Array.isArray(pool)) return [];
+      return pool.filter((row) => row && row.authorized === true && row.available === true).map(keyOf);
+    }
+    // F-74: a target survives a type switch only while the Host still keeps it
+    // in the pool and still authorizes and serves it.
+    function routeUsable(snap, key) {
+      if (!key || !snap || !snap.management) return false;
+      if (!(snap.management.pool || []).some((row) => keyOf(row) === key)) return false;
+      const row = (snap.candidates || []).find((item) => keyOf(item) === key);
+      return Boolean(row && row.authorized === true && row.available === true);
+    }
+    // F-74: an untouched auto template note never travels into a fixed
+    // strategy; the user's own wording always does.
+    const isTemplateText = (text) => String(text || '').trim() === TEMPLATE_TEXT;
     function strategyDraftOf(strategy, snap, prefixFor) {
       const type = strategy ? (strategy.type === 'inherit' ? 'fixed' : strategy.type) : 'fixed';
       const allModels = new Set((strategy && strategy.models || []).map(keyOf));
       // A fixed strategy whose target left the pool carries no model and no
       // route: the empty target must not become a phantom ["",""] choice.
-      const fixedRoute = strategy && strategy.type === 'fixed' && strategy.fixedProvider
+      const storedFixed = strategy && strategy.type === 'fixed' && strategy.fixedProvider
         ? keyOf({ provider: strategy.fixedProvider, model: strategy.fixedModel })
-        : (allModels.size ? [...allModels][0] : '');
+        : '';
+      const fixedRoute = storedFixed || (allModels.size ? [...allModels][0] : '');
       const models = type === 'fixed' ? new Set(fixedRoute ? [fixedRoute] : []) : allModels;
+      // F-74: the fixed target the user explicitly chose. A saved fixed
+      // strategy's stored target is such a choice; a new draft, an auto draft
+      // and a converted legacy strategy start without one, so a type switch
+      // never silently turns a candidate into a fixed target.
+      const pickedFixed = storedFixed;
       // F-56: a new draft pre-fills a typed default name (固-N / 灵-N, counted
       // over the strategies of the same type, skipping taken names). Editing an
       // existing strategy never touches its name; `lastAutoName` tracks the
@@ -439,7 +485,7 @@ window.__ModuleLoader__.load({
       }
       // F-54: the fallback route is optional and only lives on auto drafts.
       const routingDefault = type === 'auto' && strategy && strategy.routingDefault ? keyOf(strategy.routingDefault) : '';
-      return { id: strategy && strategy.id ? strategy.id : null, name, type, models, fixedRoute, routingDefault, strategyText: strategy && strategy.strategyText ? strategy.strategyText : '', dirty: false, legacy: Boolean(strategy && strategy.type === 'inherit'), converting: Boolean(strategy && strategy.type === 'inherit'), lastAutoName };
+      return { id: strategy && strategy.id ? strategy.id : null, name, type, models, fixedRoute, pickedFixed, routingDefault, strategyText: strategy && strategy.strategyText ? strategy.strategyText : '', dirty: false, legacy: Boolean(strategy && strategy.type === 'inherit'), converting: Boolean(strategy && strategy.type === 'inherit'), lastAutoName };
     }
     // F-56: next default name for a draft of `type` — same-type count + 1,
     // skipping names that already exist (re-deletion may leave gaps).
@@ -850,16 +896,39 @@ window.__ModuleLoader__.load({
             commit((state) => {
               const draft = state.strategyDraft;
               if (!draft || draft.type === type) return state;
-              const models = new Set(draft.models);
+              // F-74: only a new draft follows the built-in templates; editing a
+              // saved strategy or converting a legacy one keeps its own fields.
+              const templated = !draft.id;
+              const template = templateOf(type);
+              let models = new Set(draft.models);
               let fixedRoute = draft.fixedRoute;
+              let routingDefault = draft.routingDefault || '';
+              let strategyText = draft.strategyText;
               if (type === 'fixed') {
-                if (!fixedRoute || !models.has(fixedRoute)) fixedRoute = models.size ? [...models][0] : '';
-                models.clear();
-                if (fixedRoute) models.add(fixedRoute);
+                // F-74: the panel never picks a model for the user. Only the
+                // target the user picked survives the switch, and only while
+                // the Host still lists, authorizes and serves it; otherwise the
+                // target stays empty and the user chooses again.
+                const picked = draft.pickedFixed || '';
+                fixedRoute = picked && routeUsable(state.snap, picked) ? picked : '';
+                models = new Set(fixedRoute ? [fixedRoute] : []);
+                // F-54: the fallback route belongs to auto drafts only.
+                routingDefault = '';
+                // F-74: the auto template note must not end up on a fixed
+                // strategy; the user's own wording is kept.
+                if (isTemplateText(strategyText)) strategyText = template.text;
+              } else {
+                fixedRoute = '';
+                routingDefault = templated ? '' : routingDefault;
+                if (templated) {
+                  // `prefill: 'pool'` is the only pool-sourced prefill; the
+                  // fixed template fills nothing at all.
+                  const fromPool = template.prefill === 'pool';
+                  const filled = fromPool ? templateCandidates(state.snap && state.snap.management.pool) : [];
+                  models = new Set(filled);
+                  if (!strategyText.trim()) strategyText = template.text;
+                }
               }
-              if (type === 'auto') fixedRoute = '';
-              // F-54: the fallback route belongs to auto drafts only.
-              const routingDefault = type === 'auto' ? (draft.routingDefault || '') : '';
               // F-56: on a new draft the name follows the type switch only while
               // it still equals the last auto-filled default (user has not
               // renamed); an edited or existing strategy keeps its name.
@@ -869,7 +938,7 @@ window.__ModuleLoader__.load({
                 name = defaultStrategyName(type, state.snap, namePrefix);
                 lastAutoName = name;
               }
-              return { ...state, strategyDraft: { ...draft, type, models, fixedRoute, routingDefault, name, lastAutoName, dirty: true, converting: false }, ...(state.error?.fields ? { error: null } : {}) };
+              return { ...state, strategyDraft: { ...draft, type, models, fixedRoute, routingDefault, strategyText, name, lastAutoName, dirty: true, converting: false }, ...(state.error?.fields ? { error: null } : {}) };
             });
           }
           function validateStrategyDraft() {
@@ -1298,7 +1367,9 @@ window.__ModuleLoader__.load({
             };
             const choose = (key, checked, type) => {
               if (type === 'fixed') {
-                commit((state) => state.strategyDraft ? { ...state, strategyDraft: { ...state.strategyDraft, models: new Set([key]), fixedRoute: key, dirty: true }, ...(state.error?.fields ? { error: null } : {}) } : state);
+                // F-74: the picked target is remembered, so a type round trip
+                // keeps exactly this model instead of falling back to a guess.
+                commit((state) => state.strategyDraft ? { ...state, strategyDraft: { ...state.strategyDraft, models: new Set([key]), fixedRoute: key, pickedFixed: key, dirty: true }, ...(state.error?.fields ? { error: null } : {}) } : state);
               } else {
                 commit((state) => {
                   const current = new Set(state.strategyDraft.models);
@@ -1342,7 +1413,15 @@ window.__ModuleLoader__.load({
                 h('fieldset', { id: idFor('sChoice'), tabIndex: -1, 'aria-label': t(draft.type === 'fixed' ? 'fixedPanel' : 'autoPanel'), 'aria-invalid': (errors.fixed || errors.models) ? 'true' : undefined },
                   h('legend', null, draft.type === 'fixed' ? t('fixedPanel') : t('autoPanel')),
                   h('p', { className: 'lezsp-muted' }, t('poolOnlyHint')),
+                  // F-74: the fixed panel says what an empty target means: the
+                  // delegation is refused instead of switching to another model.
+                  draft.type === 'fixed' ? h('p', { className: 'lezsp-muted' }, t('fixedTargetHint')) : null,
                   choiceRows(draft.type) || h('p', { className: 'lezsp-muted' }, t('noPoolEmpty')),
+                  // F-74: an auto draft with no candidate says the pool has
+                  // nothing to offer, instead of blaming the user for a miss.
+                  draft.type === 'auto' && draft.models.size === 0
+                    ? h('p', { className: 'lezsp-warn', role: 'status' }, t('templateEmpty'))
+                    : null,
                   errors.fixed ? h('small', { className: 'lezsp-error' }, errors.fixed) : null,
                   errors.models ? h('small', { className: 'lezsp-error' }, errors.models) : null),
                 draft.type === 'auto' ? h('label', { className: 'lezsp-field', htmlFor: idFor('sText') },
