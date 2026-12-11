@@ -2,9 +2,9 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的结构，版本号遵循 SemVer。
 
-## [Unreleased]
+## [0.5.2]
 
-本节记录公开研发线上尚未发布的用户可见变更；不构成发布，也不改变 npm `latest` 的实际状态。
+本版集中在两件事：让预设能力卡的描述可以直接用来判断「该不该派」，以及给新建策略一套默认配置。发布状态以 npm `latest` 与 Git 标签的实际回读为准，不以本节或版本字段推断。
 
 ### Added
 
