@@ -2,6 +2,43 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的结构，版本号遵循 SemVer。
 
+## [0.5.2]
+
+本版集中在两件事：让预设能力卡的描述可以直接用来判断「该不该派」，以及给新建策略一套默认配置。发布状态以 npm `latest` 与 Git 标签的实际回读为准，不以本节或版本字段推断。
+
+### Added
+
+- **F‑74 策略默认配置**：新建策略时按类型预填一套内置模板。固定模型模板**不预选目标**——目标必须由用户指定，且目标不可用时拒绝委派、不自动替换；Agent 自选模板预填当前模型池里**同时满足宿主授权与可用**的模型作为候选，兜底模型留空（路由选不出候选时拒绝委派），并带上路由规则说明。模板是代码常量：打开表单、预览与取消都零写入，也不改写已保存的策略；编辑既有策略与旧版跟随策略的转换都不套用模板。
+- 面板新增两条说明文案（`fixedTargetHint`、`templateEmpty`），中英词典同键。
+- `scripts/check.mjs`（`npm run check:contract`）：纯 Node、零依赖的契约自查。覆盖那些无法用行为断言表达的契约——`fail()` 文案统一为中文、非 `fail()` 抛错只有内部 marker；`inject` 的每个服务都被使用；上限只在纯模块声明一次、面板镜像值与之一致；版本与文档一致。另含编码、行尾、无 `console`/`TODO`/Tab 等卫生检查。`npm run verify` 现在会先跑它再打包。
+- 跨模块契约的行为断言：宿主产出的快照喂给面板自己的守卫（`test/host.test.js`），把「宿主产出」与「面板可读」两侧钉在一起；命令动作集合、分派分支与字段白名单改为逐个驱动每个声明的动作（`test/host.test.js`）；中英字典键集合与占位符由 `test/client.test.js` 读取两个字典后比较。
+
+### Changed
+
+- **切换策略类型不再静默替用户选模型**：从 Agent 自选切到固定模型时，只有用户此前明确选过、且宿主仍然授权且可用的目标会沿用，否则留空由用户指定；不再自动取候选列表的第一项。
+- **预设能力卡文案精确化**（F‑52 的内容更新，非新特性）：9 张卡的「擅长」改写为可判别的任务入口与预期交付物，「限制」改写为会影响委派的排除条件。原先混在限制里的出处警示（早期 Space Bunny、百炼规格、仅据厂商公开资料）不再保留——它们不是委派条件，而是资料状态；别名、来源链接与匹配行为均未变。
+- `client.js` 里唯一一处中文注释改为英文，与《贡献指南》的「注释用英文」约定对齐。
+- 宿主兼容区间收紧为 `^0.2.2-rc.1`（原 `>=0.2.2-rc.1` 无上界）：本插件在 DSH `0.2.3-alpha.4` 上实机验证，`0.2.3-alpha.4` 仍命中该区间，而从未验证的 `0.3.x` 及更高次版本不再被声明为支持。运行逻辑与已保存数据不变。
+- Node 底线随宿主抬到 `^24.22.3 || >=26.13.1`（原 `>=24.12.0`）：DSH `0.2.3-alpha.1` 起自身要求 24.22.3 或 26.13.1，旧的 24.12.0 底线已无法启动宿主。
+- `dsh.client.inject` 增补 `@deepseek-ai/dsh-client-ui-renderer`：客户端上下文注入的 `slots` 服务由该包提供（`ui-slots` 自 `0.2.3-alpha.2` 起改为 `immediately` 动态插件包后不再提供此服务），把隐式依赖写明后，精简组合也不会缺少 `slots`。
+- 契约检查的分工成文：能用行为断言表达的契约由行为测试负责，静态自查只作兜底，且只保留运行时看不见的那几项（失败文案语种、上限唯一来源、注入服务是否被使用、版本一致性、卫生规则）。`CONTRIBUTING.md` 与 `docs/TESTING.md` 记录这条分工。
+- 上限集中到单一来源：`policy.js` 导出 `MAX_DEPTH`/`MAX_ACTIVE`/`MAX_MODELS`/`MAX_REASONING_EFFORTS`，`management.js` 由它派生并再导出，`index.js` 与 `client.js` 不再重复字面量；命令与委派工具的请求上限集中在 `index.js` 顶部。
+- 纯函数下沉：`parseJudgeAnswer` 移到 `policy.js` 成为 `readJudgeAnswer`，`reasoningOf` 移到 `management.js` 成为 `readReasoning`（各补单元测试）。
+- 命名归一：`validatePoolSave` 改名为 `assertPoolAdditions`（它抛错，属 `assert*` 家族），并去掉它从未读取的第三个参数。
+- 约定成文：`policy.js`、`management.js` 头部写明 `read*`/`validate*`/`assert*`/`resolve*`/`build*`/`apply*` 的语义，注释用英文、用户可见错误用中文、日志用英文，新代码行宽 ≤120。
+- 池与能力卡条目构造统一为 `entryOf()`。
+
+### Removed
+
+- 一个无人引用的导出：`applyPresetOnAdd`。
+- 三个死 i18n 键：`hostLimitBlocked`、`evidenceRequested`、`evidencePending`。
+- 四个未使用参数：`mergedView(base, id)` 的 `id`、`previewPool(…, signal)` 的 `signal`、`validateForUse(…, {ceiling})` 的 `ceiling`、`assertHostActive(…, {maxActive})` 的 `maxActive`。
+
+### Fixed
+
+- 合并文案完全相同的 `noPoolFixed` 与 `noPoolAuto` 为 `noPoolEmpty`；`client.js` 依据 `startsWith` 判断仓库地址而非正则。
+- `assertPoolAdditions` 恢复返回 `true`，与改名前的 `validatePoolSave` 行为一致。
+
 ## [0.5.1]
 
 ### Added

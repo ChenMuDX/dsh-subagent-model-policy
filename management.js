@@ -1,22 +1,29 @@
 // Session-scoped strategy library, model pool, shared limits and new-session
 // default. Pure rules only: no Host access, no storage, no timers.
 //
+// Naming and comment conventions: `read*` parses untrusted input and throws,
+// `validate*` checks and throws, `assert*` checks and throws, `resolve*`/`build*`/
+// `apply*` transform without throwing. Code comments are English, user-facing
+// failures are Chinese (through `fail`), and log lines are English. New code keeps
+// lines at or below 120 characters; existing dense lines are left as they are.
+// The numeric ceilings come from policy.js, never from a second copy here.
+//
 // Storage compatibility: a `policies` record may still be the v1 shape
 // {revision, policy}. Such a record is read as a *legacy* library view and is
 // never rewritten by a read. The first explicit library mutation materializes
 // it, preserving the legacy strategy (including `mode=inherit`) instead of
 // silently converting it to fixed/auto.
-import { defaults, fail, routeKey, sameRoute } from './policy.js';
+import { defaults, fail, routeKey, sameRoute, MAX_DEPTH, MAX_ACTIVE, MAX_MODELS, MAX_REASONING_EFFORTS } from './policy.js';
 
+export { MAX_DEPTH, MAX_ACTIVE, MAX_MODELS };
 export const LIBRARY_VERSION = 1;
-export const MAX_MODELS = 24;
 export const MAX_NAME = 60;
 export const MAX_TEXT = 2000;
 export const MAX_PURPOSE = 500;
 export const MAX_NOTE = 500;
-export const PLUGIN_MAX_ACTIVE = 32;
+export const PLUGIN_MAX_ACTIVE = MAX_ACTIVE;
 export const MAX_SKIPPED = 24;
-// 0.6.0: one cap for the capability-card collection. `readCardEntries` refuses a
+// F-72: one cap for the capability-card collection. `readCardEntries` refuses a
 // record above it, so the writer must refuse the same number — otherwise a card
 // written through `pool.note` for a model outside the pool could push the record
 // past the read limit and make the whole library unreadable.
@@ -312,7 +319,7 @@ function readLimits(raw, field = '会话限制') {
   if (raw === null || raw === undefined) return null;
   if (!isObject(raw)) fail(`${field} 必须是对象`);
   return {
-    maxDepth: intValue(raw.maxDepth, 0, Math.min(32, PLUGIN_MAX_ACTIVE), `${field} 深度`),
+    maxDepth: intValue(raw.maxDepth, 0, Math.min(MAX_DEPTH, PLUGIN_MAX_ACTIVE), `${field} 深度`),
     maxActive: intValue(raw.maxActive, 1, PLUGIN_MAX_ACTIVE, `${field} 并发子智能体数量`),
   };
 }
@@ -414,6 +421,27 @@ export function readPoolEntriesLenient(raw) {
   });
 }
 
+/**
+ * Read the thinking levels the Host reports for one model. Missing or malformed
+ * metadata becomes an explicit empty set: the plugin never guesses a level name
+ * and never assumes a fallback order.
+ */
+export function readReasoning(info) {
+  const raw = info?.reasoning, efforts = [];
+  if (Array.isArray(raw?.efforts)) for (const item of raw.efforts.slice(0, MAX_REASONING_EFFORTS)) {
+    const id = typeof item?.id === 'string' ? item.id.trim() : '';
+    if (!id || id.length > 80) continue;
+    const name = typeof item?.name === 'string' && item.name.trim() ? item.name.trim().slice(0, 80) : id;
+    if (efforts.some((row) => row.id === id)) continue;
+    efforts.push({ id, name });
+  }
+  const wanted = typeof raw?.defaultEffort === 'string' ? raw.defaultEffort.trim() : '';
+  return { efforts, defaultEffort: efforts.some((row) => row.id === wanted) ? wanted : '' };
+}
+
+/** The empty reasoning value a route carries when the Host reports nothing. */
+export const noReasoning = () => ({ efforts: [], defaultEffort: '' });
+
 /** Read one capability card record (F-63: cards may exist outside the pool). */
 export function readCardEntries(raw, field = '能力卡') {
   if (raw === undefined || raw === null) return [];
@@ -463,31 +491,12 @@ export function setCard(library, route, value) {
   if (value.presetVersion) next.presetVersion = value.presetVersion;
   if (existing) Object.assign(existing, next);
   else {
-    // 0.6.0: the writer enforces the same cap the reader enforces, so a write
+    // F-72: the writer enforces the same cap the reader enforces, so a write
     // can never create a record that the next read rejects.
     if (cards.length >= MAX_CARDS) fail(`${'能力卡'}条目已达上限 ${MAX_CARDS}`);
     cards.push(next);
   }
   return next;
-}
-
-/**
- * F-52: fill a newly pooled model with the matched preset when it has no
- * custom content yet. A card the user wrote is never overwritten.
- * Returns the adapted routes.
- */
-export function applyPresetOnAdd(library, addedRoutes, presetIndex) {
-  const adapted = [];
-  for (const route of addedRoutes) {
-    const card = cardOf(library, route);
-    if (card && (card.purpose.trim() || card.note.trim())) continue;
-    if (card && card.source === 'user') continue;
-    const preset = presetIndex?.match(route);
-    if (!preset) continue;
-    setCard(library, route, { purpose: preset.scenarios, note: preset.limitations, source: 'preset', presetVersion: 1 });
-    adapted.push(route);
-  }
-  return adapted;
 }
 
 /**
@@ -846,7 +855,7 @@ export function validateDefaultRefs(strategy, pool, { authorized = null } = {}) 
 }
 
 /** Shared gate for enabling a strategy and for saving the enabled strategy. */
-export function validateForUse(strategy, pool, limits, { authorized, available, ceiling, hostActive = null, hostActiveKnown = false, hostActiveReason }) {
+export function validateForUse(strategy, pool, limits, { authorized, available, hostActiveKnown = false, hostActiveReason }) {
   // F-66: the pool is the single source, so a strategy whose candidates were
   // all removed has nothing left to run with.
   if (!(strategy.models || []).length) fail('策略没有可用模型（引用已从模型池移出）；请先重新指定模型');
@@ -865,11 +874,11 @@ export function validateForUse(strategy, pool, limits, { authorized, available, 
   // takes the lower of the policy and Host ceilings, so a saved limit above the
   // Host ceiling cannot break a delegation and no longer refuses the selection.
   // An unknown Host capacity still refuses: nothing can be verified against.
-  if (limits && (!Number.isSafeInteger(limits.maxDepth) || limits.maxDepth < 0 || limits.maxDepth > 32)) {
+  if (limits && (!Number.isSafeInteger(limits.maxDepth) || limits.maxDepth < 0 || limits.maxDepth > MAX_DEPTH)) {
     fail(`已保存的最大递归深度 ${limits?.maxDepth} 无效`);
   }
   if (limits) {
-    assertHostActive(limits.maxActive, { maxActive: hostActive, maxActiveKnown: hostActiveKnown, maxActiveReason: hostActiveReason });
+    assertHostActive(limits.maxActive, { maxActiveKnown: hostActiveKnown, maxActiveReason: hostActiveReason });
   } else if (!hostActiveKnown) {
     fail(`无法确认宿主并发子智能体数量${hostActiveReason ? `（${hostActiveReason}）` : ''}；已拒绝保存/启用`);
   }
@@ -881,9 +890,9 @@ export function validateForUse(strategy, pool, limits, { authorized, available, 
 
 /**
  * Validate a saved live-child limit against the real Host capacity.
- * Unknown capacity is never treated as 32 or as "no limit".
+ * Unknown capacity is never treated as the maximum or as "no limit".
  */
-export function assertHostActive(maxActive, { maxActive: hostActive = null, maxActiveKnown = false, maxActiveReason } = {}) {
+export function assertHostActive(maxActive, { maxActiveKnown = false, maxActiveReason } = {}) {
   if (!Number.isSafeInteger(maxActive) || maxActive < 1 || maxActive > PLUGIN_MAX_ACTIVE) fail(`并发子智能体数量必须是 1–${PLUGIN_MAX_ACTIVE} 的整数`);
   if (!maxActiveKnown) fail(`无法确认宿主并发子智能体数量${maxActiveReason ? `（${maxActiveReason}）` : ''}；已拒绝保存/启用`);
   // F-66 (0.5.0): limits follow the Host — the admission check clamps to the
@@ -891,21 +900,21 @@ export function assertHostActive(maxActive, { maxActive: hostActive = null, maxA
   return true;
 }
 
-export function limitsConflict(limits, { maxDepth, maxActive = null, activeKnown = Number.isSafeInteger(maxActive) } = {}) {
-  if (!limits) return null;
-  const depthCeiling = Number.isSafeInteger(maxDepth) ? Math.min(32, maxDepth) : 32;
-  const activeCeiling = activeKnown && Number.isSafeInteger(maxActive) ? Math.min(PLUGIN_MAX_ACTIVE, maxActive) : null;
-  const depthOver = limits.maxDepth > depthCeiling;
-  const activeOver = activeCeiling !== null && limits.maxActive > activeCeiling;
-  if (!depthOver && !activeOver) return null;
-  return { depthOver, activeOver, maxDepth, maxActive, activeKnown };
-}
-
 export function defaultConflict(value, ceilings = {}) {
   if (!value) return null;
   const activeKnown = ceilings.maxActiveKnown === true
     || (ceilings.maxActiveKnown === undefined && Number.isSafeInteger(ceilings.maxActive));
   return limitsConflict(value.limits, { ...ceilings, activeKnown });
+}
+
+export function limitsConflict(limits, { maxDepth, maxActive = null, activeKnown = Number.isSafeInteger(maxActive) } = {}) {
+  if (!limits) return null;
+  const depthCeiling = Number.isSafeInteger(maxDepth) ? Math.min(MAX_DEPTH, maxDepth) : MAX_DEPTH;
+  const activeCeiling = activeKnown && Number.isSafeInteger(maxActive) ? Math.min(PLUGIN_MAX_ACTIVE, maxActive) : null;
+  const depthOver = limits.maxDepth > depthCeiling;
+  const activeOver = activeCeiling !== null && limits.maxActive > activeCeiling;
+  if (!depthOver && !activeOver) return null;
+  return { depthOver, activeOver, maxDepth, maxActive, activeKnown };
 }
 
 /** Capture a saved strategy as an independent new-session default. */
@@ -1139,8 +1148,8 @@ export function resolveEntrySource(previous, submitted, matchedCard) {
   return 'user';
 }
 
-/** Pool save validation: additions need live Host authorization/availability. */
-export function validatePoolSave(nextPool, previousPool, activeSnapshot, { authorized, available }) {
+/** Pool save gate: an addition needs live Host authorization and availability. */
+export function assertPoolAdditions(nextPool, previousPool, { authorized, available }) {
   const prevKeys = new Set(previousPool.map(routeKey));
   const auth = new Set((authorized || []).map(routeKey));
   const avail = new Set((available || []).map(routeKey));
