@@ -23,6 +23,7 @@ GitHub `main` 是贡献与源码验证线；`release/<major>.<minor>.x` 是只�
 | tarball SHA-256 | `ed0f79246cf142ce67dfca491ecf7569b2a92a92a1cf9087cd2b77290112d03a` |
 | 包内版本 | `package/package.json` 为 `0.5.2` |
 | 逐文件核对 | 包内 14 个文件与导出副本逐字节一致（0 差异），无 BOM、无 CRLF |
+| 导出与提交对照 | 24 个文件中 22 个与提交内容字节一致；`.gitignore` 与 `package.json` 按导出脚本的既定规则改写（公开树 `.gitignore`、移除引用 `test/`、`scripts/` 的 `scripts` 字段），不是漂移 |
 
 发布时要按第 1～4 步在该版本上重跑全量回归与导出核对，并把 registry 实际回读的 tarball 摘要补记到本节——本地构建摘要不能写成已发布证明。
 
