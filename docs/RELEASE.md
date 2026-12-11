@@ -9,13 +9,17 @@ GitHub `main` 是贡献与源码验证线；`release/<major>.<minor>.x` 是只�
 3. 用正式维护线保存清洗副本，不再手工另改运行时代码；核对清洗提交的树与导出一致。经负责人授权，才可在精确清洗提交上创建新标签与正式 Release；npm 发布另行授权。不能移动已发标签，也不能把公开 `main` 上的测试或 CI 配置带入正式发布树。
 4. 记录公开验证源码 SHA、正式清洗提交 SHA、标签、归一化文件核对结果和 npm tarball 摘要。线上验证分别对照 GitHub 标签指向与 npm registry 下载包。公开 PR 测试没有任何发布授权。
 
-## 0.5.2 本地构建
+## 0.5.2 发布记录
 
-0.5.2 的交付物按上面的流程生成，尚未发布：没有打标签，没有创建 GitHub Release，也没有 `npm publish`。以下数字来自 2026-12-11 的本地构建，可复现、可核对，但**不是 registry 回读结果**。
+GitHub 侧已于 2026-12-11 发布；npm 侧由负责人执行，本节不写未回读的 registry 结论。
 
 | 项 | 值 |
 |---|---|
-| 源码 | 分支 `feat/strategy-default-templates`（提交见 PR #8） |
+| 公开验证源码 | `b4371db`（分支 `feat/strategy-default-templates`，PR #8） |
+| 合并提交 | `227c01d`；其树对象 `755b4c66` 与验证提交的树相同，故全量回归结论适用于发布树 |
+| 清洗提交 | `83f68a2`（`release/0.5.x`，提交信息 `release: 0.5.2`），24 个文件与导出逐文件一致（0 差异） |
+| tag | `v0.5.2`（附注标签，指向 `83f68a2`），不可移动 |
+| GitHub Release | https://github.com/ChenMuDX/dsh-subagent-model-policy/releases/tag/v0.5.2 |
 | 干净导出 | `npm run export:public -- --out <仓库外目录>`，24 个文件，路径/凭据/台账扫描 0 命中 |
 | 导出清单摘要 | `9db032e136f7cbe9ae0ee76f0507fffd68fe39a891d33795a2800a6a39a2166e` |
 | npm 包 | 由导出副本 `npm pack --ignore-scripts` 生成，14 个文件，解包 403.9 kB |
@@ -25,7 +29,7 @@ GitHub `main` 是贡献与源码验证线；`release/<major>.<minor>.x` 是只�
 | 逐文件核对 | 包内 14 个文件与导出副本逐字节一致（0 差异），无 BOM、无 CRLF |
 | 导出与提交对照 | 24 个文件中 22 个与提交内容字节一致；`.gitignore` 与 `package.json` 按导出脚本的既定规则改写（公开树 `.gitignore`、移除引用 `test/`、`scripts/` 的 `scripts` 字段），不是漂移 |
 
-发布时要按第 1～4 步在该版本上重跑全量回归与导出核对，并把 registry 实际回读的 tarball 摘要补记到本节——本地构建摘要不能写成已发布证明。
+上面的 tarball 摘要来自本机构建，**不是 registry 回读**；npm 发布后应以 registry 下载包的摘要补记，工具链不同时归档摘要可能变化，遇差异先逐文件比对。
 
 ## 复验已发布的 0.5.1
 
