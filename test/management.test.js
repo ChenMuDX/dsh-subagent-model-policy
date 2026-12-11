@@ -128,6 +128,62 @@ test('F-52 (2026-11-24): the bundled preset library matches the promoted deepsee
   assert.equal((rawCard.reviewAliases||[]).some(row=>row.value==='deepseek-flash'),false,'the dynamic-id review entry is removed');
 });
 
+// The bundled preset library is the text the routing judge reads to decide
+// which candidate gets a task, so its shape is a routing contract: the card
+// set, the alias count and the wording discriminability are all pinned.
+const presetRaw=()=>JSON.parse(readFileSync(new URL('../presets/capability-cards.json',import.meta.url),'utf8'));
+
+test('F-52: the bundled preset library keeps its nine canonical models and alias counts',()=>{
+  const cards=readPresetCards(presetRaw());
+  // A rename, a drop or an extra card changes which candidate a route
+  // resolves to, so every canonical model is asserted one by one.
+  const expected=['gpt-6.2-astra','gpt-6.2-sol','claude-sonnet-5-5','deepseek-v4.1-flash-1017',
+    'deepseek-v4-pro-0813','minimax-m3.1-flash','qwen3.8-flash','qwen4-max','glm-5.3-flash'];
+  assert.equal(cards.length,9,'the preset library still holds nine cards');
+  for(const model of expected){
+    assert.ok(cards.some(card=>card.canonicalModel===model),`${model} keeps its card`);
+  }
+  // The alias count decides how many channel names reach a card at all.
+  const aliasCounts={'gpt-6.2-astra':2,'gpt-6.2-sol':2,'claude-sonnet-5-5':3,'deepseek-v4.1-flash-1017':4,
+    'deepseek-v4-pro-0813':1,'minimax-m3.1-flash':2,'qwen3.8-flash':2,'qwen4-max':1,'glm-5.3-flash':2};
+  for(const [model,count] of Object.entries(aliasCounts)){
+    const card=cards.find(row=>row.canonicalModel===model);
+    assert.equal(card.aliases.length,count,`${model} keeps ${count} aliases`);
+  }
+});
+
+test('F-52: every preset card carries a non-empty, pairwise distinct scenario and limitation',()=>{
+  const cards=readPresetCards(presetRaw());
+  // The judge reads both fields before delegating: an empty field gives it
+  // nothing to route on and no condition to exclude a candidate with.
+  for(const card of cards){
+    assert.ok(card.scenarios.trim().length>0,`${card.canonicalModel} states a scenario`);
+    assert.ok(card.limitations.trim().length>0,`${card.canonicalModel} states a limitation`);
+    // A one-word shell carries no routing signal; an over-long paragraph is
+    // not usable as a hard exclusion condition.
+    assert.ok(card.scenarios.length>=15 && card.scenarios.length<=120,`${card.canonicalModel} scenario stays within 15..120`);
+    assert.ok(card.limitations.length>=15 && card.limitations.length<=120,`${card.canonicalModel} limitation stays within 15..120`);
+  }
+  // Reusing one sentence across cards leaves two candidates with the same
+  // routing text, which makes them indistinguishable.
+  const scenarios=cards.map(card=>card.scenarios);
+  assert.equal(new Set(scenarios).size,scenarios.length,'each card states its own scenario');
+  const limitations=cards.map(card=>card.limitations);
+  assert.equal(new Set(limitations).size,limitations.length,'each card states its own limitation');
+});
+
+test('F-52: rewriting the preset text does not change how a route resolves to a card',()=>{
+  const raw=presetRaw();
+  const index=buildPresetIndex(readPresetCards(raw));
+  // The deepseek dynamic id and its display name still reach the 1017 card.
+  assert.equal(index.match({provider:'deepseek-official',model:'deepseek-v4.1-flash'})?.canonicalModel,'deepseek-v4.1-flash-1017');
+  assert.equal(index.match({provider:'deepseek-official',model:'DeepSeek-V4.1-Flash'})?.canonicalModel,'deepseek-v4.1-flash-1017');
+  assert.equal(index.match({provider:'deepseek-official',model:'deepseek-flash'})?.canonicalModel,'deepseek-v4.1-flash-1017');
+  // The review-only entry stays out of the matching keys.
+  const rawCard=raw.cards.find(row=>row.canonicalModel==='deepseek-v4.1-flash-1017');
+  assert.equal((rawCard.reviewAliases||[]).some(row=>row.value==='deepseek-flash'),false,'the dynamic-id review entry is removed');
+});
+
 test('F-52: the source marker records preset, user edits and user clears',()=>{
   const card={maker:'m',canonicalModel:'c',scenarios:'S',limitations:'L'};
   // A new empty entry that a card covers is filled from the preset.
