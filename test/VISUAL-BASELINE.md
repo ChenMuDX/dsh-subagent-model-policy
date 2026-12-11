@@ -84,11 +84,12 @@ F‑67 立项时记录的问题是「首页生效行只靠底色，对比约 1.1
 | 变更位置 | 需要复验的内容 |
 |---|---|
 | `client.js` 选用列表、作用域行、首页行 | F‑67 三态标记、首页模型名截断、「停用」入口；F‑55 置顶顺序 |
+| `client.js` 策略新建表单与类型切换 | F‑74 预填结果（固定目标留空、自选候选、兜底留空）、切换类型不静默择首、空候选提示 |
 | `client.js` 模型池页 | F‑57 分组与计数、F‑52 预设卡显示、「重新校验可用性」 |
 | `client.js` `poolRemovalImpacts` | F‑59 三种保存后提示（见 §2.1）：收窄、需重新指定目标、无影响 |
 | `client.js` 洞察页 | 记录列表、展开字段、判定来源行 |
 | `client.js` 样式与主题令牌 | §3 全部对比度数值 |
-| `presets/capability-cards.json`、`management.js` `buildPresetIndex` | F‑52 预设卡命中与「未填写能力卡」显示 |
+| `presets/capability-cards.json`、`management.js` `buildPresetIndex` | F‑52 预设卡命中与「未填写能力卡」显示；**预设文案本身改动时，还要看卡面显示的新文案与「恢复默认能力卡」后的回填结果** |
 | `index.js` `savePool` / `pruneLibraryToPool` / 共享记录读写 | 池保存后的策略状态与提示、共享池版本显示 |
 | `index.js` `saveScope` / `plugin.toggle` | F‑58 两处配置、插件开关 |
 | `policy.js` `executionEvidence` 与证据定义 | 洞察页证据语义与实际响应回读 |

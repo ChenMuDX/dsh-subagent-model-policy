@@ -27,6 +27,7 @@
 |---|---|---|---|
 | F-50 | 候选不可用时标记并沉底，刷新不删除 | `index.js` `pool.sync` | `host.test.js` |
 | F-52 | 预设能力卡随包发布并自动填充空白条目 | `presets/capability-cards.json`、`management.js` `buildPresetIndex` / `resolveEntrySource` | `host.test.js`、`management.test.js`、`client.test.js` |
+| F-74 | 策略默认配置：新建策略按类型预填内置模板（固定目标留空、自选候选取池中已授权且可用者、兜底留空） | `client.js` 纯函数块 `STRATEGY_TEMPLATES`、`strategyDraftOf`、`switchType` | `client.test.js` |
 | F-54 | 路由模块：LLM 按任务、规则与能力卡选模型，选不出用默认模型 | `index.js` `judge` / `autoSelection`；`policy.js` `routingDefault` | `host.test.js`（5 项）、`client.test.js` |
 | F-56 | 新建策略按类型预填默认名（固-N / 灵-N） | `client.js` `namePrefixFixed` / `namePrefixAuto` | `client.test.js` |
 | F-57 | 模型池按 provider 分组 | `client.js` `poolGroupCount`、`.lezsp-pool-group` | `client.test.js` |
@@ -43,6 +44,16 @@
 | F-72 | 宿主契约适配：投影句柄、稳定冲突码、参数先校验 | `index.js` `await ctx.sessionProjections.register` | `host.test.js`、`lifecycle.test.js` |
 | F-73 | 面板文案跟随活动语言，不匹配中文句子 | `client.js`、`index.js` `evidenceKind` | `client.test.js` |
 
+### 2.1 能力卡与策略语义的三条边界
+
+写在这里是因为它们决定了「能力卡文案能保证什么」：
+
+- **能力卡文案是给路由判定器的建议，不是代码强制的能力门禁**。`index.js` 的 `autoSelection` 对候选只复核「精确路由合法 + 发起瞬间已授权 + 可用」，不读 `limitations` 文本；兜底模型同理。文案里的「不选 / 不派」是判定依据，不是宿主拦截。
+- **别名只决定填哪张卡**。`buildPresetIndex` 只按 `route.model` 匹配（`modelId` 优先、显示名回退、同名歧义不命中），不改实际调用的 `provider/model`。
+- **`reviewAliases` 是维护者复核记录，当前不参与匹配**：`readPresetCards` 不搬入该字段，`buildPresetIndex` 也不读它。它保留在预设文件里，用来记录「为什么某个名字只作显示参考」这类裁决。
+
+预设卡文案在 2026-12-11 做过一次精确化（F-52 的内容更新，非新特性）：9 张卡的「擅长」改写为可判别的任务入口与预期交付物，「限制」改写为会影响委派的排除条件，别名与来源链接未动。
+
 ## 3. 还欠什么
 
 ### 3.1 真实 GUI 目视验收（主要欠账）
@@ -54,8 +65,11 @@
 | 项 | 待确认内容 | 复验前置条件 |
 |---|---|---|
 | F-54 | 洞察页的判定来源标注 | 一次不传 provider/model 的真实委派 |
+| F-74 | 新建策略按类型的预填结果、类型切换不静默择首、空候选提示 | 装入含该实现的构建，在真实面板走一遍新建与切换 |
 
 F-52、F-56、F-57、F-58、F-59、F-61、F-66、F-67、F-71 的界面表现已确认（F-56、F-59 在独立受控实例上用本地构建复验，其余见该基线）；F-67 的次要文字浅色对比度 3.42:1 仍低于 AA 4.5:1，是遗留项而非回归。
+
+F-52 的预设卡**文案**在 2026-12-11 精确化：卡片命中、来源标记与「恢复默认能力卡」的行为不变，但面板上显示的文案随之改变，需按[目视基线](../test/VISUAL-BASELINE.md) §5 的对应行复验显示效果。
 
 ### 3.2 实测样本不足
 
