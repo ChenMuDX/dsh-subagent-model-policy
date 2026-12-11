@@ -9,6 +9,23 @@ GitHub `main` 是贡献与源码验证线；`release/<major>.<minor>.x` 是只�
 3. 用正式维护线保存清洗副本，不再手工另改运行时代码；核对清洗提交的树与导出一致。经负责人授权，才可在精确清洗提交上创建新标签与正式 Release；npm 发布另行授权。不能移动已发标签，也不能把公开 `main` 上的测试或 CI 配置带入正式发布树。
 4. 记录公开验证源码 SHA、正式清洗提交 SHA、标签、归一化文件核对结果和 npm tarball 摘要。线上验证分别对照 GitHub 标签指向与 npm registry 下载包。公开 PR 测试没有任何发布授权。
 
+## 0.5.2 本地构建
+
+0.5.2 的交付物按上面的流程生成，尚未发布：没有打标签，没有创建 GitHub Release，也没有 `npm publish`。以下数字来自 2026-12-11 的本地构建，可复现、可核对，但**不是 registry 回读结果**。
+
+| 项 | 值 |
+|---|---|
+| 源码 | 分支 `feat/strategy-default-templates`（提交见 PR #8） |
+| 干净导出 | `npm run export:public -- --out <仓库外目录>`，24 个文件，路径/凭据/台账扫描 0 命中 |
+| 导出清单摘要 | `9db032e136f7cbe9ae0ee76f0507fffd68fe39a891d33795a2800a6a39a2166e` |
+| npm 包 | 由导出副本 `npm pack --ignore-scripts` 生成，14 个文件，解包 403.9 kB |
+| tarball | `lienze-dsh-subagent-model-policy-0.5.2.tgz`，112.7 kB |
+| tarball SHA-256 | `ed0f79246cf142ce67dfca491ecf7569b2a92a92a1cf9087cd2b77290112d03a` |
+| 包内版本 | `package/package.json` 为 `0.5.2` |
+| 逐文件核对 | 包内 14 个文件与导出副本逐字节一致（0 差异），无 BOM、无 CRLF |
+
+发布时要按第 1～4 步在该版本上重跑全量回归与导出核对，并把 registry 实际回读的 tarball 摘要补记到本节——本地构建摘要不能写成已发布证明。
+
 ## 复验已发布的 0.5.1
 
 `v0.5.1` 的正式源码来自 `release/0.5.x`；它早于这次公开主线迁移。迁移 PR 的验证提交是该版公开复验入口：运行测试后重新导出，并按仓库 Git 属性比较文本、按字节比较资源，可核对 24 个发布文件。现有 npm 包有 14 个文件；若重新打包的归档摘要因工具链或换行不同而变化，先逐文件比对，不能把它写成 registry 原包。发布时已核对的 npm 0.5.1 tarball SHA-256 为 `0f5beba5d572968366a963c20dfe8677530b46db6b92a4869305dde8da6b154d`。
