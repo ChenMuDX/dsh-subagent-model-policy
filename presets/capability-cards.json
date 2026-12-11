@@ -7,8 +7,8 @@
       "canonicalModel": "gpt-6.2-astra",
       "displayName": "GPT-6.2 Astra",
       "aliases": [{"kind": "modelId", "value": "gpt-6.2-astra"}, {"kind": "displayName", "value": "GPT-6.2 Astra"}],
-      "scenarios": "复杂的多文件改动、疑难故障定位，以及需要综合代码、截图和文档的方案分析。",
-      "limitations": "接收文本与图像，不接收音视频；官方工具能力不代表当前渠道已开放。",
+      "scenarios": "同一故障横跨多个模块，需对照代码、设计文档或界面截图时，委派其定位根因，列出证据、修改范围和回归检查项。",
+      "limitations": "任务必须直接读取音频或视频时不选；必须读截图或运行验证时，渠道未提供相应输入或工具则不选。",
       "sources": ["https://developers.openai.com/api/docs/models/gpt-6.2-astra.md"]
     },
     {
@@ -16,8 +16,8 @@
       "canonicalModel": "gpt-6.2-sol",
       "displayName": "GPT-6.2 Sol",
       "aliases": [{"kind": "modelId", "value": "gpt-6.2-sol"}, {"kind": "displayName", "value": "GPT-6.2 Sol"}],
-      "scenarios": "日常编码、补测试和小范围重构；适合拆成明确子任务、用工具执行并逐项验收。",
-      "limitations": "不接收音视频；OpenAI API 不接受 reasoning effort 为 none，其他渠道参数以宿主为准。",
+      "scenarios": "改动边界和验收项已明确时，委派其修改指定函数、补回归用例或做局部重构，交付补丁和逐项检查结果。",
+      "limitations": "必须直接读取音视频时不选；任务强制使用 reasoning effort=none 时不走不接受该值的官方 API，其他渠道需核实。",
       "sources": ["https://developers.openai.com/api/docs/models/gpt-6.2-sol.md"]
     },
     {
@@ -25,8 +25,8 @@
       "canonicalModel": "claude-sonnet-5-5",
       "displayName": "Claude Sonnet 5.5",
       "aliases": [{"kind": "modelId", "value": "claude-sonnet-5-5"}, {"kind": "modelId", "value": "anthropic.claude-sonnet-5-5"}, {"kind": "displayName", "value": "Claude Sonnet 5.5"}],
-      "scenarios": "功能实现、跨文件修改、数据分析，以及需要结合截图理解需求并调用工具的任务。",
-      "limitations": "输入为文本与图像；官方接口不接受自定义 temperature、top_p 或 top_k。",
+      "scenarios": "需求由文字和界面示例共同定义时，委派其把需求拆成验收项，修改相关文件，并给出需求与实现的对应关系。",
+      "limitations": "必须直接读取音视频时不选；截图未能传入时不派看图任务；必须自定义 temperature、top_p 或 top_k 时不走不接受这些参数的官方接口。",
       "sources": ["https://platform.claude.com/docs/en/models/sonnet-5-5/overview.md"]
     },
     {
@@ -35,8 +35,8 @@
       "displayName": "DeepSeek V4.1 Flash（1017）",
       "aliases": [{"kind": "modelId", "value": "DeepSeek-V4.1-Flash-1017"}, {"kind": "modelId", "value": "deepseek-v4.1-flash"}, {"kind": "modelId", "value": "DeepSeek-V4.1-Flash"}, {"kind": "modelId", "value": "deepseek-flash"}],
       "reviewAliases": [{"value": "DeepSeek-V4.1-Flash", "note": "宿主对 deepseek-official/deepseek-flash 的显示名；2026-11-24 用户裁决动态 ID 提升后仅作显示参考，不作匹配键。"}],
-      "scenarios": "从需求搭建可运行原型、多步骤编码、用工具验证并迭代实现；有截图时可辅助排查界面问题。",
-      "limitations": "截图须由渠道实际传入；第三方显示名不证明其部署了 1017 版本。",
+      "scenarios": "只有需求、尚无实现时，委派其搭建最小可运行原型，按运行反馈修正，并交付启动步骤和演示用例。",
+      "limitations": "必须使用 1017 快照而渠道未核实版本时不选；截图不能传入时不派看图任务，无执行工具时不派实跑验证。",
       "sources": ["https://api-docs.deepseek.com/zh-cn/news/news261017/", "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/"]
     },
     {
@@ -45,8 +45,8 @@
       "displayName": "DeepSeek V4 Pro（0813）",
       "aliases": [{"kind": "modelId", "value": "DeepSeek-V4-Pro-0813"}],
       "reviewAliases": [{"value": "deepseek-v4-pro", "note": "官方动态 ID；当前资料指向 0813，需核实渠道与快照，不自动匹配。"}],
-      "scenarios": "基于文本的复杂代码分析、跨文件问题定位，以及需要多步推理和工具核查的工程任务。",
-      "limitations": "官方 API 不支持图像理解；截图任务需转换为文本或另选支持图像输入的模型。",
+      "scenarios": "证据由源码、日志和配置文本组成时，委派其沿跨文件调用链定位异常，给出可复核的根因假设与验证步骤。",
+      "limitations": "官方 API 不接收图像理解任务；必须看原图而无等价文本时不选；要求 0813 快照而渠道未证实时不选。",
       "sources": ["https://api-docs.deepseek.com/zh-cn/news/news260813/", "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/"]
     },
     {
@@ -54,8 +54,8 @@
       "canonicalModel": "minimax-m3.1-flash",
       "displayName": "MiniMax M3.1 Flash",
       "aliases": [{"kind": "modelId", "value": "MiniMax-M3.1-Flash"}, {"kind": "displayName", "value": "MiniMax M3.1 Flash"}],
-      "scenarios": "仓库内实现功能、修复缺陷并运行测试；适合交付标准明确的多步骤编码和工具自动化。",
-      "limitations": "图像、视频及思考深度是否可用取决于接入渠道；不要把早期 Space Bunny 当成正式版。",
+      "scenarios": "现有仓库有失败用例或验收脚本时，委派其复现、修改并重跑，交付补丁、执行结果和剩余失败项。",
+      "limitations": "没有执行工具时不派实跑闭环；任务必须读图、读视频或使用指定思考档，而渠道未确认支持时不选。",
       "sources": ["https://www.minimax.io/blog/minimax-m31f", "https://platform.minimax.cn/docs/guides/models-intro.md"]
     },
     {
@@ -63,8 +63,8 @@
       "canonicalModel": "qwen3.8-flash",
       "displayName": "Qwen3.8-Flash",
       "aliases": [{"kind": "modelId", "value": "qwen3.8-flash"}, {"kind": "displayName", "value": "Qwen3.8-Flash"}],
-      "scenarios": "长文档梳理、图表或长视频解读、带图文材料的代码辅助和结构化信息抽取。",
-      "limitations": "输出文本；视频、结构化输出和上下文上限以渠道为准，不把百炼规格套给本地权重。",
+      "scenarios": "从长文档、图表或视频中按给定字段抽取信息，交付文本表格，并标注页码、图号或时间段供复核。",
+      "limitations": "必须输出原生音视频时不选；所需视频输入、上下文容量或接口级结构化输出未获渠道确认时，不派依赖该项的任务。",
       "sources": ["https://www.alibabacloud.com/blog/603503", "https://www.alibabacloud.com/help/zh/model-studio/qwen3-8-flash"]
     },
     {
@@ -72,8 +72,8 @@
       "canonicalModel": "qwen4-max",
       "displayName": "Qwen4-Max",
       "aliases": [{"kind": "displayName", "value": "Qwen4-Max"}],
-      "scenarios": "复杂代码与视觉材料联合分析、图表推理，以及需要长上下文的多步骤任务。",
-      "limitations": "目前仅据厂商公开资料写卡；第三方 API 标识和宿主可用性未核实。",
+      "scenarios": "需把图表、代码和说明文档相互对照时，委派其解释矛盾点，给出引用原材料的分析结论和待验证问题。",
+      "limitations": "渠道模型身份未核实时不派要求指定版本的任务；图像输入或所需上下文容量未确认时，不派依赖该项的分析。",
       "sources": ["https://www.alibabacloud.com/blog/alibaba-unveils-qwen4-max-new-ai-teammate-for-work-creativity-and-discovery_603783"]
     },
     {
@@ -81,8 +81,8 @@
       "canonicalModel": "glm-5.3-flash",
       "displayName": "GLM-5.3-Flash",
       "aliases": [{"kind": "modelId", "value": "glm-5.3-flash"}, {"kind": "displayName", "value": "GLM-5.3-Flash"}],
-      "scenarios": "对照截图实现前端、根据渲染结果定位布局问题，并通过浏览器反馈迭代和验收。",
-      "limitations": "需要渠道实际提供图像与浏览器工具；文本接入不等于具备截图验收能力。",
+      "scenarios": "给定目标截图和页面实现时，委派其列出布局差异、修改前端；要求交互验收时，对照重渲染结果报告已修项和剩余差异。",
+      "limitations": "截图不能传入时不派视觉对照；没有可控浏览器或渲染结果时，不派交互验收，也不把代码检查算作目视通过。",
       "sources": ["https://docs.z.ai/release-notes/new-released.md", "https://docs.z.ai/guides/vlm/glm-5.3-flash"]
     }
   ]
