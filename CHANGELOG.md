@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的结构，版本号遵循 SemVer。
 
+## [0.5.3]
+
+本版修复在 DeepSeek Harness `0.3.0-rc.1` 上委派必定失败的问题。发布状态以 npm `latest` 与 Git 标签的实际回读为准，不以本节或版本字段推断。
+
+### Fixed
+
+- **F‑75 适配 DSH `0.3.0-rc.1` 的本地后端声明**：该版把 `SubagentProvider.prepareContinuable()` 换成 `continuable: true`，旧实现只认方法，导致 `delegate_with_policy` 一律报「此本地后端缺少所需能力」。现同时接受两种声明——`continuable === true` 或存在 `prepareContinuable()`——一份构建同时服务 0.2.x 与 0.3.x；`capabilities.agentOptions` 与 `capabilities.depthLimit` 两代都保留，仍照旧校验。缺少声明、缺少能力或缺提供方时仍在创建子级之前用同一句中文拒绝，不产生任何激活。
+
+### Changed
+
+- 宿主兼容区间放宽为 `^0.2.2-rc.1 || ^0.3.0-rc.1`（原 `^0.2.2-rc.1`）：`0.2.2-rc.1`～`0.2.3-alpha.4` 的验证结论不变，`0.3.0-rc.1` 依据该版宿主自身的 `SubagentProvider` 声明（`continuable?: true`、`capabilities.agentOptions`/`depthLimit`）适配，委派路径尚待实机复验。本次只改委派前的后端能力判定，运行逻辑、存储与已保存策略都不变。
+
 ## [0.5.2]
 
 本版集中在两件事：让预设能力卡的描述可以直接用来判断「该不该派」，以及给新建策略一套默认配置。发布状态以 npm `latest` 与 Git 标签的实际回读为准，不以本节或版本字段推断。
