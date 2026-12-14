@@ -14,6 +14,7 @@ import {
   resolveProjectScope, isUnderDirectory, readProjectRecord,
   readPresetCards, buildPresetIndex, resolveEntrySource,
   MAX_SKIPPED, MAX_CARDS, readCardEntries, setCard,
+  readGlobalStrategy, globalLibraryView,
 } from '../management.js';
 const a={provider:'p',model:'a'}, b={provider:'p',model:'b'}, c={provider:'p',model:'c'};
 const fixedPolicy=(name='S')=>({...defaults(2,[a]),enabled:true,mode:'fixed',fixedProvider:'p',fixedModel:'a'});
@@ -764,4 +765,55 @@ test('PR #4: the pool gate answers about additions only, and reports success',()
   // An addition still needs live authorization and availability.
   assert.throws(()=>assertPoolAdditions([...previous,b],previous,{authorized:[a],available:[a,b]}),/未获宿主授权/);
   assert.throws(()=>assertPoolAdditions([...previous,b],previous,{authorized:[a,b],available:[a]}),/当前不可用/);
+});
+
+// F-76: the global layer carries its own strategy content because the only
+// strategy stores are the per-workspace libraries. These two readers are what
+// the future writer will validate against.
+const globalStored={id:'g1',name:'全局',type:'auto',models:[{provider:'p',model:'a'}],fixedProvider:'',fixedModel:'',strategyText:'按任务选',version:2};
+test('F-76: readGlobalStrategy reads a stored strategy and rejects unusable input', () => {
+  assert.equal(readGlobalStrategy(null),null,'no record means no global layer');
+  assert.equal(readGlobalStrategy(undefined),null);
+  const read=readGlobalStrategy(globalStored);
+  assert.equal(read.name,'全局');
+  assert.equal(read.type,'auto');
+  assert.equal(read.version,2);
+  assert.equal(read.strategyText,'按任务选');
+  assert.equal(read.enabled,true,'enabled defaults to true when the field is absent');
+  assert.equal(readGlobalStrategy({...globalStored,enabled:false}).enabled,false);
+  // A record this build cannot trust must throw rather than half-read, so the
+  // snapshot projection can turn it into "no global layer".
+  assert.throws(()=>readGlobalStrategy('x'),/全局策略/);
+  assert.throws(()=>readGlobalStrategy({...globalStored,type:'bogus'}),/类型无效/);
+  assert.throws(()=>readGlobalStrategy({...globalStored,type:'inherit'}),/跟随类型/);
+  // A legacy-flagged inherit would otherwise pass readStoredStrategy's check and
+  // come back looking like a configured layer; the reader rejects it outright.
+  assert.throws(()=>readGlobalStrategy({...globalStored,type:'inherit',legacy:true}),/跟随类型/);
+  assert.throws(()=>readGlobalStrategy({...globalStored,version:0}),/版本/);
+});
+test('F-76: globalLibraryView projects the Host authorization and refuses unrunnable strategies', () => {
+  const routes=[{provider:'p',model:'a'},{provider:'p',model:'b'}];
+  const view=globalLibraryView(globalStored,routes);
+  assert.ok(view,'an authorized candidate yields a library');
+  assert.equal(view.strategies.length,1);
+  assert.equal(view.strategies[0].name,'全局');
+  assert.equal(view.pool.length,2,'every authorized route becomes a pool entry');
+  assert.equal(view.limits,null,'the global layer borrows the Host limits');
+  assert.equal(view.active.strategyId,'g1');
+  assert.ok(view.active.snapshot,'the active snapshot is captured');
+  // No authorization, no candidates, a pruned candidate, a disabled layer.
+  assert.equal(globalLibraryView(globalStored,[]),null);
+  assert.equal(globalLibraryView({...globalStored,models:[]},routes),null);
+  assert.equal(globalLibraryView({...globalStored,models:[{provider:'p',model:'z'}]},routes),null,'a candidate outside the list cannot run');
+  assert.equal(globalLibraryView({...globalStored,enabled:false},routes),null,'a disabled layer exposes no library');
+  assert.equal(globalLibraryView(null,routes),null);
+  // `inherit` is usable against any pool, so the reader must reject it itself:
+  // a global layer that only follows the parent adds no layer at all.
+  assert.equal(globalLibraryView({...globalStored,type:'inherit'},routes),null,'inherit is never a global layer');
+  assert.equal(globalLibraryView({...globalStored,type:'inherit',enabled:true},routes),null,'enabling cannot rescue inherit');
+  // A fixed target that is not in the authorized list cannot run either.
+  const fixed={...globalStored,type:'fixed',models:[{provider:'p',model:'a'}],fixedProvider:'p',fixedModel:'z'};
+  assert.equal(globalLibraryView(fixed,routes),null,'a target outside the list cannot run');
+  const runnable={...globalStored,type:'fixed',models:[{provider:'p',model:'a'},{provider:'p',model:'b'}],fixedProvider:'p',fixedModel:'b'};
+  assert.ok(globalLibraryView(runnable,routes),'a target inside the list runs');
 });
