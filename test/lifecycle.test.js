@@ -448,7 +448,7 @@ function compareVersions(left, right) {
 
 // Reads only the caret shape this package declares. It does not replace the
 // Host's semver.satisfies(..., {includePrerelease:true}) gate.
-function satisfiesLowerBound(version, range) {
+function satisfiesCaret(version, range) {
   // A caret range's upper bound is exclusive and is itself a zero prerelease,
   // so every prerelease of the next line is excluded along with its release.
   // The line it bounds depends on which field is leftmost non-zero:
@@ -466,12 +466,18 @@ function satisfiesLowerBound(version, range) {
   return compareVersions(candidate, lower) >= 0 && compareVersions(candidate, upper) < 0;
 }
 
+// F-75: engines.dsh now unions two caret lines, so each alternative is tested
+// on its own and the declared range holds when any of them matches.
+function satisfiesLowerBound(version, range) {
+  return range.split(' || ').some((branch) => satisfiesCaret(version, branch.trim()));
+}
+
 test('T4/T5 declaration boundary: DSH 0.2.2-rc.1 and Node 24.22.3 are the declared floors', () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(manifest.engines.dsh, '^0.2.2-rc.1', 'the tested lower bound must not be relaxed');
+  assert.equal(manifest.engines.dsh, '^0.2.2-rc.1 || ^0.3.0-rc.1', 'the tested lower bound must not be relaxed');
   assert.equal(manifest.engines.node, '^24.22.3 || >=26.13.1', 'the Node floor must follow the Host');
 
-  // Declaration check only: no DSH 0.2.0/0.2.1/0.3.0 host and no older Node was executed here.
+  // Declaration check only: no DSH 0.2.0/0.2.1 host and no older Node was executed here.
   assert.equal(satisfiesLowerBound('0.2.0', manifest.engines.dsh), false);
   assert.equal(satisfiesLowerBound('0.2.1', manifest.engines.dsh), false);
   assert.equal(satisfiesLowerBound('0.2.2-alpha.1', manifest.engines.dsh), false);
@@ -481,8 +487,13 @@ test('T4/T5 declaration boundary: DSH 0.2.2-rc.1 and Node 24.22.3 are the declar
   // DSH 0.2.3-alpha.4 is the release this plugin was verified against.
   assert.equal(satisfiesLowerBound('0.2.3-alpha.4', manifest.engines.dsh), true);
   assert.equal(satisfiesLowerBound('0.2.9', manifest.engines.dsh), true);
-  // The caret range is bounded: an unverified minor line must not be claimed.
+  // F-75: the 0.3 line is declared from the release this plugin was verified on.
+  // A caret range covers that line's eventual release, which no run has exercised.
+  assert.equal(satisfiesLowerBound('0.3.0-rc.1', manifest.engines.dsh), true);
+  assert.equal(satisfiesLowerBound('0.3.0-rc.2', manifest.engines.dsh), true);
+  assert.equal(satisfiesLowerBound('0.3.0', manifest.engines.dsh), true);
+  // Each caret stays bounded, and a prerelease below the verified one is excluded.
   assert.equal(satisfiesLowerBound('0.3.0-alpha.1', manifest.engines.dsh), false);
-  assert.equal(satisfiesLowerBound('0.3.0', manifest.engines.dsh), false);
+  assert.equal(satisfiesLowerBound('0.4.0-rc.1', manifest.engines.dsh), false);
   assert.equal(satisfiesLowerBound('1.0.0', manifest.engines.dsh), false);
 });

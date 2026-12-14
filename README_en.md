@@ -4,7 +4,7 @@
 
 [![npm](https://img.shields.io/npm/v/%40lienze%2Fdsh-subagent-model-policy.svg?style=flat-square)](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy) [![npm downloads](https://img.shields.io/npm/dm/%40lienze%2Fdsh-subagent-model-policy.svg?style=flat-square)](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy) [![GitHub](https://img.shields.io/badge/GitHub-ChenMuDX%2Fdsh--subagent--model--policy-blue.svg?style=flat-square&logo=github)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![GitHub stars](https://img.shields.io/github/stars/ChenMuDX/dsh-subagent-model-policy.svg?style=flat-square)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE) [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/chenmudx/dsh-subagent-model-policy)
 
-Author: lez · DeepSeek Harness `^0.2.2-rc.1` (verified on `0.2.2-rc.1` to `0.2.3-alpha.4`) · Node `^24.22.3 || >=26.13.1`.
+Author: lez · DeepSeek Harness `^0.2.2-rc.1 || ^0.3.0-rc.1` (`0.2.2-rc.1` to `0.2.3-alpha.4` verified on a real host; delegation verified on `0.3.0-rc.1`, and the declared range covers `0.3.1-rc.1`) · Node `^24.22.3 || >=26.13.1`.
 
 > **What's new in 0.5.2**:
 > - **New strategies start from a default configuration**: creating one pre-fills a built-in template by type. A fixed model **pre-selects no target** — you name it, and an unavailable target refuses the delegation instead of switching. Agent choice pre-fills the pool's **Host-authorized and available** models as candidates and adds a routing note, and says why when there is no candidate rather than leaving a blank form.

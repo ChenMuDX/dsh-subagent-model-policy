@@ -2159,7 +2159,14 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       exec.signal.throwIfAborted();
       if(p.mode!=='inherit' && !officialRoutes(agent).some(r=>sameRoute(r,route))) fail('宿主授权已变更或当前会话未获得此模型授权');
       const backend=args.context==='fork'?'fork':'spawn', provider=ctx.subagents.getProvider(backend);
-      if(!provider?.prepareContinuable || !provider.capabilities.agentOptions || !provider.capabilities.depthLimit) fail('此本地后端缺少所需能力');
+      // F-75: 0.3.0-rc.1 removed `prepareContinuable()` and declares a local
+      // provider with `continuable: true`; 0.2.x only has the method. Accept
+      // either declaration so one build serves both Hosts. The capability
+      // fields are unchanged in both.
+      const continuable=provider?.continuable===true || typeof provider?.prepareContinuable==='function';
+      const capabilities=provider?.capabilities ?? {};
+      const capable=Boolean(capabilities.agentOptions) && Boolean(capabilities.depthLimit);
+      if(!provider || !continuable || !capable) fail('此本地后端缺少所需能力');
       const selected=await ctx.llm.resolveCallConfig({...route,...args.reasoning_effort===undefined?{}:{reasoningEffort:args.reasoning_effort}},exec.signal);
       exec.signal.throwIfAborted();
       if(closed) fail('插件已卸载');
