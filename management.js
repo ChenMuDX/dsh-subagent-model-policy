@@ -542,6 +542,62 @@ export function restorePresetCard(library, route, presetIndex) {
   return { ...snapshot, sourceId, sourceName, sourceVersion: intValue(value.sourceVersion ?? snapshot.version, 1, Number.MAX_SAFE_INTEGER, '默认来源版本'), limits };
 }
 
+/**
+ * F-76: read the global strategy — the one layer every workspace and every
+ * session outside a workspace falls back to. It carries its own content
+ * because the per-workspace libraries are the only strategy stores and a
+ * global layer cannot point into one of them.
+ */
+export function readGlobalStrategy(raw) {
+  if (raw === null || raw === undefined) return null;
+  if (!isObject(raw)) fail('全局策略数据无效');
+  const strategy = readStoredStrategy(raw, '全局策略');
+  // The reader is also the writer's validation entry point, so it rejects the
+  // follow-parent type outright: `readStoredStrategy` would let a legacy-flagged
+  // inherit through, and a global layer that follows the parent is a no-op that
+  // would still look configured.
+  if (strategy.type === 'inherit') fail('全局策略不能是跟随类型');
+  return { ...strategy, enabled: raw.enabled !== false };
+}
+
+/**
+ * F-76: the library a global strategy runs on. Its candidates are the Host's
+ * live authorization list rather than a workspace pool: the global layer spans
+ * workspaces, so no single pool can own it. Returns null when the strategy
+ * cannot run against what the Host currently authorizes, which the resolution
+ * chain reads as "fall through to the next layer".
+ */
+export function globalLibraryView(strategy, authorizedRoutes) {
+  // `inherit` is always usable against any pool, so it must be rejected here:
+  // a global layer that follows the parent adds nothing and would mask the
+  // "no global strategy" state from the resolution chain.
+  if (!strategy || strategy.enabled === false || strategy.type === 'inherit') return null;
+  const routes = Array.isArray(authorizedRoutes) ? authorizedRoutes : [];
+  const seen = new Set();
+  const pool = [];
+  for (const route of routes) {
+    if (!isObject(route) || typeof route.provider !== 'string' || typeof route.model !== 'string') continue;
+    if (!route.provider || !route.model) continue;
+    const key = routeKey(route);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    // Authorization only: this layer never resolves availability, so the entry
+    // carries no `available` marker and callers must not read one as "ready".
+    pool.push({ provider: route.provider, model: route.model, purpose: '', note: '' });
+  }
+  if (!usableStrategy(strategy, pool)) return null;
+  const pruned = pruneStrategyToPool(strategy, pool);
+  const snapshot = snapshotForStrategy(pruned, pool, { now: null, limits: null });
+  return {
+    version: LIBRARY_VERSION,
+    strategies: [pruned],
+    pool,
+    limits: null,
+    active: { strategyId: pruned.id, appliedAt: null, snapshot },
+    initialized: null,
+  };
+}
+
 /** Legacy policy -> read-only library view (never persisted by a read). */
 export function legacyLibrary(policy) {
   const pool = (policy.models || []).map((model) => ({

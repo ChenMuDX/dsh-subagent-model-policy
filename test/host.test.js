@@ -1433,6 +1433,65 @@ test('an unknown Host capacity still blocks enabling with no saved limits',async
 
 test('default writes use an independent global revision CAS',async()=>{const f=fixture();await apply(f.ctx);const {id}=await setupLibrary(f);const set=await f.command({action:'strategy.default',expectedRevision:3,expectedDefaultRevision:0,id});assert.equal(set.kind,undefined);assert.equal(f.globalGet().revision,1);assert.equal(f.globalGet().default.name,'S');const stale=await f.command({action:'strategy.default',expectedRevision:3,expectedDefaultRevision:0,id});assert.equal(stale.kind,'error');assert.match(stale.text,/默认版本冲突/);const cleared=await f.command({action:'default.clear',expectedDefaultRevision:1});assert.equal(cleared.kind,undefined);assert.equal(cleared.defaultSetting.snapshot,null);const again=await f.command({action:'default.clear',expectedDefaultRevision:1});assert.equal(again.kind,'error');});
 
+// F-76: the global record will carry a strategy beside the new-session default.
+// Both writers must extend the record instead of replacing it, or the sibling
+// field disappears on the next write.
+const globalStrategyFixture={id:'g1',name:'全局',type:'fixed',models:[{provider:'p',model:'a'}],fixedProvider:'p',fixedModel:'a',strategyText:'全局说明',version:2};
+test('F-76: setting the new-session default keeps a stored global strategy',async()=>{
+  const f=fixture();await apply(f.ctx);const {id}=await setupLibrary(f);
+  f.setGlobal({revision:7,default:null,globalStrategy:{...globalStrategyFixture}});
+  const set=await f.command({action:'strategy.default',expectedRevision:3,expectedDefaultRevision:7,id});
+  assert.equal(set.kind,undefined,JSON.stringify(set));
+  // The record is extended, never rebuilt: the foreign field survives the write.
+  assert.equal(f.globalGet().globalStrategy.name,'全局','the sibling field must survive');
+  assert.equal(f.globalGet().globalStrategy.version,2);
+  assert.equal(f.globalGet().default.name,'S','the default is still written');
+  assert.equal(f.globalGet().revision,8,'the global revision advances by one');
+});
+test('F-76: clearing the new-session default keeps a stored global strategy',async()=>{
+  const f=fixture();await apply(f.ctx);
+  f.setGlobal({revision:3,default:null,globalStrategy:{...globalStrategyFixture}});
+  const cleared=await f.command({action:'default.clear',expectedDefaultRevision:3});
+  assert.equal(cleared.kind,undefined,JSON.stringify(cleared));
+  assert.equal(f.globalGet().globalStrategy.name,'全局','the sibling field must survive a clear');
+  assert.equal(f.globalGet().default,null);
+  assert.equal(f.globalGet().revision,4);
+});
+test('F-76: a stored default and a stored global strategy coexist in one record',async()=>{
+  const f=fixture();await apply(f.ctx);const {id}=await setupLibrary(f);
+  await f.command({action:'strategy.default',expectedRevision:3,expectedDefaultRevision:0,id});
+  const stored=f.globalGet();
+  assert.equal(stored.globalStrategy,undefined,'this build writes no global strategy yet');
+  // A future writer adds its own field to the record it read, keeping the default.
+  f.setGlobal({...stored,revision:stored.revision+1,globalStrategy:{...globalStrategyFixture}});
+  const read=await f.command({action:'read'});
+  assert.equal(read.kind,undefined,JSON.stringify(read));
+  assert.equal(read.defaultSetting.snapshot.name,'S','the default still reads');
+  assert.equal(read.scope.global.name,'全局','the projection reads the sibling field');
+  assert.equal(read.scope.global.revision,2,'the projection reports the record revision');
+});
+test('F-76: the snapshot projects the global layer and reports null when unset',async()=>{
+  const f=fixture();await apply(f.ctx);
+  let read=await f.command({action:'read'});
+  assert.equal(read.scope.global,null,'no stored strategy means no global layer');
+  f.setGlobal({revision:4,default:null,globalStrategy:{...globalStrategyFixture,type:'auto',fixedProvider:'',fixedModel:'',strategyText:'规则',version:3}});
+  read=await f.command({action:'read'});
+  assert.deepEqual(read.scope.global,{enabled:true,name:'全局',type:'auto',version:3,revision:4});
+  f.setGlobal({revision:5,default:null,globalStrategy:{...globalStrategyFixture,enabled:false}});
+  read=await f.command({action:'read'});
+  assert.equal(read.scope.global.enabled,false,'a disabled layer still projects its state');
+  assert.equal(read.scope.global.revision,5);
+});
+test('F-76: an unreadable global strategy never breaks the snapshot read',async()=>{
+  const f=fixture();await apply(f.ctx);
+  f.setGlobal({revision:2,default:null,globalStrategy:{...globalStrategyFixture,type:'bogus'}});
+  const read=await f.command({action:'read'});
+  assert.equal(read.kind,undefined,'the snapshot must still answer'+JSON.stringify(read));
+  assert.equal(read.scope.global,null,'an unreadable record reads as no global layer');
+  assert.equal(read.scope.pluginOn,true,'the rest of the scope view is intact');
+  assert.equal(f.globalGet().revision,2,'reading never rewrites the record');
+});
+
 test('session revision CAS rejects stale library writes',async()=>{const f=fixture();await apply(f.ctx);const {id}=await setupLibrary(f);const stale=await f.command({action:'strategy.enable',expectedRevision:1,id});assert.equal(stale.kind,'error');assert.match(stale.text,/版本冲突/);assert.equal((await f.command({action:'read'})).revision,3);});
 
 test('F-66: the pool is the single source — a removed model leaves the strategies in the same write',async()=>{

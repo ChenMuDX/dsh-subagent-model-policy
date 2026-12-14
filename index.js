@@ -14,7 +14,8 @@ import {
   resolveProjectScope, readProjectRecord, readPresetCards, buildPresetIndex, resolveEntrySource,
   cardOf, setCard, readCardEntries, readPoolEntriesLenient, applySubmittedCards, restorePresetCard,
   readStoredStrategies, readSavedLimits, readPointer, pruneLibraryToPool, pruneStrategyToPool,
-  poolImpactPreview, usableStrategy, readReasoning, noReasoning, MAX_PURPOSE, MAX_NOTE,
+  poolImpactPreview, usableStrategy, readReasoning, noReasoning, readGlobalStrategy,
+  MAX_PURPOSE, MAX_NOTE,
 } from './management.js';
 
 export const name = 'lez-subagent-policy';
@@ -745,6 +746,26 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     try { return {value:readDefault(global), issue:null}; }
     catch(error) { return {value:null, issue:`新会话默认内容无法读取：${String(error.message ?? error)}`}; }
   }
+  /**
+   * F-76: the global layer's read-only projection. The layer carries its own
+   * strategy content, so a record written by another build may be unreadable
+   * here; that must never fail the snapshot. An unreadable record reads as
+   * "no global layer", which is also what a build without the writer stores.
+   */
+  function readGlobalSafe() {
+    try {
+      const global = globalState();
+      const strategy = readGlobalStrategy(global?.globalStrategy);
+      if(!strategy) return null;
+      return {
+        enabled: strategy.enabled !== false,
+        name: strategy.name,
+        type: strategy.type,
+        version: strategy.version,
+        revision: Number.isSafeInteger(global?.revision) ? global.revision : 0,
+      };
+    } catch { return null; }
+  }
   // Resolve one route through the Host's own catalog. A failing or unregistered
   // resolve is reported as unavailable, never guessed; callers keep whichever
   // fallback name (model id, pool name or recorded default name) they hold.
@@ -935,6 +956,9 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       projectStrategyId: effective.shared?.projectStrategyId ?? '',
       // F-66: which layer owns the decision when both point at the same entry.
       effectiveScope: sessionRec ? sessionRec.effectiveScope : 'session',
+      // F-76: the global layer, read-only for now. The resolution chain does not
+      // consume it yet, so this only reports what is stored.
+      global: readGlobalSafe(),
     };
     // F-66: the label names the object the panel edits. An explicit target is
     // what the user asked for. Without one the label follows the source that
@@ -1480,7 +1504,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       const value=defaultFromStrategy(strategy,pool,library.limits,{now:Date.now()});
       signal?.throwIfAborted();
       if(closed) fail('插件已卸载');
-      await domain.global.set({revision:global.revision+1,default:value});
+      await domain.global.set({...global,revision:global.revision+1,default:value});
       return snapshot(agent);
     });
   }
@@ -1491,7 +1515,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       signal?.throwIfAborted();
       const global=globalState();
       if(request.expectedDefaultRevision!==global.revision) versionConflict('默认版本冲突：新会话默认已在其他位置更新，请刷新后重试');
-      await domain.global.set({revision:global.revision+1,default:null});
+      await domain.global.set({...global,revision:global.revision+1,default:null});
       return snapshot(agent);
     });
   }
