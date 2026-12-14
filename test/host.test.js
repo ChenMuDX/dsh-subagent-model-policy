@@ -24,10 +24,17 @@ function fixture(){
   // returns one descriptor per active plugin instance, whose `value` is the
   // resolved live Config. `base`/`user` must never be used as the effective value.
   const settingsService={describe(options){assert.equal(options?.redactSecrets,true,'settings capacity read must redact secrets');if(settingsThrow)throw new Error('settings unavailable');return structuredClone(settingsDescriptors);}};
+  // F-75: the local backend's declaration moved from a `prepareContinuable()`
+  // method (0.2.x) to `continuable: true` (0.3.0-rc.1). The fixture can carry
+  // either shape, neither, or a provider that is absent altogether.
+  let providerShape='prepare', providerPresent=true;
+  const providerOf=id=>({...providerShape==='continuable'?{continuable:true}:{},
+    ...providerShape==='prepare'?{prepareContinuable(){}}:{},
+    capabilities:providerShape==='no-capabilities'?{}:{agentOptions:true,depthLimit:true},inheritsParentContext:id==='fork'});
   const ctx={logger:{warn(){}},effect:f=>{const d=f();if(d)effects.push(d);return d;},on:(n,f)=>{if(!events.has(n))events.set(n,[]);events.get(n).push(f);return ()=>{};},get:name=>name==='workspaceRegistry'&&workspaces?{list:()=>structuredClone(workspaces)}:name==='settings'&&settingsPresent?settingsService:undefined,
     agents:{get:k=>live.get(k),list:()=>[...live.values()],currentInitiator:()=>initiator},sessions:{get:k=>sessions.get(k)},
     storageDomain:{open:async()=>({table,global:{get:()=>globalValue,set:async v=>{globalValue=structuredClone(v);}},close:async()=>{}})},
-    subagentModelSelection:{current:()=>({enabled:hostEnabled,allowedModels:hostRoutes})},subagents:{resolveMaxDepth:()=>2,getProvider:id=>({prepareContinuable(){},capabilities:{agentOptions:true,depthLimit:true},inheritsParentContext:id==='fork'}),startActivation:async spec=>{started.push(spec);const child=add(spec.childId,'root',spec.agentOptions??a);await fire('agent/created',{agent:child,source:'startup'});return {childId:spec.childId};}},
+    subagentModelSelection:{current:()=>({enabled:hostEnabled,allowedModels:hostRoutes})},subagents:{resolveMaxDepth:()=>2,getProvider:id=>providerPresent?providerOf(id):undefined,startActivation:async spec=>{started.push(spec);const child=add(spec.childId,'root',spec.agentOptions??a);await fire('agent/created',{agent:child,source:'startup'});return {childId:spec.childId};}},
     llm:{listProviders:()=>[{id:'p'}],resolveModelInfo:async(p,m)=>({provider:p,id:m,name:m}),resolveCallConfig:async c=>c,
       // The auxiliary routing call: an async iterable of stream chunks, exactly
       // like the Host service. `judgeAnswer` is the text the judge returns.
@@ -55,6 +62,9 @@ function fixture(){
     // F-58: install (or remove) the Host workspace registry and the session cwd.
     setWorkspaces:v=>{workspaces=v;},setSessionCwd:v=>{sessionCwd=v;for(const s of sessions.values()){if(v)s.header.cwd=v;else delete s.header.cwd;}},
     setHostActive:n=>{settingsPresent=true;settingsThrow=false;settingsDescriptors=[descriptor(n)];},
+    // F-75: emulate the Host's local-backend declaration shape.
+    setProviderShape:v=>{providerShape=v;},
+    setProviderPresent:v=>{providerPresent=v;},
     settingsPresent:()=>settingsPresent,settingsDescriptors:()=>structuredClone(settingsDescriptors)};
 }
 test('F-52: a preset card fills a new pool entry, and user edits win afterwards',async()=>{
@@ -1129,6 +1139,53 @@ test('pre-enable child is not retroactively bound or shown as verified',async()=
 test('future grandchildren read latest root policy rather than parent creation snapshot',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:{...f.p,maxActive:2}});const c=f.add('c','root');await f.fire('agent/created',{agent:c,source:'startup'});await f.command({action:'save',expectedRevision:1,policy:{...f.p,maxActive:2,mode:'fixed',fixedProvider:'p',fixedModel:'b'}});const grandchild=f.add('grandchild','c');await assert.rejects(f.fire('agent/created',{agent:grandchild,source:'startup'}),/delegate_with_policy/);});
 test('model preflight cannot relabel a creation with a newer policy version',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:f.p});let release;f.ctx.llm.resolveCallConfig=async c=>{await new Promise(r=>{release=r;});return c;};let started=false;f.ctx.subagents.startActivation=async()=>{started=true;throw new Error('must not start');};const pending=f.tools.get('delegate_with_policy').execute({prompt:'task',description:'test',reason:'simple',...a},{agent:f.root,signal:new AbortController().signal});await f.command({action:'save',expectedRevision:1,policy:{...f.p,mode:'fixed',fixedProvider:'p',fixedModel:'b'}});release();await assert.rejects(pending,/策略已更新/);assert.equal(started,false);});
 test('delegate_with_policy passes a dual-shape activation spec (rc.1 nested request + rc.2 flat fields)',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:{...f.p,maxActive:2,models:[f.p.models[0]]}});const child=f.add('c','root');await f.fire('agent/created',{agent:child,source:'startup'});let delegateError=null;try{await f.tools.get('delegate_with_policy').execute({prompt:'task',description:'test',reason:'simple',...a},{agent:f.root,signal:new AbortController().signal});}catch(e){delegateError=e;}const spec=f.started[0];assert.ok(!delegateError,'delegate should reach startActivation'+(delegateError?': '+delegateError.message:''));assert.ok(spec,'startActivation was called');assert.equal(spec.parent,f.root,'parent belongs on the top level');assert.deepEqual(spec.prompt,[{type:'text',text:'task'}],'prompt belongs on the top level');assert.equal(spec.provider,'spawn');assert.equal(spec.label,'test');assert.ok(spec.agentOptions,'agentOptions resolved onto the spec');assert.ok(spec.maxDepth>=1,'depth limit on the top level');assert.ok(spec.signal instanceof AbortSignal);assert.ok(spec.request&&typeof spec.request==='object','0.2.2-rc.1 hosts read spec.request, so the nested shape must be present too');assert.equal(spec.request.parent,f.root,'nested parent agrees with the flat field');assert.deepEqual(spec.request.prompt,[{type:'text',text:'task'}],'nested prompt agrees with the flat field');assert.equal(spec.request.agentOptions,spec.agentOptions,'nested agentOptions agrees with the flat field');assert.equal(spec.request.maxDepth,spec.maxDepth,'both shapes carry the same depth');assert.ok(!Object.hasOwn(spec.request,'signal'),'the nested shape omits signal, which stays top-level');});
+// F-75: DSH 0.3.0-rc.1 removed `SubagentProvider.prepareContinuable()` and a
+// local provider now declares `continuable: true`. The same build must serve
+// both declarations, and a backend that declares neither must be refused with
+// no activation side effect.
+async function delegateOnce(f){
+  await apply(f.ctx);
+  await f.command({action:'save',expectedRevision:0,policy:{...f.p,maxActive:2,models:[f.p.models[0]]}});
+  let error=null;
+  try { await f.tools.get('delegate_with_policy').execute({prompt:'task',description:'test',reason:'simple',...a},{agent:f.root,signal:new AbortController().signal}); }
+  catch(e){ error=e; }
+  return error;
+}
+test('F-75: a 0.3.0-rc.1 backend declaring `continuable: true` can be delegated to',async()=>{
+  const f=fixture();f.setProviderShape('continuable');f.setProviderPresent(true);
+  const error=await delegateOnce(f);
+  assert.ok(!error,'continuable:true must pass the backend guard'+(error?': '+error.message:''));
+  assert.equal(f.started.length,1,'the delegation reaches startActivation');
+  const spec=f.started[0];
+  assert.equal(spec.childId!==undefined,true,'the reserved child id is present');
+  assert.equal(spec.provider,'spawn');
+  assert.deepEqual(spec.prompt,[{type:'text',text:'task'}]);
+  assert.ok(spec.agentOptions,'agentOptions resolved');
+  assert.ok(spec.maxDepth>=1,'depth limit present');
+});
+test('F-75: a 0.2.x backend declaring prepareContinuable() still delegates',async()=>{
+  const f=fixture();f.setProviderShape('prepare');
+  const error=await delegateOnce(f);
+  assert.ok(!error,'prepareContinuable() must keep working'+(error?': '+error.message:''));
+  assert.equal(f.started.length,1);
+});
+test('F-75: a backend declaring neither shape is refused before any activation',async()=>{
+  const f=fixture();f.setProviderShape('none');
+  const error=await delegateOnce(f);
+  assert.ok(error,'the guard must refuse the backend');
+  assert.match(error.message,/缺少所需能力/,'the user sees the Chinese refusal text');
+  assert.equal(f.started.length,0,'no activation may be started');
+});
+test('F-75: a missing provider and missing capabilities are also refused before activation',async()=>{
+  const absent=fixture();absent.setProviderPresent(false);
+  const e1=await delegateOnce(absent);
+  assert.match(e1?.message??'',/缺少所需能力/);
+  assert.equal(absent.started.length,0);
+  const noCaps=fixture();noCaps.setProviderShape('no-capabilities');
+  const e2=await delegateOnce(noCaps);
+  assert.match(e2?.message??'',/缺少所需能力/);
+  assert.equal(noCaps.started.length,0);
+});
 test('unavailable subagent model selection: reads degrade to none, enabled saves are refused',async()=>{const f=fixture();await apply(f.ctx);f.ctx.subagentModelSelection={current:()=>{throw new Error('selection service unavailable');}};const s=await f.command({action:'read'});assert.equal(s.authorization.source,'none');assert.equal(s.authorization.hostEnabled,false);assert.equal(s.authorization.hostAllowed,0);const r=await f.command({action:'save',expectedRevision:0,policy:{...f.p,models:[f.p.models[0]]}});assert.equal(r.kind,'error');assert.match(r.text,/授权/);});
 // DSH 0.2.3-alpha.1 replaced `current()` with `allowedRoutes()` and dropped the
 // per-Session policy projection. The plugin must follow the running Host.
