@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  PUBLIC_FILES, PUBLIC_IMAGES, SCAN_PATTERNS, buildPublicCopy, cleanChangelog,
+  HISTORY_SECTIONS, PUBLIC_FILES, PUBLIC_IMAGES, SCAN_PATTERNS, buildPublicCopy, cleanChangelog,
   describeSource, scanText, sha256, sha256Bytes, writePublicCopy,
 } from '../scripts/export-public.mjs';
 
@@ -73,6 +73,25 @@ test('changelog can keep an extra section on request', () => {
   const input = '# C\n\n## [0.3.0-rc.1]\n\n- A\n\n## [0.1.0]\n\n- B\n';
   const cleaned = cleanChangelog(input, ['0.3.0-rc.1', '0.1.0']);
   assert.ok(cleaned.includes('## [0.1.0]'));
+});
+
+// F-77: the export keeps the current version plus HISTORY_SECTIONS. A release
+// that is not added there silently loses its own section from the shipped
+// CHANGELOG, which is how 0.5.2 disappeared from the 0.5.3 package. The
+// previous release must always be the first kept section.
+test('HISTORY_SECTIONS keeps the previous release and every older section it lists', () => {
+  const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+  const versions = [...changelog.matchAll(/^## \[([^\]]+)\]/gm)].map((match) => match[1]);
+  const older = versions.filter((version) => version !== pkg.version);
+  assert.ok(older.length > 0, 'the repository changelog must list an older release');
+  assert.equal(HISTORY_SECTIONS[0], older[0], 'the previous release must be the first kept section');
+  for (const version of HISTORY_SECTIONS) {
+    assert.ok(versions.includes(version), `HISTORY_SECTIONS lists ${version}, which the changelog does not`);
+  }
+  const cleaned = cleanChangelog(changelog, [...HISTORY_SECTIONS, pkg.version]);
+  assert.ok(cleaned.includes(`## [${pkg.version}]`), 'the current version is always kept');
+  assert.ok(cleaned.includes(`## [${older[0]}]`), 'the previous release survives the export');
+  assert.ok(!cleaned.includes('## [Unreleased]'), 'the development section never ships');
 });
 
 test('scan reports kind and line without echoing content', () => {

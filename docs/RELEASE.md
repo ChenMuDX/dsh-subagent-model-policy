@@ -20,11 +20,12 @@ GitHub 与 npm 两侧的发布由负责人执行；本节记录本地交付物�
 | 验证 | `npm test` 455 项、454 通过、0 失败、1 跳过（Windows 符号链接）；`npm run check`、`npm run check:contract` 通过 |
 | 实机验证 | DSH `0.3.0-rc.1`（desktop profile，安装包 `FileVersion` 与 asar 内 `release.version` 均为该版本）：插件加载后 `delegate_with_policy` 可用，委派成功，不再报「此本地后端缺少所需能力」 |
 | 覆盖的声明范围 | DSH 的插件需求判定按 `semver.satisfies(..., { includePrerelease: true })` 求值，因此 `^0.3.0-rc.1` 同时覆盖 `0.3.1-rc.1` 及 0.3 线后续预发布；`0.3.1-rc.1` 本身未实机运行过，README 只把它写成声明范围，不写成已验证版本 |
-| 干净导出 | 24 个文件，路径/凭据/台账扫描 0 命中，清单摘要 `b3646c37f85c8a08a63bc32e6f981b6107af744832135143e1fb549fbe3f6e65` |
-| npm 包 | 由导出副本 `npm pack --ignore-scripts` 生成，14 个文件，108.4 kB |
-| tarball SHA-256 | `88515bb6bb4f0e0b9a73736373af15fdaf07fd7935e48bf053406d37db7e03d1` |
-| tarball SHA-1 | `18e63d4deed54dc2bb695980ee057c4c10a4b700` |
-| Integrity | `sha512-OhTYnUncZLbsVkopv64wybUMoFwWO7t4M/2GtjFlqrax0wUSCt4Fl81i7ETFhlB1EJhJSarHKUozdNNB8uwV2w==` |
+| 干净导出 | 24 个文件，路径/凭据/台账扫描 0 命中，清单摘要 `3e07fa90d7b06388be89b2ce5b84d6f0a401c5fb87dd8ad70318653c4094e196` |
+| npm 包 | 由导出副本 `npm pack --ignore-scripts` 生成，14 个文件，110.9 kB |
+| tarball SHA-256 | `0c6b9cd72907563447e8d39ac02b2f799c3aec74dd2f3c0becc0ea4b6ad4bbbd` |
+| tarball SHA-1 | `c8397545fe3f05df3d2d8458e5a0d379e160a52e` |
+| Integrity | `sha512-OfihINa0oy++rD0vOzOW4QcAZICibkMC45FLIcqG99hSqc+5sesPRkv+VDPUD0lsfvOjKycO2IriESF06Tc+kA==` |
+| 导出缺陷与修复 | 首次构建时 `scripts/export-public.mjs` 的 `HISTORY_SECTIONS` 仍停在 `0.5.1`，导出的 CHANGELOG 把刚发布的 `0.5.2` 整段丢掉（F‑77）。已补 `0.5.2` 并加行为断言：`HISTORY_SECTIONS[0]` 必须是仓库变更日志里除当前版本外最新的那一段，且列出的每段都真实存在。上表摘要来自修复后的构建 |
 
 发布后须以 registry 回读的 tarball 摘要替换上表的本地摘要，才算完成回读。
 

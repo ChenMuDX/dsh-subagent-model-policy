@@ -67,7 +67,7 @@ export const PUBLIC_IMAGES = new Set([
 ]);
 
 /** 公开 CHANGELOG 保留的版本段；Unreleased 永远丢弃。新增发布时在这里追加版本号。 */
-export const HISTORY_SECTIONS = ['0.5.1', '0.5.0', '0.4.1', '0.4.0', '0.3.3', '0.3.2', '0.3.1', '0.3.0', '0.2.0-rc.1'];
+export const HISTORY_SECTIONS = ['0.5.2', '0.5.1', '0.5.0', '0.4.1', '0.4.0', '0.3.3', '0.3.2', '0.3.1', '0.3.0', '0.2.0-rc.1'];
 
 /** docs/RELEASE.md 规定的发布副本扫描：本机路径、凭据与内部台账。 */
 export const SCAN_PATTERNS = {
