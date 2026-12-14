@@ -9,6 +9,25 @@ GitHub `main` 是贡献与源码验证线；`release/<major>.<minor>.x` 是只�
 3. 用正式维护线保存清洗副本，不再手工另改运行时代码；核对清洗提交的树与导出一致。经负责人授权，才可在精确清洗提交上创建新标签与正式 Release；npm 发布另行授权。不能移动已发标签，也不能把公开 `main` 上的测试或 CI 配置带入正式发布树。
 4. 记录公开验证源码 SHA、正式清洗提交 SHA、标签、归一化文件核对结果和 npm tarball 摘要。线上验证分别对照 GitHub 标签指向与 npm registry 下载包。公开 PR 测试没有任何发布授权。
 
+## 0.5.3 发布记录
+
+GitHub 与 npm 两侧的发布由负责人执行；本节记录本地交付物与验证范围，不写未回读的 registry 结论。
+
+| 项 | 值 |
+|---|---|
+| 源码 | `main`（F‑75 适配 DSH `0.3.0-rc.1` 的本地后端声明） |
+| 修复 | `index.js` `delegate_with_policy` 接受 `continuable: true` 或 `prepareContinuable()` 两种后端声明；`engines.dsh` 放宽为 `^0.2.2-rc.1 \|\| ^0.3.0-rc.1` |
+| 验证 | `npm test` 455 项、454 通过、0 失败、1 跳过（Windows 符号链接）；`npm run check`、`npm run check:contract` 通过 |
+| 实机验证 | DSH `0.3.0-rc.1`（desktop profile，安装包 `FileVersion` 与 asar 内 `release.version` 均为该版本）：插件加载后 `delegate_with_policy` 可用，委派成功，不再报「此本地后端缺少所需能力」 |
+| 覆盖的声明范围 | DSH 的插件需求判定按 `semver.satisfies(..., { includePrerelease: true })` 求值，因此 `^0.3.0-rc.1` 同时覆盖 `0.3.1-rc.1` 及 0.3 线后续预发布；`0.3.1-rc.1` 本身未实机运行过，README 只把它写成声明范围，不写成已验证版本 |
+| 干净导出 | 24 个文件，路径/凭据/台账扫描 0 命中，清单摘要 `b3646c37f85c8a08a63bc32e6f981b6107af744832135143e1fb549fbe3f6e65` |
+| npm 包 | 由导出副本 `npm pack --ignore-scripts` 生成，14 个文件，108.4 kB |
+| tarball SHA-256 | `88515bb6bb4f0e0b9a73736373af15fdaf07fd7935e48bf053406d37db7e03d1` |
+| tarball SHA-1 | `18e63d4deed54dc2bb695980ee057c4c10a4b700` |
+| Integrity | `sha512-OhTYnUncZLbsVkopv64wybUMoFwWO7t4M/2GtjFlqrax0wUSCt4Fl81i7ETFhlB1EJhJSarHKUozdNNB8uwV2w==` |
+
+发布后须以 registry 回读的 tarball 摘要替换上表的本地摘要，才算完成回读。
+
 ## 0.5.2 发布记录
 
 GitHub 侧已于 2026-12-11 发布；npm 侧由负责人执行，本节不写未回读的 registry 结论。
