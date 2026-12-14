@@ -1,6 +1,6 @@
 {
   "name": "@lienze/dsh-subagent-model-policy",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "private": false,
   "type": "module",
   "description": "Session-scoped subagent policy, model guidance and execution evidence for DeepSeek Harness.",
@@ -59,7 +59,7 @@
     "zod": "4.4.3"
   },
   "engines": {
-    "dsh": "^0.2.2-rc.1",
+    "dsh": "^0.2.2-rc.1 || ^0.3.0-rc.1",
     "node": "^24.22.3 || >=26.13.1"
   },
   "dsh": {
