@@ -6,6 +6,11 @@
 
 Author: lez · DeepSeek Harness `^0.2.2-rc.1 || ^0.3.0-rc.1` (`0.2.2-rc.1` to `0.2.3-alpha.4` verified on a real host; delegation verified on `0.3.0-rc.1`, and the declared range covers `0.3.1-rc.1`) · Node `^24.22.3 || >=26.13.1`.
 
+> **What's new in 0.5.3**:
+> - **Delegation on DSH `0.3.0-rc.1` no longer fails**: that release replaced the local backend's `prepareContinuable()` with `continuable: true`, and the old check only accepted the method, so `delegate_with_policy` always reported a missing capability. Both declarations are accepted now, so one build serves 0.2.x and 0.3.x.
+> - **Wider compatibility range**: `^0.2.2-rc.1 || ^0.3.0-rc.1`, which also covers `0.3.1-rc.1`; delegation is verified on `0.3.0-rc.1`.
+> - **The packaged changelog keeps the previous release**: the export's history list was out of date and had dropped the whole 0.5.2 section from the package. It is fixed, with a test that fails when it happens again.
+>
 > **What's new in 0.5.2**:
 > - **New strategies start from a default configuration**: creating one pre-fills a built-in template by type. A fixed model **pre-selects no target** — you name it, and an unavailable target refuses the delegation instead of switching. Agent choice pre-fills the pool's **Host-authorized and available** models as candidates and adds a routing note, and says why when there is no candidate rather than leaving a blank form.
 > - **Switching the type never picks a model for you**: going from agent choice to a fixed model keeps only a target you picked explicitly that is still Host-authorized and available, and otherwise leaves it empty for you to set.

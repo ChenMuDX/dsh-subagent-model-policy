@@ -29,6 +29,24 @@ GitHub 与 npm 两侧的发布由负责人执行；本节记录本地交付物�
 
 发布后须以 registry 回读的 tarball 摘要替换上表的本地摘要，才算完成回读。
 
+## 0.5.3 发布记录
+
+npm 与 GitHub 两侧均已发布（2026-12-14）。
+
+| 项 | 值 |
+|---|---|
+| 公开验证源码 | `main` 的 PR #9 合并提交 `1f1d296`；其树对象 `0d398062` 与做全量回归的 `e6a41a4` 相同 |
+| 清洗提交 | `9b047f3`（`release/0.5.x`，提交信息 `release: 0.5.3`），24 个文件与导出逐文件一致（0 差异） |
+| tag | `v0.5.3`（附注标签，指向 `9b047f3`），不可移动 |
+| GitHub Release | https://github.com/ChenMuDX/dsh-subagent-model-policy/releases/tag/v0.5.3 |
+| npm 构件 | `https://registry.npmjs.org/@lienze/dsh-subagent-model-policy/-/dsh-subagent-model-policy-0.5.3.tgz` |
+| registry shasum（SHA-1） | `c8397545fe3f05df3d2d8458e5a0d379e160a52e` |
+| registry integrity | `sha512-OfihINa0oy++rD0vOzOW4QcAZICibkMC45FLIcqG99hSqc+5sesPRkv+VDPUD0lsfvOjKycO2IriESF06Tc+kA==` |
+| 包与源码核对 | 从 registry 下载 0.5.3 并解包，14 个文件与本标签导出目录**逐字节一致**（0 差异） |
+| 导出缺陷与修复 | 首次构建时 `HISTORY_SECTIONS` 仍停在 `0.5.1`，包内 CHANGELOG 缺 `0.5.2` 整段（F‑77）。已补并加断言：该列表首项必须是仓库日志里除当前版本外最新的版本 |
+
+**发布顺序说明**：npm 先在 2026-12-14 完成发布，因此标签必须指向产出该包的那棵树（`1f1d296` 的导出），否则重新导出会与 registry 摘要不一致。README 的「0.5.3 更新要点」是在发布之后补到 `main` 的文档改动，**不在 `v0.5.3` 标签树内**；标签树里的 README 与 npm 包内 README 一致。这是刻意取舍：宁可让 README 的版本要点晚一步，也不让标签与已发布构件产生字节差异。
+
 ## 0.5.2 发布记录
 
 GitHub 侧已于 2026-12-11 发布；npm 侧由负责人执行，本节不写未回读的 registry 结论。
