@@ -28,6 +28,7 @@
 | F-50 | 候选不可用时标记并沉底，刷新不删除 | `index.js` `pool.sync` | `host.test.js` |
 | F-52 | 预设能力卡随包发布并自动填充空白条目 | `presets/capability-cards.json`、`management.js` `buildPresetIndex` / `resolveEntrySource` | `host.test.js`、`management.test.js`、`client.test.js` |
 | F-74 | 策略默认配置：新建策略按类型预填内置模板（固定目标留空、自选候选取池中已授权且可用者、兜底留空） | `client.js` 纯函数块 `STRATEGY_TEMPLATES`、`strategyDraftOf`、`switchType` | `client.test.js` |
+| F-75 | 本地后端声明两代兼容：`continuable: true`（DSH `0.3.0-rc.1`）与 `prepareContinuable()`（`0.2.x`）都接受 | `index.js` `delegate_with_policy` 的后端能力判定 | `host.test.js`（4 项）、`lifecycle.test.js`（区间逐段求值） |
 | F-54 | 路由模块：LLM 按任务、规则与能力卡选模型，选不出用默认模型 | `index.js` `judge` / `autoSelection`；`policy.js` `routingDefault` | `host.test.js`（5 项）、`client.test.js` |
 | F-56 | 新建策略按类型预填默认名（固-N / 灵-N） | `client.js` `namePrefixFixed` / `namePrefixAuto` | `client.test.js` |
 | F-57 | 模型池按 provider 分组 | `client.js` `poolGroupCount`、`.lezsp-pool-group` | `client.test.js` |
