@@ -124,3 +124,10 @@ F‑67 立项时记录的问题是「首页生效行只靠底色，对比约 1.1
 | 真实委派回读 | 全局生效的会话里模型实际调用 `delegate_with_policy`：子会话 `ae593d9a-5142-4ba0-940c-a3f0ae6000e8` 回复 OK；洞察页 1 条（全局-1 / 已释放），展开显示请求模型与实际模型均为 `opencode-go/deepseek-v4.1-flash`、判定来源「LLM 按能力卡选择」、证据 `assistant/message`。runs 记录 `version=17`、`strategyId=global-05ff052d-…` |
 
 观察：委派刚完成时洞察列表显示 0，刷新页面后才出现该条（本版行为，非本次改动引入）。
+
+| 优先级（会话 vs 项目） | 在项目已启用的工作区新会话里，本会话选「固-2」后：当前生效 固-2，本会话行「生效中」；项目行指向灵-1但未标；read 回读 `effective.source=session`、`strategyName=固-2` |
+| 优先级（显式项目优先交接） | `scope.effective=project`（expectedRevision 1）后 read：`effective.source=project`、`strategyName=灵-1`；再设回 `session` 后 `effective.source=session`、`strategyName=固-2` |
+| 优先级（项目 vs 全局） | 项目已启用、会话无指针的工作区新会话：`effective.source=project`（灵-1），即使全局已启用也未被全局覆盖 |
+| 优先级（全局 vs 宿主） | 无项目/会话策略的新工作区会话：全局启用时 `effective.source=global`；关闭全局开关后 `effective.source=host` |
+
+未实测：插件开关关闭时的 `source=off`（自动化测试覆盖，真实界面未再点一次）；`effectiveScope=project` 但项目策略不可用时回落到会话指针（自动化测试覆盖）。

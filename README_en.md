@@ -70,6 +70,24 @@ The global strategy editor is opened from the status row. It is isomorphic to th
 
 Both images are actual UI captures from a DSH 0.3.0-rc.2 Web instance: the data comes from that instance's test setup (global strategy "全局-1" references two host-authorized models, 7 host-authorized in total); the actual UI prevails.
 
+### Precedence (who decides this delegation)
+
+A delegation walks the layers below and uses the first usable strategy; the pointers are never rewritten because an upper layer is unusable.
+
+| Order | Layer | When it applies |
+|---|---|---|
+| 0 | **Plugin switch** (session) | When off the plugin does not take part at all and the Host decides (`source=off`); lower layers are not consulted. |
+| 1 | **Session** | The session has a picked strategy that still exists and can still run (its models are in the allowed pool) → the session strategy is used. |
+| 2 | **Project** | When the session has no usable strategy, the project strategy currently selected by its workspace is used. |
+| 3 | **Global** | When neither session nor project has a usable strategy (outside a workspace, project layer not enabled, project strategy unusable) → the global strategy is used (if enabled). |
+| 4 | **Host** | Nothing above applies → the Host default decides. |
+
+Details:
+
+- **Explicit hand-off to the project layer**: when the session sets its effective scope to `project` (`effectiveScope=project`), the project strategy decides as long as it is usable, even if the session picked one too; if the project strategy becomes unusable, the session's own pick applies again.
+- **Outside a workspace**: there is no project layer; only Session → Global → Host, and the session's own strategy still comes first.
+- "Usable" means: the strategy still exists in its library, its referenced models are in the allowed pool (workspace pool for session/project; Host-authorized models for global), and its type can still be enabled. An unusable layer is skipped; the pointer is not rewritten.
+
 ### Stop using and re-check
 
 - **Stop using**: releases one layer's selection from that scope's row on the home page; the other layer's selection and every saved strategy stay as they are. It is the prerequisite for deleting a strategy that is in use.
