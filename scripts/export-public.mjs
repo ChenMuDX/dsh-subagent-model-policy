@@ -40,6 +40,9 @@ export const PUBLIC_FILES = [
   'docs/images/modelPool-v0.5.0.png',
   'docs/images/stEdit-v0.5.0.png',
   'docs/images/stSelect-v0.5.0.png',
+  'docs/images/globalPolicy-v0.6.0.png',
+  'docs/images/globalStrategyEdit-v0.6.0.png',
+  'docs/images/globalLibrary-v0.6.0.png',
   'icon.svg',
   'index.js',
   'locale/en.json',
@@ -64,10 +67,14 @@ export const PUBLIC_IMAGES = new Set([
   'docs/images/modelPool-v0.5.0.png',
   'docs/images/stEdit-v0.5.0.png',
   'docs/images/stSelect-v0.5.0.png',
+  // 0.6.0 全局三图：全局策略页、全局策略库与全局策略编辑器（Web 实例实拍，README 全局策略章节引用）。
+  'docs/images/globalPolicy-v0.6.0.png',
+  'docs/images/globalStrategyEdit-v0.6.0.png',
+  'docs/images/globalLibrary-v0.6.0.png',
 ]);
 
 /** 公开 CHANGELOG 保留的版本段；Unreleased 永远丢弃。新增发布时在这里追加版本号。 */
-export const HISTORY_SECTIONS = ['0.5.2', '0.5.1', '0.5.0', '0.4.1', '0.4.0', '0.3.3', '0.3.2', '0.3.1', '0.3.0', '0.2.0-rc.1'];
+export const HISTORY_SECTIONS = ['0.5.3', '0.5.2', '0.5.1', '0.5.0', '0.4.1', '0.4.0', '0.3.3', '0.3.2', '0.3.1', '0.3.0', '0.2.0-rc.1'];
 
 /** docs/RELEASE.md 规定的发布副本扫描：本机路径、凭据与内部台账。 */
 export const SCAN_PATTERNS = {

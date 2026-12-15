@@ -14,7 +14,7 @@ import {
   resolveProjectScope, readProjectRecord, readPresetCards, buildPresetIndex, resolveEntrySource,
   cardOf, setCard, readCardEntries, readPoolEntriesLenient, applySubmittedCards, restorePresetCard,
   readStoredStrategies, readSavedLimits, readPointer, pruneLibraryToPool, pruneStrategyToPool,
-  poolImpactPreview, usableStrategy, readReasoning, noReasoning, readGlobalStrategy,
+  poolImpactPreview, usableStrategy, readReasoning, noReasoning, readGlobalStrategy, globalLibraryView,
   MAX_PURPOSE, MAX_NOTE,
 } from './management.js';
 
@@ -35,7 +35,17 @@ const storedPolicy = z.object({
   // pointer. Both pointers may name the same strategy; this picks the owner.
   effectiveScope: z.enum(['session','project']).optional(),
 }).passthrough();
-const storedGlobal = z.object({ revision: z.number().int().nonnegative(), default: z.unknown().nullable() });
+// F-76: the global record holds the new-session default and a named global
+// strategy library. Records written before the library existed carry one
+// `globalStrategy` instead; the reader maps them without writing back.
+const storedGlobal = z.object({
+  revision: z.number().int().nonnegative(),
+  default: z.unknown().nullable(),
+  enabled: z.boolean().optional(),
+  activeStrategyId: z.string().optional(),
+  strategies: z.unknown().optional(),
+  globalStrategy: z.unknown().optional(),
+});
 // F-58/F-66: the project record keeps the project limits and the old library
 // (the migration seed). `applied` is still written for compatibility, but the
 // precedence never reads it any more: the project pointer lives in the shared
@@ -90,7 +100,8 @@ const ACTIONS = new Set([
   'read','save','reset',
   'pool.save','pool.note','pool.sync','pool.preset','pool.preview','limits.save',
   'strategy.save','strategy.enable','strategy.delete','strategy.close','scope.effective',
-  'strategy.default','default.clear','scope.save','scope.pick','plugin.toggle',
+  'strategy.default','default.clear','global.strategy.save','global.strategy.delete','global.select','global.enable',
+  'scope.save','scope.pick','plugin.toggle',
 ]);
 
 function versionConflict(message) {
@@ -232,10 +243,55 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         : { maxActiveReason: capacity.maxActiveReason }),
     };
   };
+  /**
+   * F-76: read the stored global record in the multi-strategy shape. A legacy
+   * record that carries `globalStrategy` is mapped on read only — the read
+   * never writes back. Unreadable strategy entries are skipped so one bad
+   * record cannot fail a snapshot; writers replace the whole legacy shape.
+   */
   const globalState = () => {
-    const value = domain.global.get();
-    return value && typeof value === 'object' ? value : { revision: 0, default: null };
+    const raw = domain.global.get();
+    const value = raw && typeof raw === 'object' ? raw : {};
+    const revision = Number.isSafeInteger(value.revision) && value.revision >= 0 ? value.revision : 0;
+    const base = { revision, default: value.default ?? null };
+    if (!Array.isArray(value.strategies) && Object.prototype.hasOwnProperty.call(value, 'globalStrategy')) {
+      let strategy = null;
+      try { strategy = readGlobalStrategy(value.globalStrategy); }
+      catch { strategy = null; }
+      return {
+        ...base,
+        enabled: strategy ? strategy.enabled !== false : false,
+        activeStrategyId: strategy ? strategy.id : '',
+        strategies: strategy ? [strategy] : [],
+      };
+    }
+    const strategies = [];
+    if (Array.isArray(value.strategies)) {
+      for (const item of value.strategies) {
+        try {
+          const strategy = readGlobalStrategy(item);
+          if (strategy) strategies.push(strategy);
+        } catch { /* skip an unreadable entry, never fail the read */ }
+      }
+    }
+    return {
+      ...base,
+      enabled: value.enabled === true,
+      activeStrategyId: typeof value.activeStrategyId === 'string' ? value.activeStrategyId : '',
+      strategies,
+    };
   };
+  /** F-76: the next global record, always in the new shape (no legacy key). */
+  function nextGlobal(global, patch) {
+    return {
+      revision: global.revision + 1,
+      default: global.default ?? null,
+      enabled: global.enabled === true,
+      activeStrategyId: typeof global.activeStrategyId === 'string' ? global.activeStrategyId : '',
+      strategies: global.strategies,
+      ...patch,
+    };
+  }
   function rootId(agent) {
     let s = session(agent), id = agent.id;
     const seen = new Set();
@@ -612,8 +668,34 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     };
   }
   /**
+   * F-76: the global layer — the last configured layer before the Host. It
+   * carries its own strategy content and runs only on the Host's live
+   * authorization routes. An unreadable record, a revoked model or a failed
+   * authorization read all mean "no global layer": the Host decides instead.
+   */
+  function globalLayer(agent) {
+    try {
+      const global = globalState();
+      if (global.enabled !== true) return null;
+      const strategy = global.strategies.find(row => row.id === global.activeStrategyId);
+      if (!strategy) return null;
+      const library = globalLibraryView(strategy, hostAuth(agent).routes);
+      if (!library) return null;
+      const sessionRec = sessionRecordOf(rootId(agent));
+      return {
+        source: 'global', sourceKey: 'global',
+        revision: Number.isSafeInteger(global?.revision) ? global.revision : 0,
+        sessionRevision: sessionRec?.revision ?? 0,
+        strategyId: strategy.id, appliedAt: null,
+        snapshot: library.active.snapshot,
+        policy: buildPolicy(library, hostDepth()), library,
+      };
+    } catch { return null; }
+  }
+  /**
    * The effective policy of a session. F-66: the plugin's own switch comes
-   * first, then the session pointer, then the project pointer, then the Host.
+   * first, then the session pointer, then the project pointer, then the global
+   * layer, then the Host.
    * A pointer counts only when its strategy still exists in the shared library
    * and can still run; the pointer itself is never rewritten because of it.
    */
@@ -670,6 +752,8 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         };
       }
       if (projectUsable) return projectView();
+      const globalRecord = globalLayer(agent);
+      if (globalRecord) return { ...base, ...globalRecord };
       const library = sharedLibraryView(shared, limits, null, sessionRec);
       return {
         ...base, source: 'host', sourceKey: shared.key, revision: shared.revision,
@@ -684,6 +768,8 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         snapshot: own.library?.active?.snapshot ?? null, strategyId: own.library?.active?.strategyId ?? '',
       };
     }
+    const globalRecord = globalLayer(agent);
+    if (globalRecord) return { ...own, ...globalRecord };
     return { ...own, source: 'host', sourceKey: id, revision: own.revision, sessionRevision: own.revision, snapshot: null, strategyId: '' };
   }
   /**
@@ -747,24 +833,27 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     catch(error) { return {value:null, issue:`新会话默认内容无法读取：${String(error.message ?? error)}`}; }
   }
   /**
-   * F-76: the global layer's read-only projection. The layer carries its own
-   * strategy content, so a record written by another build may be unreadable
-   * here; that must never fail the snapshot. An unreadable record reads as
-   * "no global layer", which is also what a build without the writer stores.
+   * F-76: the global library's read-only metadata. The selected entry may be
+   * missing or unreadable; that never fails the snapshot, the fields simply
+   * stay empty while the switch and the record revision still project.
    */
-  function readGlobalSafe() {
+  function readGlobalSafe(global=globalState()) {
     try {
-      const global = globalState();
-      const strategy = readGlobalStrategy(global?.globalStrategy);
-      if(!strategy) return null;
+      const active=global.strategies.find(row=>row.id===global.activeStrategyId) ?? null;
       return {
-        enabled: strategy.enabled !== false,
-        name: strategy.name,
-        type: strategy.type,
-        version: strategy.version,
+        enabled: global.enabled === true,
+        activeStrategyId: global.activeStrategyId,
+        name: active?.name ?? '',
+        type: active?.type ?? '',
+        version: active?.version ?? 0,
         revision: Number.isSafeInteger(global?.revision) ? global.revision : 0,
       };
     } catch { return null; }
+  }
+  /** F-76: the full selected global strategy, or null when none is selected. */
+  function readGlobalStrategySafe(global) {
+    try { return global.strategies.find(row=>row.id===global.activeStrategyId) ?? null; }
+    catch { return null; }
   }
   // Resolve one route through the Host's own catalog. A failing or unregistered
   // resolve is reported as unavailable, never guessed; callers keep whichever
@@ -863,6 +952,8 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     const catalog=await modelCatalog(agent,library,authz,undefined,displayRoutes);
     const global=globalState();
     const def=readDefaultSafe(global);
+    const globalStrategy=readGlobalStrategySafe(global);
+    const globalRevision=Number.isSafeInteger(global?.revision)?global.revision:0;
     const ceilings=hostCeilings();
     // The active content is the one that is really in effect, wherever it came
     // from: the session pointer, the project pointer or the session's own
@@ -956,9 +1047,9 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       projectStrategyId: effective.shared?.projectStrategyId ?? '',
       // F-66: which layer owns the decision when both point at the same entry.
       effectiveScope: sessionRec ? sessionRec.effectiveScope : 'session',
-      // F-76: the global layer, read-only for now. The resolution chain does not
-      // consume it yet, so this only reports what is stored.
-      global: readGlobalSafe(),
+      // F-76: the global library's metadata: the switch, the selected entry
+      // and the record revision every global write is checked against.
+      global: readGlobalSafe(global),
     };
     // F-66: the label names the object the panel edits. An explicit target is
     // what the user asked for. Without one the label follows the source that
@@ -980,6 +1071,11 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         sessionFrozen:authz.frozen, source:authz.source},
       management:{editTarget:managementEditTarget,explicit:!!view.explicit, poolRevision:poolRevisionOf(id), strategies, pool, limits:targetLimits?clone(targetLimits):null,
         active:active?clone(active):null, initialized:library.initialized?clone(library.initialized):null, scope:scopeView},
+      globalStrategy:globalStrategy?clone(globalStrategy):null,
+      globalStrategies:clone(global.strategies),
+      globalActiveStrategyId:global.activeStrategyId,
+      globalEnabled:global.enabled,
+      globalRevision,
       defaultSetting,
       runs:await Promise.all(rows.map(auditView)),diagnostics};
   }
@@ -990,10 +1086,22 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     if(!Number.isSafeInteger(request.expectedRevision) || request.expectedRevision<0) fail('expectedRevision 无效');
     return request.expectedRevision;
   }
+  function expectedGlobalRevision(request) {
+    if(!Number.isSafeInteger(request.expectedGlobalRevision) || request.expectedGlobalRevision<0) {
+      fail('expectedGlobalRevision 无效');
+    }
+    return request.expectedGlobalRevision;
+  }
   function rejectUnknown(request, allowed) {
     // F-72: `editTarget` is accepted by every user-facing action, the legacy
     // save/reset pair included, so the field never depends on the action.
-    const targetActions = ['read','save','reset','strategy.save','strategy.enable','strategy.delete','strategy.close','pool.save','pool.note','pool.sync','pool.preset','pool.preview','limits.save','strategy.default','default.clear','scope.save','scope.pick','scope.effective','plugin.toggle'];
+    const targetActions = [
+      'read','save','reset','strategy.save','strategy.enable','strategy.delete','strategy.close',
+      'pool.save','pool.note','pool.sync','pool.preset','pool.preview','limits.save',
+      'strategy.default','default.clear',
+      'global.strategy.save','global.strategy.delete','global.select','global.enable',
+      'scope.save','scope.pick','scope.effective','plugin.toggle',
+    ];
     for(const key of Object.keys(request)) {
       if(key==='editTarget' && targetActions.includes(request.action ?? 'read')) {
         if(!['session','project'].includes(request.editTarget)) fail('编辑目标无效');
@@ -1135,7 +1243,11 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
   }
   /** The limits that apply to the effective strategy of this session. */
   function effectiveLimitsFor(agent) {
-    return recordFor(agent).library?.limits ?? null;
+    const record=recordFor(agent);
+    // F-76: the global layer carries no saved limits; the session's own saved
+    // limits still gate the picks that would replace it.
+    if(record.source==='global') return record.session?.limits ?? sessionRecordOf(rootId(agent))?.limits ?? null;
+    return record.library?.limits ?? null;
   }
 
   function strategyFields(draft) {
@@ -1504,7 +1616,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       const value=defaultFromStrategy(strategy,pool,library.limits,{now:Date.now()});
       signal?.throwIfAborted();
       if(closed) fail('插件已卸载');
-      await domain.global.set({...global,revision:global.revision+1,default:value});
+      await domain.global.set(nextGlobal(global,{default:value}));
       return snapshot(agent);
     });
   }
@@ -1515,7 +1627,122 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       signal?.throwIfAborted();
       const global=globalState();
       if(request.expectedDefaultRevision!==global.revision) versionConflict('默认版本冲突：新会话默认已在其他位置更新，请刷新后重试');
-      await domain.global.set({...global,revision:global.revision+1,default:null});
+      await domain.global.set(nextGlobal(global,{default:null}));
+      return snapshot(agent);
+    });
+  }
+  /**
+   * F-76: save one named strategy into the global library. It lands in the one
+   * global record beside the new-session default and is checked against that
+   * record's own version. Only the global record is written: no session or
+   * workspace record changes. Saving never selects the strategy.
+   */
+  async function saveGlobalStrategy(agent, request, signal) {
+    ensureRoot(agent);
+    return enqueue(async()=>{
+      if(closed) fail('插件已卸载');
+      signal?.throwIfAborted();
+      const global=globalState();
+      if(expectedGlobalRevision(request)!==global.revision) {
+        versionConflict('全局策略版本冲突：已在其他位置更新，请刷新后重试');
+      }
+      let strategy=null;
+      try { strategy=readGlobalStrategy(request.strategy); }
+      catch { strategy=null; }
+      if(!strategy) fail('全局策略内容无效');
+      // Only the selected strategy under an enabled library has to be runnable
+      // right now. Saving another entry never turns the layer on or selects it.
+      if(strategy.id===global.activeStrategyId && global.enabled===true
+        && !globalLibraryView(strategy, hostAuth(agent).routes)) {
+        fail('全局策略引用的模型当前未被宿主授权或不满足固定目标，无法启用');
+      }
+      const index=global.strategies.findIndex(row=>row.id===strategy.id);
+      const strategies=index>=0
+        ? global.strategies.map((row,i)=>i===index?strategy:row)
+        : [...global.strategies,strategy];
+      signal?.throwIfAborted();
+      if(closed) fail('插件已卸载');
+      await domain.global.set(nextGlobal(global,{strategies}));
+      return snapshot(agent);
+    });
+  }
+  /**
+   * F-76: remove one named strategy. Deleting the selected entry clears the
+   * selection in the same write; the library switch itself is left as stored.
+   */
+  async function deleteGlobalStrategy(agent, request, signal) {
+    ensureRoot(agent);
+    return enqueue(async()=>{
+      if(closed) fail('插件已卸载');
+      signal?.throwIfAborted();
+      const global=globalState();
+      if(expectedGlobalRevision(request)!==global.revision) {
+        versionConflict('全局策略版本冲突：已在其他位置更新，请刷新后重试');
+      }
+      const id=request.id;
+      const exists=typeof id==='string' && global.strategies.some(row=>row.id===id);
+      if(!exists) fail('全局策略不存在');
+      const strategies=global.strategies.filter(row=>row.id!==id);
+      const activeStrategyId=global.activeStrategyId===id ? '' : global.activeStrategyId;
+      signal?.throwIfAborted();
+      if(closed) fail('插件已卸载');
+      await domain.global.set(nextGlobal(global,{strategies,activeStrategyId}));
+      return snapshot(agent);
+    });
+  }
+  /**
+   * F-76: select one named global strategy, or clear the selection with an
+   * empty id. While the library is enabled the selected entry must be runnable
+   * on the Host's live authorization list; clearing is always allowed.
+   */
+  async function selectGlobalStrategy(agent, request, signal) {
+    ensureRoot(agent);
+    return enqueue(async()=>{
+      if(closed) fail('插件已卸载');
+      signal?.throwIfAborted();
+      const global=globalState();
+      if(expectedGlobalRevision(request)!==global.revision) {
+        versionConflict('全局策略版本冲突：已在其他位置更新，请刷新后重试');
+      }
+      const id=request.id;
+      let activeStrategyId='';
+      if(id!=='') {
+        const strategy=typeof id==='string' ? global.strategies.find(row=>row.id===id) : null;
+        if(!strategy) fail('全局策略不存在');
+        if(global.enabled===true && !globalLibraryView(strategy, hostAuth(agent).routes)) {
+          fail('全局策略引用的模型当前未被宿主授权或不满足固定目标，无法启用');
+        }
+        activeStrategyId=strategy.id;
+      }
+      signal?.throwIfAborted();
+      if(closed) fail('插件已卸载');
+      await domain.global.set(nextGlobal(global,{activeStrategyId}));
+      return snapshot(agent);
+    });
+  }
+  /**
+   * F-76: turn the global library switch on or off. Enabling requires a
+   * selected strategy that can run right now; turning it off is always allowed.
+   */
+  async function enableGlobalStrategy(agent, request, signal) {
+    ensureRoot(agent);
+    return enqueue(async()=>{
+      if(closed) fail('插件已卸载');
+      signal?.throwIfAborted();
+      const global=globalState();
+      if(expectedGlobalRevision(request)!==global.revision) {
+        versionConflict('全局策略版本冲突：已在其他位置更新，请刷新后重试');
+      }
+      if(typeof request.enabled!=='boolean') fail('enabled 必须是布尔值');
+      if(request.enabled===true) {
+        const active=global.strategies.find(row=>row.id===global.activeStrategyId);
+        if(!active || !globalLibraryView(active, hostAuth(agent).routes)) {
+          fail('请先选择一条可运行的全局策略');
+        }
+      }
+      signal?.throwIfAborted();
+      if(closed) fail('插件已卸载');
+      await domain.global.set(nextGlobal(global,{enabled:request.enabled}));
       return snapshot(agent);
     });
   }
@@ -1954,6 +2181,22 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
             rejectUnknown(request,['action','expectedDefaultRevision','expectedRevision']);
             if(!Number.isSafeInteger(request.expectedDefaultRevision) || request.expectedDefaultRevision<0) fail('expectedDefaultRevision 无效');
             value=await clearDefault(inv.agent,request,inv.signal);
+          } else if(action==='global.strategy.save') {
+            rejectUnknown(request,['action','expectedGlobalRevision','strategy']);
+            expectedGlobalRevision(request);
+            value=await saveGlobalStrategy(inv.agent,request,inv.signal);
+          } else if(action==='global.strategy.delete') {
+            rejectUnknown(request,['action','expectedGlobalRevision','id']);
+            expectedGlobalRevision(request);
+            value=await deleteGlobalStrategy(inv.agent,request,inv.signal);
+          } else if(action==='global.select') {
+            rejectUnknown(request,['action','expectedGlobalRevision','id']);
+            expectedGlobalRevision(request);
+            value=await selectGlobalStrategy(inv.agent,request,inv.signal);
+          } else if(action==='global.enable') {
+            rejectUnknown(request,['action','expectedGlobalRevision','enabled']);
+            expectedGlobalRevision(request);
+            value=await enableGlobalStrategy(inv.agent,request,inv.signal);
           }
         }
         if(request.editTarget && value?.management && value.management.editTarget!==request.editTarget) value=await snapshot(inv.agent,request.editTarget);

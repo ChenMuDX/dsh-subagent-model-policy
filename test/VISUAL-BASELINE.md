@@ -105,3 +105,45 @@ F‑67 立项时记录的问题是「首页生效行只靠底色，对比约 1.1
 - **普通状态提示约 2.5 秒后自动消失**，警告提示保留到下一次操作。要取普通提示的原文，用变更观察器把横幅文本写进 `localStorage` 再读，不能靠事后截图。
 - **承载当前会话的主实例不能重启**：验证改动要另起独立实例（同 profile、独立端口），主实例重启会中断正在运行的会话。
 - 目视核对不替代真实委派的响应回读；`request/header` 不是实际响应。
+## 7. 0.6.0 全局策略真实界面复验（Web 0.3.0-rc.2，2026-12-15）
+
+独立 Web 实例：DSH `0.3.0-rc.2`（`dsh.cmd` 由桌面安装包 runtime 启动，`--profile web --port 0`），安装本分支 0.6.0 本地 tarball。
+
+| 项 | 结果 |
+|---|---|
+| 左侧全局面板入口 | 出现「子智能体模型策略」（在「代码评审」之后、「OpenViking」之前）；点击后中央区整屏展开 |
+| 全局策略页三行 | 未配置时显示「未配置」「请先配置全局策略，再开启全局兜底。」「宿主授权 7 个」；保存后显示名称与引用模型、停止/更换按钮 |
+| 全局策略编辑器 | 名称、选型方式（固定模型/按能力卡自选）、候选来自宿主授权 7 个、路由规则、兜底模型；保存成功提示「全局策略已保存。」 |
+| 保存落盘 | `global.json` revision 15，`globalStrategy.type=auto`、models 两条、`enabled=true`；页面显示「全局-1 · qwen3.8-flash · deepseek-v4.1-flash」 |
+| 全局层生效（真实 Web 会话） | 在无项目策略的工作区新会话执行 `/subagent-policy {"action":"read"}`：`effective.source=global`、`strategyName=全局-1`、`globalRevision=15`，preview 含 `[子智能体策略 v15]` |
+| 开关关闭回落 | 关闭「启用全局兜底」后 `global.json` revision 16 `enabled=false`，同一会话 `effective.source=host`、`globalEnabled=false` |
+| 重新开启 | revision 17 `enabled=true`，`effective.source=global` |
+| 优先级 | 在项目已启用（applied=true）的工作区新会话：`effective.source=project`、`strategyName=灵-1`，未被全局覆盖 |
+| 会话策略面板 | 全局生效的会话里显示「当前生效 全局-1」「当前由全局策略兜底：全局策略在左侧「子智能体模型策略」面板中管理。」；本会话「未单独选择」、项目「未启用」，两行无「已生效/已选用」标记 |
+
+| 真实委派回读 | 全局生效的会话里模型实际调用 `delegate_with_policy`：子会话 `ae593d9a-5142-4ba0-940c-a3f0ae6000e8` 回复 OK；洞察页 1 条（全局-1 / 已释放），展开显示请求模型与实际模型均为 `opencode-go/deepseek-v4.1-flash`、判定来源「LLM 按能力卡选择」、证据 `assistant/message`。runs 记录 `version=17`、`strategyId=global-05ff052d-…` |
+
+观察：委派刚完成时洞察列表显示 0，刷新页面后才出现该条（本版行为，非本次改动引入）。
+
+| 优先级（会话 vs 项目） | 在项目已启用的工作区新会话里，本会话选「固-2」后：当前生效 固-2，本会话行「生效中」；项目行指向灵-1但未标；read 回读 `effective.source=session`、`strategyName=固-2` |
+| 优先级（显式项目优先交接） | `scope.effective=project`（expectedRevision 1）后 read：`effective.source=project`、`strategyName=灵-1`；再设回 `session` 后 `effective.source=session`、`strategyName=固-2` |
+| 优先级（项目 vs 全局） | 项目已启用、会话无指针的工作区新会话：`effective.source=project`（灵-1），即使全局已启用也未被全局覆盖 |
+| 优先级（全局 vs 宿主） | 无项目/会话策略的新工作区会话：全局启用时 `effective.source=global`；关闭全局开关后 `effective.source=host` |
+
+未实测：插件开关关闭时的 `source=off`（自动化测试覆盖，真实界面未再点一次）；`effectiveScope=project` 但项目策略不可用时回落到会话指针（自动化测试覆盖）。
+
+## 8. 多条命名全局策略（全局策略库）真实界面验证（Web 0.3.0-rc.2，2026-12-15）
+
+独立 Web 实例（DSH 0.3.0-rc.2，port 0 → 61688），装入本分支 0.6.0 新构建：
+
+| 项 | 结果 |
+|---|---|
+| 旧单条记录只读映射 | 旧 `global.json`（`globalStrategy` 单条、enabled=true）打开全局页显示「全局-1」已选中态，未写回 |
+| 全局策略库列表 | 点「更换」→「全局策略库」：列出「全局-1 已选用（高亮）+ 按能力卡自选 · qwen3.8-flash、deepseek-v4.1-flash」；顶部「返回」「新建策略」 |
+| 新建第二条 | 「新建策略」→ 编辑器（候选为宿主放行 7 个）→ 名称 全局-2、固定模型 qwen3.8-flash → 保存成功，列表出现「全局-2」 |
+| 切换到 全局-2 | 点该行→回到首页，显示「全局-2 · qwen3.8-flash」；读取会话快照：`effective.source=global`、`strategyName=全局-2`、`globalStrategies=2`、`globalActiveStrategyId`=全局-2 的 id |
+| 迁移落盘 | 首次写入后 `global.json` 为 revision 19 的新形状：`enabled`、`activeStrategyId`、`strategies[2]`，旧 `globalStrategy` 键消失 |
+| 开关关闭 | 关「启用全局兜底」→ revision 20 `enabled=false`；读取同一工作区会话：`effective.source=host`（选中仍为全局-2，但不生效） |
+| 开关重开 + 切回 全局-1 | 开开关 → 列表点「全局-1」→ 首页显示 全局-1；读取会话：`effective.source=global`、`strategyName=全局-1`；最终 `global.json` revision 22 `enabled=true`、`strategies` 2 条、`activeStrategyId`=全局-1 |
+
+测试残留：`$DSH_HOME/storages/lez_subagent_policy/global.json` 多了一条测试策略「全局-2」（固定模型 qwen3.8-flash），当前选中 全局-1；可删除。web profile 的依赖指向 `release/lienze-dsh-subagent-model-policy-0.6.0-multi.tgz`（同内容副本，为让 pnpm 刷新）。
