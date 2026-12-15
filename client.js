@@ -7,6 +7,7 @@ window.__ModuleLoader__.load({
     const { createElement: h, useCallback, useEffect, useId, useRef, useState } = React;
     const ID = '@lienze/dsh-subagent-model-policy';
     const KIND = 'lez-subagent-policy';
+    const GLOBAL_PANEL_ID = 'subagent-policy-global';
     const NS = 'lez.subagentPolicy';
     const en = {
       title: 'Subagent Model Policy', open: 'Open subagent model policy',
@@ -101,6 +102,35 @@ window.__ModuleLoader__.load({
       // only the layer in effect; "chosen" belongs to the strategy pool list.
       resultCap: 'In effect', chipOn: 'In effect', chipPicked: 'Chosen', pickedHint: 'Chosen; picking it hands the decision to this layer',
       devTitle: 'Insights are under development', devStar: 'If it helps, please leave a Star on GitHub.', devStarLink: 'Leave a Star',
+      // F-76: global policy panel and editor. The global layer is the last fallback.
+      globalPanelLabel: 'Subagent model policy', globalTag: 'Global',
+      globalIntro: 'Global strategy management. Project- and session-level strategies can be configured in the sidebar of a specific project.',
+      globalEnableTitle: 'Enable global',
+      globalEnableHint: 'Controls whether this layer takes part. When off, only project/session-level strategies are enabled. When on, a project or session strategy can override this one.',
+      globalEnableFirstHint: 'Configure a global strategy first, then turn this on.',
+      globalStatusTitle: 'Global strategy status', globalUnconfigured: 'Not configured',
+      globalLibraryTitle: 'Global strategy library',
+      globalConfigure: 'Configure', globalStopHint: 'Stop using the selected global strategy; the library is kept.',
+      globalCandidateTitle: 'Candidate models',
+      globalCandidateIntro: 'Directly references the Host-allowed model pool; there is no separate candidate list.',
+      globalCandidateOff: 'The global layer is off; candidates do not take part in resolution.',
+      globalAuthorizedCount: 'Host-authorized: {count}',
+      globalEditorTitle: 'Edit global strategy',
+      globalEditorHint: 'Built like the workspace strategy editor; the only difference is that '
+        + 'candidates come from the Host allow-list, not the workspace model pool.',
+      globalCandidatesHint: 'Candidates come from the Host allow-list ({count}), not the workspace model pool. '
+        + 'Fixed picks one; agent-chosen can pick several.',
+      globalNamePrefix: 'Global-', globalNamePlaceholder: 'e.g. Global fallback',
+      globalStaleModel: 'No longer in the Host allow-list',
+      globalNoCandidates: 'No Host-authorized model is available right now.',
+      globalRoutingLabel: 'Fallback model', globalRoutingUnset: 'Not set',
+      globalRoutingHint: 'Used when no candidate fits; leave it unset for no fallback.',
+      globalCancel: 'Cancel', globalSaved: 'Global strategy saved.',
+      globalToggledOn: 'Global fallback enabled.',
+      globalToggledOff: 'Global fallback disabled; the configuration is kept.',
+      globalNeedSession: 'Open any session to load and edit the global strategy here.',
+      resultGlobal: 'Global policy',
+      resultGlobalHint: 'Resolved by the global fallback; manage it in the “Subagent model policy” panel on the left.',
     };
     const zh = {
       title: '子智能体模型策略', open: '打开子智能体模型策略',
@@ -191,6 +221,31 @@ window.__ModuleLoader__.load({
       // F-67: the three states differ by shape, border and label; the home page marks only the one in effect.
       resultCap: '当前生效', chipOn: '生效中', chipPicked: '已选用', pickedHint: '已选用；点选后由本层决定',
       devTitle: '洞察功能开发中', devStar: '欢迎在 GitHub 点个 Star 支持一下。', devStarLink: '去点 Star',
+      // F-76: 全局策略面板与编辑器。全局层是最后一层兜底。
+      globalPanelLabel: '子智能体模型策略', globalTag: '全局',
+      globalIntro: '全局策略管理，项目及会话级策略可进入具体项目侧边栏进行配置。',
+      globalEnableTitle: '启用全局',
+      globalEnableHint: '控制这一层是否参与。关闭后只启用项目/会话级策略。开启时，项目/会话策略可覆盖当前。',
+      globalEnableFirstHint: '请先配置全局策略，再开启全局。',
+      globalStatusTitle: '全局策略生效状态', globalUnconfigured: '未配置',
+      globalLibraryTitle: '全局策略库',
+      globalConfigure: '配置', globalStopHint: '停用当前选用的全局策略，策略库保留。',
+      globalCandidateTitle: '候选模型',
+      globalCandidateIntro: '直接引用宿主放行的模型池，不另设候选列表。',
+      globalCandidateOff: '全局层已停用，候选不参与判定。',
+      globalAuthorizedCount: '宿主授权 {count} 个',
+      globalEditorTitle: '编辑全局策略',
+      globalEditorHint: '与工作区策略编辑器同构，差别只有一处：候选列表来自宿主放行清单，不是工作区模型池。',
+      globalCandidatesHint: '候选来自宿主放行的模型池（{count} 个），不是工作区模型池。固定模型需单选，自选可多选。',
+      globalNamePrefix: '全局-', globalNamePlaceholder: '例如：全局兜底',
+      globalStaleModel: '不在宿主放行清单内',
+      globalNoCandidates: '当前没有宿主放行的候选模型。',
+      globalRoutingLabel: '兜底模型', globalRoutingUnset: '不设置', globalRoutingHint: '选不出候选时用它；留空表示不兜底。',
+      globalCancel: '取消', globalSaved: '全局策略已保存。',
+      globalToggledOn: '已启用全局兜底。', globalToggledOff: '已关闭全局兜底，配置保留。',
+      globalNeedSession: '请先打开任意会话，再在这里读取和编辑全局策略。',
+      resultGlobal: '全局策略',
+      resultGlobalHint: '当前由全局策略兜底；全局策略在左侧「子智能体模型策略」面板中管理。',
     };
     const CSS = `
       .lezsp{box-sizing:border-box;width:100%;height:100%;min-width:0;overflow:auto;overflow-wrap:anywhere;padding:14px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-module-platform);font:inherit;font-size:13px;line-height:1.55}
@@ -284,6 +339,11 @@ window.__ModuleLoader__.load({
       .lezsp .lezsp-version-badge{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;font-weight:700}
       .lezsp .lezsp-repo-link{color:var(--dsw-alias-brand-primary);font-size:12px;font-weight:600;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
       .lezsp .lezsp-repo-link:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
+      .lezsp .lezsp-global-head{justify-content:flex-start;align-items:center;gap:6px 8px}
+      .lezsp .lezsp-global-head h1{font-size:22px;font-weight:700;line-height:1.25}
+      .lezsp .lezsp-global-head .lezsp-badge{padding:3px 11px;font-size:12px;line-height:1.55;font-weight:600}
+      .lezsp .lezsp-global-head .lezsp-repo-link{text-decoration:none}
+      .lezsp .lezsp-global-head .lezsp-repo-link:hover{text-decoration:underline}
       .lezsp-header{display:inline-flex;gap:4px;align-items:center;min-width:0}.lezsp-header button{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:4px;border:0;background:transparent;color:var(--dsw-alias-label-secondary)}
       /* F-66: home page (policyPage) */
       .lezsp .lezsp-busy-row{margin-top:6px}
@@ -524,7 +584,39 @@ window.__ModuleLoader__.load({
       // F-66: the effective layer label is optional but typed when present.
       if (snap.effective !== undefined && snap.effective !== null) {
         if (typeof snap.effective !== 'object' || Array.isArray(snap.effective)
-          || !['session', 'project', 'host', 'off'].includes(snap.effective.source)) throw new Error('bad-snapshot');
+          || !['session', 'project', 'host', 'global', 'off'].includes(snap.effective.source)) {
+          throw new Error('bad-snapshot');
+        }
+      }
+      // F-76: the global strategy and its revision are additive; older Hosts
+      // omit both and stay readable. A present value must be fully typed.
+      if (snap.globalRevision !== undefined && !whole(snap.globalRevision)) throw new Error('bad-snapshot');
+      const validGlobalRoute = (route) => Boolean(route) && typeof route === 'object' && !Array.isArray(route)
+        && typeof route.provider === 'string' && typeof route.model === 'string';
+      const validGlobalStrategy = (global) => Boolean(global) && typeof global === 'object' && !Array.isArray(global)
+        && typeof global.id === 'string' && typeof global.name === 'string'
+        && ['fixed', 'auto'].includes(global.type)
+        && Array.isArray(global.models) && global.models.every(validGlobalRoute)
+        && typeof global.fixedProvider === 'string' && typeof global.fixedModel === 'string'
+        && typeof global.strategyText === 'string'
+        && (global.routingDefault === undefined || global.routingDefault === null
+          || validGlobalRoute(global.routingDefault))
+        && Number.isSafeInteger(global.version) && typeof global.enabled === 'boolean';
+      if (snap.globalStrategy !== undefined && snap.globalStrategy !== null
+        && !validGlobalStrategy(snap.globalStrategy)) {
+        throw new Error('bad-snapshot');
+      }
+      // F-76: the named global library and its selection travel beside the
+      // selected strategy. Older Hosts omit them and stay readable.
+      if (snap.globalStrategies !== undefined
+        && (!Array.isArray(snap.globalStrategies) || !snap.globalStrategies.every(validGlobalStrategy))) {
+        throw new Error('bad-snapshot');
+      }
+      if (snap.globalActiveStrategyId !== undefined && typeof snap.globalActiveStrategyId !== 'string') {
+        throw new Error('bad-snapshot');
+      }
+      if (snap.globalEnabled !== undefined && typeof snap.globalEnabled !== 'boolean') {
+        throw new Error('bad-snapshot');
       }
       // F-66: the scope view carries the switch, the two record revisions and
       // the two pointers. Every field stays optional so older Hosts remain readable.
@@ -535,6 +627,10 @@ window.__ModuleLoader__.load({
         if (snap.scope.sessionRevision !== undefined && !whole(snap.scope.sessionRevision)) throw new Error('bad-snapshot');
         if (snap.scope.sessionStrategyId !== undefined && typeof snap.scope.sessionStrategyId !== 'string') throw new Error('bad-snapshot');
         if (snap.scope.projectStrategyId !== undefined && typeof snap.scope.projectStrategyId !== 'string') throw new Error('bad-snapshot');
+        if (snap.scope.global !== undefined && snap.scope.global !== null
+          && (typeof snap.scope.global !== 'object' || Array.isArray(snap.scope.global))) {
+          throw new Error('bad-snapshot');
+        }
       }
       const policy = snap.policy;
       if (!policy || typeof policy.enabled !== 'boolean' || !['inherit', 'fixed', 'auto'].includes(policy.mode) || !Array.isArray(policy.models)) throw new Error('bad-snapshot');
@@ -588,6 +684,18 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M9.8 1v1m4.4-1v1M9.8 8.5v1m4.4-1v1M12 9.5v1.2' }),
         h('rect', { x: 5.4, y: 11.5, width: 13.2, height: 9.3, rx: 2.6 }),
         h('path', { d: 'M9.5 15.7v.4m5-.4v.4' }));
+    }
+    // F-76: the global panel icon. It receives {size, active} from the
+    // sidebar's panel list and draws a simple globe for the cross-workspace layer.
+    function GlobalPolicyIcon({ size = 20, active = false } = {}) {
+      return h('svg', {
+        width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
+        strokeWidth: active ? 1.9 : 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
+      },
+        h('circle', { cx: 12, cy: 12, r: 8.6 }),
+        h('path', {
+          d: 'M3.4 12h17.2M12 3.4c2.6 2.4 4 5.3 4 8.6s-1.4 6.2-4 8.6M12 3.4C9.4 5.8 8 8.7 8 12s1.4 6.2 4 8.6',
+        }));
     }
 
     return {
@@ -703,7 +811,10 @@ window.__ModuleLoader__.load({
             try {
               const payload = body || { action: 'read' };
               const prev = uiRef.current.snap;
-              const scoped = !prev || prev.effective ? { editTarget: prev?.management.editTarget || 'session', ...payload } : payload;
+              // F-76: an effective global layer is read-only on this page; it
+              // never turns the session/project target into a third kind.
+              const editTarget = prev?.management.editTarget === 'project' ? 'project' : 'session';
+              const scoped = !prev || prev.effective ? { editTarget, ...payload } : payload;
               const snap = await request(scoped, controller.signal);
               if (!isCurrent()) return;
               commit((state) => {
@@ -863,7 +974,7 @@ window.__ModuleLoader__.load({
           }
           function effectiveScope() {
             const source = uiRef.current.snap?.effective?.source;
-            return source === 'project' ? 'project' : 'session';
+            return source === 'project' ? 'project' : source === 'session' ? 'session' : null;
           }
           function openEdit(id, pickScope) {
             const snap = uiRef.current.snap;
@@ -1246,12 +1357,16 @@ window.__ModuleLoader__.load({
             // plain text; the old button looked clickable and did nothing.
             const effectiveOpenable = Boolean(effectiveId && strategyById(effectiveId));
             const editLabel = fmt(t('editLabel'), { name: effectiveName });
+            const effectiveText = effectiveSource === 'global'
+              ? (effectiveName || t('resultGlobal'))
+              : effectiveSource === 'off' ? t('resultOff')
+                : effectiveSource === 'host' ? t('resultHost') : effectiveName;
             const result = h('header', { className: `lezsp-result${pluginOn ? '' : ' lezsp-off'}` },
               h('h2', { tabIndex: -1, ref: titleRef('policy') },
                 h('span', { className: 'lezsp-result-cap' }, t('resultCap')),
                 (effectiveSource === 'session' || effectiveSource === 'project') && effectiveOpenable
                   ? h('button', { type: 'button', className: 'lezsp-linkish', onClick: () => openEdit(effectiveId, effectiveSource), 'aria-label': editLabel, title: editLabel }, effectiveName)
-                  : h('span', null, effectiveSource === 'off' ? t('resultOff') : effectiveSource === 'host' ? t('resultHost') : effectiveName)));
+                  : h('span', null, effectiveText)));
             const scopeRow = (scope) => {
               const lit = Boolean(activeLayer === scope && pluginOn);
               const pointerSet = Boolean(scope === 'session' ? scopeView.sessionStrategyId : scopeView.projectStrategyId);
@@ -1282,6 +1397,7 @@ window.__ModuleLoader__.load({
             };
             return h(React.Fragment, null,
               result,
+              effectiveSource === 'global' ? h('p', { className: 'lezsp-muted' }, t('resultGlobalHint')) : null,
               scopeRow('session'),
               scopeRow('project'),
               h('section', { className: 'lezsp-switch-row' },
@@ -1722,6 +1838,609 @@ window.__ModuleLoader__.load({
             ui.conflict ? conflictBlock() : null);
         }
 
+        // F-76: the global panel spans workspaces and sessions. The Host still
+        // resolves the command on a real session, so the page reads the session
+        // the main view currently retains from the global `useSessions` slot
+        // prop and sends through the same remote channel and snapshot guard as
+        // the sidebar panel.
+        function mainSessionIdOf(state) {
+          const ids = state && Array.isArray(state.ids) ? state.ids : [];
+          const byId = state && state.byId && typeof state.byId === 'object' ? state.byId : {};
+          for (const id of ids) {
+            const row = byId[id];
+            if (row && row.retainedBy && row.retainedBy.mainView > 0) return id;
+          }
+          return '';
+        }
+        function newGlobalId() {
+          const random = typeof crypto !== 'undefined' && crypto && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+          return 'global-' + random;
+        }
+        function globalRevisionOf(snap) {
+          return snap && Number.isSafeInteger(snap.globalRevision) ? snap.globalRevision : 0;
+        }
+        function globalDraftOf(strategy, t) {
+          const type = strategy && strategy.type === 'auto' ? 'auto' : 'fixed';
+          const all = new Set((strategy && strategy.models || []).map(keyOf));
+          const stored = strategy && strategy.type === 'fixed' && strategy.fixedProvider
+            ? keyOf({ provider: strategy.fixedProvider, model: strategy.fixedModel })
+            : '';
+          const fixedRoute = stored || (all.size ? [...all][0] : '');
+          const models = type === 'fixed' ? new Set(fixedRoute ? [fixedRoute] : []) : all;
+          const routingDefault = type === 'auto' && strategy && strategy.routingDefault
+            ? keyOf(strategy.routingDefault) : '';
+          return {
+            id: strategy && typeof strategy.id === 'string' ? strategy.id : '',
+            version: strategy && Number.isSafeInteger(strategy.version) && strategy.version > 0 ? strategy.version : 1,
+            name: strategy && strategy.name ? strategy.name : t('globalNamePrefix') + '1',
+            type, models, fixedRoute, routingDefault,
+            strategyText: strategy && strategy.strategyText ? strategy.strategyText : '',
+            dirty: false,
+          };
+        }
+        // F-76: the named global library and the selected entry. The list is
+        // additive; older snapshots fall back to the single stored strategy.
+        function globalStrategiesOf(snap) {
+          if (Array.isArray(snap.globalStrategies)) return snap.globalStrategies;
+          return snap.globalStrategy ? [snap.globalStrategy] : [];
+        }
+        function globalSelectedIdOf(snap) {
+          if (typeof snap.globalActiveStrategyId === 'string') return snap.globalActiveStrategyId;
+          return snap.globalStrategy && typeof snap.globalStrategy.id === 'string' ? snap.globalStrategy.id : '';
+        }
+        function globalEnabledOf(snap) {
+          if (typeof snap.globalEnabled === 'boolean') return snap.globalEnabled;
+          return Boolean(snap.globalStrategy && snap.globalStrategy.enabled !== false);
+        }
+        // The Host checks a selected global strategy against its authorized
+        // routes before enabling it. Mirror that check from the candidate rows
+        // so the switch stays off until a runnable entry is selected.
+        function globalStrategyUsable(snap, strategy) {
+          if (!strategy || !['fixed', 'auto'].includes(strategy.type)) return false;
+          const authorized = new Set((snap.candidates || [])
+            .filter((row) => row && row.authorized === true).map(keyOf));
+          const models = strategy.models || [];
+          if (strategy.type === 'fixed') {
+            const target = strategy.fixedProvider && strategy.fixedModel
+              ? { provider: strategy.fixedProvider, model: strategy.fixedModel }
+              : models.length === 1 ? models[0] : null;
+            return Boolean(target) && authorized.has(keyOf(target))
+              && models.some((route) => sameRoute(route, target));
+          }
+          return models.some((route) => route && authorized.has(keyOf(route)));
+        }
+        function validateGlobalDraft(draft, t) {
+          const errors = {};
+          const name = draft.name.trim();
+          if (!name) errors.name = t('errNameEmpty');
+          else if (name.length > 60) errors.name = t('errNameLong');
+          if (draft.type === 'fixed') {
+            if (!draft.fixedRoute || draft.models.size !== 1 || !draft.models.has(draft.fixedRoute)) {
+              errors.fixed = t('errFixed');
+            }
+          } else if (!draft.models.size) errors.models = t('errModels');
+          if (draft.type === 'auto' && draft.routingDefault && !draft.models.has(draft.routingDefault)) {
+            errors.routing = t('errRouting');
+          }
+          if (draft.strategyText.length > MAX_TEXT) errors.text = t('errText');
+          return errors;
+        }
+        // F-76: the editor view of the global page. Candidates come from the
+        // Host allow-list (`snap.candidates` with `authorized === true`), never
+        // from the workspace model pool. A stale referenced route stays visible
+        // so the user can replace it; the Host still rejects it on save.
+        function GlobalStrategyEditor(props) {
+          const {
+            t, draft, errors, editable, choices, idFor, onField, onType, onChoose, onSave, onCancel, onDelete, busy,
+          } = props;
+          return h('section', { 'aria-label': t('globalEditorTitle') },
+            h('h2', { className: 'lezsp-detail-title', tabIndex: -1 }, t('globalEditorTitle')),
+            h('p', { className: 'lezsp-muted' }, t('globalEditorHint')),
+            h('form', { onSubmit: (event) => { event.preventDefault(); onSave(); } },
+              h('label', { className: 'lezsp-field', htmlFor: idFor('globalName') },
+                h('span', null, t('nameLabel')),
+                h('input', {
+                  id: idFor('globalName'), type: 'text', maxLength: 60, autoComplete: 'off', value: draft.name,
+                  disabled: !editable, placeholder: t('globalNamePlaceholder'),
+                  'aria-invalid': errors.name ? 'true' : undefined,
+                  onChange: (event) => onField('name', event.target.value),
+                }),
+                errors.name ? h('small', { className: 'lezsp-error' }, errors.name) : null),
+              h('label', { className: 'lezsp-field', htmlFor: idFor('globalType') },
+                h('span', null, t('typeLabel')),
+                h('select', {
+                  id: idFor('globalType'), disabled: !editable, value: draft.type,
+                  onChange: (event) => onType(event.target.value),
+                },
+                  h('option', { value: 'fixed' }, t('typeFixed')),
+                  h('option', { value: 'auto' }, t('typeAuto')))),
+              h('fieldset', {
+                id: idFor('globalChoice'), tabIndex: -1, 'aria-label': t('globalCandidateTitle'),
+                'aria-invalid': errors.fixed || errors.models ? 'true' : undefined,
+              },
+              h('legend', null, t('candidatesLabel')),
+              h('p', { className: 'lezsp-muted' },
+                fmt(t('globalCandidatesHint'), { count: choices.filter((row) => !row.stale).length })),
+              choices.length ? h('div', { className: 'lezsp-stack' }, choices.map((row) => {
+                const checked = draft.type === 'fixed' ? draft.fixedRoute === row.key : draft.models.has(row.key);
+                return h('label', { key: row.key, className: `lezsp-model-choice${checked ? ' checked' : ''}` },
+                  h('input', {
+                    type: draft.type === 'fixed' ? 'radio' : 'checkbox',
+                    name: draft.type === 'fixed' ? idFor('globalFixed') : undefined,
+                    checked, disabled: !editable,
+                    'aria-label': (draft.type === 'fixed' ? t('fixedPanel') : t('autoPanel')) + ': ' + row.name,
+                    onChange: (event) => onChoose(row.key, event.target.checked),
+                  }),
+                  h('span', { className: 'lezsp-choice-body' },
+                    h('span', { className: 'lezsp-choice-name' }, row.name,
+                      row.stale ? h('span', { className: 'lezsp-muted' }, ' · ' + t('globalStaleModel')) : null),
+                    h('span', { className: 'lezsp-muted' }, row.provider + '/' + row.model)));
+              })) : h('p', { className: 'lezsp-muted' }, t('globalNoCandidates')),
+              errors.fixed ? h('small', { className: 'lezsp-error' }, errors.fixed) : null,
+              errors.models ? h('small', { className: 'lezsp-error' }, errors.models) : null),
+              draft.type === 'auto' ? h('label', { className: 'lezsp-field', htmlFor: idFor('globalText') },
+                h('span', null, t('textLabel')),
+                h('small', { className: 'lezsp-muted' }, t('textHint')),
+                h('textarea', {
+                  id: idFor('globalText'), rows: 4, maxLength: MAX_TEXT, value: draft.strategyText,
+                  disabled: !editable, 'aria-invalid': errors.text ? 'true' : undefined,
+                  onChange: (event) => onField('strategyText', event.target.value),
+                }),
+                errors.text ? h('small', { className: 'lezsp-error' }, errors.text) : null) : null,
+              draft.type === 'auto' ? h('label', { className: 'lezsp-field', htmlFor: idFor('globalRouting') },
+                h('span', null, t('globalRoutingLabel')),
+                h('small', { className: 'lezsp-muted' }, t('globalRoutingHint')),
+                h('select', {
+                  id: idFor('globalRouting'), disabled: !editable || !draft.models.size, value: draft.routingDefault,
+                  'aria-invalid': errors.routing ? 'true' : undefined,
+                  onChange: (event) => onField('routingDefault', event.target.value),
+                },
+                h('option', { value: '' }, t('globalRoutingUnset')),
+                [...draft.models].map((key) => {
+                  const row = choices.find((item) => item.key === key);
+                  return h('option', { key, value: key }, row ? row.name : JSON.parse(key)[1]);
+                })),
+                errors.routing ? h('small', { className: 'lezsp-error' }, errors.routing) : null) : null,
+              errors && Object.keys(errors).length
+                ? h('div', { className: 'lezsp-banner err', role: 'alert' }, t('formError')) : null,
+              h('div', { className: 'lezsp-form-actions' },
+                h('button', { type: 'submit', className: 'lezsp-primary', disabled: !editable }, t('saveStrategy')),
+                draft.id ? h('button', {
+                  type: 'button', onClick: onDelete, disabled: !editable,
+                  'aria-label': fmt(t('deleteLabel'), { name: draft.name }),
+                }, t('delete')) : null,
+                h('button', { type: 'button', onClick: onCancel, disabled: busy }, t('globalCancel')))));
+        }
+        function GlobalPolicyPage(props) {
+          const t = props.t || translate;
+          const useSessions = typeof props.useSessions === 'function' ? props.useSessions : null;
+          const selectedSessionId = useSessions ? useSessions(mainSessionIdOf) : '';
+          const sessionId = selectedSessionId || props.sessionId || '';
+          const prefix = useId();
+          const [ui, setUi] = useState({
+            snap: null, busy: null, error: null, notice: null, view: 'home', draft: null, editReturn: 'home',
+          });
+          const uiRef = useRef(ui);
+          const alive = useRef(false);
+          const serial = useRef(0);
+          const currentController = useRef(null);
+          const tRef = useRef(t);
+          tRef.current = t;
+          const sessionRef = useRef(sessionId);
+          sessionRef.current = sessionId;
+          const commit = useCallback((update) => {
+            const next = typeof update === 'function' ? update(uiRef.current) : update;
+            uiRef.current = next;
+            setUi(next);
+          }, []);
+          const idFor = (name) => `${prefix}-${name}`;
+
+          const request = useCallback(async (body, signal) => {
+            const sid = sessionRef.current;
+            if (!sid) throw new Error(tRef.current('globalNeedSession'));
+            const command = '/subagent-policy ' + JSON.stringify(body);
+            const reply = await ctx.remote.commands.execute(sid, command, [], signal);
+            if (!reply?.ok) {
+              const error = reply?.error || new Error(tRef.current('serverError'));
+              error.transport = true;
+              throw error;
+            }
+            const outcome = reply.value?.result;
+            if (!outcome) throw new Error(tRef.current('missingCommand'));
+            if (outcome.kind !== 'success') {
+              let payload;
+              try { payload = JSON.parse(outcome.text); } catch { /* plain text */ }
+              const message = payload?.message || payload?.error?.message || outcome.text || tRef.current('error');
+              const error = new Error(message);
+              error.code = payload?.code || '';
+              error.definite = true;
+              throw error;
+            }
+            let snap;
+            try { snap = JSON.parse(outcome.text); } catch { throw new Error(tRef.current('badResponse')); }
+            try { return assertSnapshotShape(snap, sid); } catch (error) {
+              throw new Error(tRef.current(error.code === 'staleResponse' ? 'staleResponse' : 'badResponse'));
+            }
+          }, []);
+
+          const perform = useCallback(async (kind, body, onSuccess) => {
+            if (!sessionRef.current) return;
+            const busy = uiRef.current.busy;
+            if (busy && kind !== 'read') return;
+            if (busy === 'read' && kind === 'read' && uiRef.current.snap) return;
+            if (busy === 'save' && kind === 'read') return;
+            serial.current += 1;
+            const generation = serial.current;
+            currentController.current?.abort();
+            const controller = new AbortController();
+            currentController.current = controller;
+            commit((state) => ({ ...state, busy: kind, error: null, notice: null }));
+            try {
+              const snap = await request(body || { action: 'read' }, controller.signal);
+              if (!alive.current || generation !== serial.current || controller.signal.aborted) return;
+              commit((state) => {
+                const patch = { snap, busy: null, error: null };
+                return typeof onSuccess === 'function'
+                  ? { ...state, ...patch, ...onSuccess(state, snap) } : { ...state, ...patch };
+              });
+            } catch (error) {
+              if (!alive.current || generation !== serial.current || controller.signal.aborted) return;
+              commit((state) => ({
+                ...state, busy: null, notice: null,
+                error: { message: error?.message || String(error), code: error?.code || '' },
+              }));
+            } finally {
+              if (currentController.current === controller) currentController.current = null;
+            }
+          }, [commit, request]);
+
+          useEffect(() => {
+            alive.current = true;
+            return () => {
+              alive.current = false;
+              serial.current += 1;
+              currentController.current?.abort();
+              currentController.current = null;
+            };
+          }, []);
+
+          useEffect(() => {
+            serial.current += 1;
+            currentController.current?.abort();
+            currentController.current = null;
+            commit((state) => (
+              state.snap || state.busy || state.error || state.notice || state.draft || state.view !== 'home'
+                ? {
+                  snap: null, busy: null, error: null, notice: null, view: 'home', draft: null, editReturn: 'home',
+                } : state));
+            if (sessionId) void perform('read');
+          }, [sessionId, perform, commit]);
+
+          function globalChoices(snap, draft) {
+            const list = [];
+            const known = new Set();
+            for (const row of snap.candidates || []) {
+              if (!row || row.authorized !== true) continue;
+              const key = keyOf(row);
+              if (known.has(key)) continue;
+              known.add(key);
+              list.push({ key, provider: row.provider, model: row.model, name: row.name || row.model, stale: false });
+            }
+            if (draft) {
+              for (const key of draft.models) {
+                if (known.has(key)) continue;
+                known.add(key);
+                const [provider, model] = JSON.parse(key);
+                list.push({ key, provider, model, name: model, stale: true });
+              }
+            }
+            return list;
+          }
+
+          function toggleGlobal(next) {
+            const state = uiRef.current;
+            const snap = state.snap;
+            if (!snap || state.busy || !snap.canEdit) return;
+            if (next && !globalStrategyUsable(snap, snap.globalStrategy)) return;
+            void perform('save', {
+              action: 'global.enable', expectedGlobalRevision: globalRevisionOf(snap), enabled: Boolean(next),
+            }, () => ({
+              notice: tRef.current(next ? 'globalToggledOn' : 'globalToggledOff'),
+            }));
+          }
+          function selectGlobal(id) {
+            const state = uiRef.current;
+            const snap = state.snap;
+            if (!snap || state.busy || !snap.canEdit) return;
+            void perform('save', {
+              action: 'global.select', expectedGlobalRevision: globalRevisionOf(snap), id: String(id || ''),
+            }, () => ({ view: 'home', draft: null, notice: null }));
+          }
+          function stopGlobal() {
+            const state = uiRef.current;
+            const snap = state.snap;
+            if (!snap || !globalSelectedIdOf(snap) || state.busy || !snap.canEdit) return;
+            void perform('save', {
+              action: 'global.select', expectedGlobalRevision: globalRevisionOf(snap), id: '',
+            }, () => ({ view: 'home', draft: null, notice: tRef.current('stopUseDone') }));
+          }
+          function openGlobalLibrary() {
+            const state = uiRef.current;
+            const snap = state.snap;
+            if (!snap || state.busy || !snap.canEdit) return;
+            commit((prev) => ({ ...prev, view: 'pick', draft: null, error: null, notice: null }));
+          }
+          function backGlobalHome() {
+            commit((prev) => ({ ...prev, view: 'home', draft: null, error: null, notice: null }));
+          }
+          function openGlobalEditor(strategy) {
+            const state = uiRef.current;
+            const snap = state.snap;
+            if (!snap || state.busy || !snap.canEdit) return;
+            const editReturn = state.view === 'pick' ? 'pick' : 'home';
+            commit((prev) => ({
+              ...prev, view: 'edit', draft: globalDraftOf(strategy || null, tRef.current), editReturn,
+              error: null, notice: null,
+            }));
+          }
+          function cancelGlobalEditor() {
+            commit((state) => ({
+              ...state, view: state.editReturn === 'pick' ? 'pick' : 'home', draft: null, error: null,
+            }));
+          }
+          function editGlobalField(field, value) {
+            commit((state) => state.draft
+              ? {
+                ...state, draft: { ...state.draft, [field]: value, dirty: true },
+                ...(state.error?.fields ? { error: null } : {}),
+              }
+              : state);
+          }
+          function changeGlobalType(type) {
+            commit((state) => {
+              const draft = state.draft;
+              if (!draft || draft.type === type) return state;
+              let models;
+              let fixedRoute = '';
+              let routingDefault = draft.routingDefault || '';
+              if (type === 'fixed') {
+                const key = draft.fixedRoute && draft.models.has(draft.fixedRoute) ? draft.fixedRoute
+                  : draft.models.size === 1 ? [...draft.models][0] : '';
+                fixedRoute = key;
+                models = new Set(key ? [key] : []);
+                routingDefault = '';
+              } else {
+                models = new Set(draft.models);
+              }
+              return {
+                ...state, draft: { ...draft, type, models, fixedRoute, routingDefault, dirty: true },
+                error: state.error?.fields ? null : state.error,
+              };
+            });
+          }
+          function chooseGlobalModel(key, checked) {
+            commit((state) => {
+              const draft = state.draft;
+              if (!draft) return state;
+              let models;
+              let fixedRoute = '';
+              if (draft.type === 'fixed') {
+                fixedRoute = checked ? key : '';
+                models = new Set(fixedRoute ? [fixedRoute] : []);
+              } else {
+                models = new Set(draft.models);
+                if (checked) models.add(key); else models.delete(key);
+              }
+              const routingDefault = draft.type === 'auto' && models.has(draft.routingDefault)
+                ? draft.routingDefault : '';
+              return {
+                ...state, draft: { ...draft, models, fixedRoute, routingDefault, dirty: true },
+                error: state.error?.fields ? null : state.error,
+              };
+            });
+          }
+          function saveGlobalDraft() {
+            const state = uiRef.current;
+            const snap = state.snap;
+            const draft = state.draft;
+            if (!snap || !draft || state.busy || !snap.canEdit) return;
+            const errors = validateGlobalDraft(draft, t);
+            if (Object.keys(errors).length) {
+              commit((prev) => ({ ...prev, error: { message: t('formError'), fields: errors } }));
+              return;
+            }
+            const fixed = draft.type === 'fixed' ? JSON.parse(draft.fixedRoute) : ['', ''];
+            const models = draft.type === 'fixed'
+              ? [{ provider: fixed[0], model: fixed[1] }]
+              : [...draft.models].map((key) => JSON.parse(key)).map(([provider, model]) => ({ provider, model }));
+            const fallback = draft.type === 'auto' && draft.routingDefault && draft.models.has(draft.routingDefault)
+              ? ((key) => {
+                const [provider, model] = JSON.parse(key);
+                return { provider, model };
+              })(draft.routingDefault)
+              : null;
+            const strategy = {
+              id: draft.id || newGlobalId(), name: draft.name.trim(), type: draft.type, models,
+              fixedProvider: fixed[0], fixedModel: fixed[1],
+              strategyText: draft.type === 'auto' ? draft.strategyText : '',
+              ...(fallback ? { routingDefault: fallback } : {}),
+              version: Number.isSafeInteger(draft.version) && draft.version > 0 ? draft.version : 1,
+              enabled: true,
+            };
+            const returnView = state.editReturn === 'home' ? 'home' : 'pick';
+            void perform('save', {
+              action: 'global.strategy.save', expectedGlobalRevision: globalRevisionOf(snap), strategy,
+            }, () => ({ view: returnView, draft: null, notice: tRef.current('globalSaved') }));
+          }
+          function deleteGlobalDraft() {
+            const state = uiRef.current;
+            const snap = state.snap;
+            const draft = state.draft;
+            if (!snap || !draft || !draft.id || state.busy || !snap.canEdit) return;
+            if (!window.confirm(fmt(t('deleteConfirm'), { name: draft.name }))) return;
+            const name = draft.name;
+            const returnView = state.editReturn === 'home' ? 'home' : 'pick';
+            void perform('save', {
+              action: 'global.strategy.delete', expectedGlobalRevision: globalRevisionOf(snap), id: draft.id,
+            }, () => ({
+              view: returnView, draft: null, notice: fmt(tRef.current('deletedNotice'), { name }),
+            }));
+          }
+
+          const snap = ui.snap;
+          const busyKind = ui.busy;
+          const busy = Boolean(busyKind);
+          const packageVersion = snap && typeof snap.version === 'string' ? snap.version : '';
+          const packageRepository = snap && typeof snap.repository === 'string' ? snap.repository : '';
+          const packageRepoName = repoName(packageRepository);
+          const header = h('header', null,
+            h('div', { className: 'lezsp-title-row lezsp-global-head' },
+              h('h1', null, t('title')),
+              h('span', { className: 'lezsp-badge' }, t('globalTag')),
+              packageVersion
+                ? h('span', {
+                  className: 'lezsp-badge lezsp-version-badge',
+                  'aria-label': fmt(t('versionLabel'), { version: packageVersion }),
+                }, packageVersion)
+                : null,
+              packageRepoName
+                ? h('a', {
+                  className: 'lezsp-badge lezsp-repo-link', href: packageRepository, target: '_blank', rel: 'noopener noreferrer',
+                  'aria-label': fmt(t('repoLinkLabel'), { repo: packageRepoName }),
+                }, t('repoLink'))
+                : null),
+            busyKind ? h('div', { className: 'lezsp-between lezsp-row lezsp-busy-row' },
+              h('span', { className: 'lezsp-session-chip', role: 'status', 'aria-live': 'polite' },
+                t(busyKind === 'read' ? 'loading' : 'saving'))) : null);
+          const button = (label, handler, options = {}) => h('button', {
+            type: 'button', onClick: handler, disabled: options.disabled, className: options.className,
+            title: options.title, 'aria-label': options.aria || label,
+          }, label);
+          const switchControl = (suffix, checked, disabled, aria, onChange) => h('label', { className: 'lezsp-switch' },
+            h('input', {
+              id: idFor(suffix), type: 'checkbox', role: 'switch', className: 'lezsp-switch-input',
+              checked, disabled, 'aria-label': aria,
+              onChange: (event) => onChange(event.target.checked),
+            }),
+            h('span', { className: 'lezsp-switch-track', 'aria-hidden': true }));
+          const errorBlock = ui.error && !ui.error.fields ? h('div', { className: 'lezsp-banner err', role: 'alert' },
+            h('p', null, `${t('error')}: ${ui.error.message}`),
+            h('div', { className: 'lezsp-actions' },
+              h('button', { type: 'button', disabled: busy, onClick: () => void perform('read') },
+                t(snap ? 'refresh' : 'retry')))) : null;
+          const noticeBlock = ui.notice ? h('div', { className: 'lezsp-banner', role: 'status' }, ui.notice) : null;
+          if (!sessionId) {
+            return h('div', { className: 'lezsp lezsp-global', role: 'region', 'aria-label': t('globalPanelLabel') },
+              h('style', null, CSS), header, h('p', { className: 'lezsp-sub' }, t('globalIntro')),
+              h('div', { className: 'lezsp-banner', role: 'status' }, t('globalNeedSession')));
+          }
+          let body;
+          if (!snap) {
+            body = h(React.Fragment, null, errorBlock,
+              h('div', { className: 'lezsp-banner' }, h('p', null, busy ? t('loading') : t('noSnapshot'))));
+          } else {
+            const strategies = globalStrategiesOf(snap);
+            const strategy = snap.globalStrategy || null;
+            const selectedId = globalSelectedIdOf(snap);
+            const enabled = globalEnabledOf(snap);
+            const usable = globalStrategyUsable(snap, strategy);
+            const editable = Boolean(snap.canEdit) && !busy;
+            const authorized = (snap.candidates || []).filter((row) => row && row.authorized === true).length;
+            const modelsText = strategy
+              ? ((strategy.models || []).map((route) => route && route.model).filter(Boolean).join(' · ')
+                || t('noModelsSelected'))
+              : '';
+            const readOnlyBlock = !snap.canEdit ? h('div', { className: 'lezsp-banner' }, t('readOnly')) : null;
+            if (ui.view === 'edit' && ui.draft) {
+              const errors = ui.error && ui.error.fields ? ui.error.fields : {};
+              body = h(React.Fragment, null, errorBlock, noticeBlock, readOnlyBlock,
+                h(GlobalStrategyEditor, {
+                  t, draft: ui.draft, errors, editable, busy, choices: globalChoices(snap, ui.draft), idFor,
+                  onField: editGlobalField, onType: changeGlobalType, onChoose: chooseGlobalModel,
+                  onSave: saveGlobalDraft, onCancel: cancelGlobalEditor, onDelete: deleteGlobalDraft,
+                }));
+            } else if (ui.view === 'pick') {
+              // F-76: the named global library. The row is the pick action and
+              // reuses the session pick list's selected highlight; the active
+              // wording is deliberately not shown because the library switch
+              // is the only thing that decides whether this layer takes part.
+              const rows = strategies.map((entry) => {
+                const selected = selectedId === entry.id;
+                const typeText = entry.type === 'fixed' ? t('typeFixed') : t('typeAuto');
+                const names = (entry.models || []).map((route) => route && route.model).filter(Boolean)
+                  .join(t('listSeparator')) || t('noModelsSelected');
+                return h('section', { key: entry.id, className: `lezsp-pick-row${selected ? ' on' : ''}` },
+                  h('button', {
+                    type: 'button', className: `lezsp-pick-entry${selected ? ' on' : ''}`,
+                    onClick: () => selectGlobal(entry.id), disabled: !editable, 'aria-pressed': selected,
+                  },
+                    h('span', { className: `lezsp-pick-mark${selected ? ' on' : ''}`, 'aria-hidden': true },
+                      selected ? h('span', { className: 'lezsp-check' }) : null),
+                    h('span', { className: 'lezsp-pick-body' },
+                      h('span', { className: 'lezsp-pick-name' }, entry.name,
+                        selected ? h('span', { className: 'lezsp-chip' }, t('chipPicked')) : null),
+                      h('span', { className: 'lezsp-muted' }, `${typeText} · ${names}`))),
+                  button(t('edit'), () => openGlobalEditor(entry), {
+                    disabled: !editable, className: 'lezsp-small', aria: fmt(t('editLabel'), { name: entry.name }),
+                  }));
+              });
+              body = h(React.Fragment, null, errorBlock, noticeBlock, readOnlyBlock,
+                h('div', { className: 'lezsp-row' },
+                  button(t('backPick'), backGlobalHome, { className: 'lezsp-link' })),
+                h('div', { className: 'lezsp-section-head' },
+                  h('h2', { tabIndex: -1 }, t('globalLibraryTitle')),
+                  button(t('newStrategy'), () => openGlobalEditor(null), {
+                    className: 'lezsp-small lezsp-primary', disabled: !editable,
+                  })),
+                strategies.length ? h('div', { className: 'lezsp-stack' }, rows)
+                  : h('div', { className: 'lezsp-empty' }, t('pickEmpty')));
+            } else {
+              body = h(React.Fragment, null, errorBlock, noticeBlock, readOnlyBlock,
+                h('section', { className: 'lezsp-switch-row' },
+                  h('div', { className: 'lezsp-between lezsp-row' },
+                    h('div', { className: 'lezsp-stack' },
+                      h('h3', null, t('globalEnableTitle')),
+                      h('p', { className: 'lezsp-muted' }, t('globalEnableHint')),
+                      usable ? null : h('p', { className: 'lezsp-muted' }, t('globalEnableFirstHint'))),
+                    switchControl('globalToggle', enabled, !editable || !usable,
+                      t('globalEnableTitle'), toggleGlobal))),
+                h('section', { className: 'lezsp-scope-row' },
+                  h('div', { className: 'lezsp-between lezsp-row' },
+                    h('div', { className: 'lezsp-stack' },
+                      h('h3', null, t('globalStatusTitle')),
+                      strategy
+                        ? h('p', { className: 'lezsp-value' },
+                          h('span', { className: 'lezsp-value-name' }, strategy.name),
+                          h('span', { className: 'lezsp-value-models' }, modelsText),
+                          enabled ? null : h('span', { className: 'lezsp-muted' }, t('scopeNotEnabled')))
+                        : h('p', { className: 'lezsp-muted' }, t('globalUnconfigured'))),
+                    h('div', { className: 'lezsp-row-actions' },
+                      strategy ? button(t('stopUse'), stopGlobal, {
+                        className: 'lezsp-quiet', disabled: !editable, title: t('globalStopHint'),
+                      }) : null,
+                      button(strategy ? t('pickChange') : t('pickChoose'), openGlobalLibrary,
+                        { className: 'lezsp-small' + (strategy ? '' : ' lezsp-primary'), disabled: !editable }),
+                      button(t('globalLibraryTitle'), openGlobalLibrary, {
+                        className: 'lezsp-small', disabled: !editable, title: t('globalConfigure'),
+                      })))),
+                h('section', { className: 'lezsp-switch-row' },
+                  h('div', { className: 'lezsp-between lezsp-row' },
+                    h('div', { className: 'lezsp-stack' },
+                      h('h3', null, t('globalCandidateTitle')),
+                      h('p', { className: 'lezsp-muted' },
+                        enabled ? t('globalCandidateIntro') : t('globalCandidateOff'))),
+                    h('span', { className: 'lezsp-badge' },
+                      fmt(t('globalAuthorizedCount'), { count: authorized })))));
+            }
+          }
+          return h('div', {
+            className: 'lezsp lezsp-global', role: 'region', 'aria-label': t('globalPanelLabel'), 'aria-busy': busy,
+          },
+            h('style', null, CSS), header, h('p', { className: 'lezsp-sub' }, t('globalIntro')), body);
+        }
+
         function PolicyTab(props) {
           const { tab } = props.useTabInfo();
           return h(PolicySession, { key: props.sessionId, sessionId: props.sessionId, t: props.t, visible: tab.visible, tabSignal: tab.signal });
@@ -1744,6 +2463,15 @@ window.__ModuleLoader__.load({
         ctx.effect(() => ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
           name: 'conversation.session.header.utilities', id: ID, order: 45, locale: NS,
         }, HeaderButton)), `${ID}: session header opener`);
+        // F-76: the paired global panel registration: the main page and its
+        // sidebar row share one stable id; the row sits after code review (20).
+        ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register({
+          name: 'main', key: GLOBAL_PANEL_ID, locale: NS,
+        }, GlobalPolicyPage)), `${ID}: global policy panel`);
+        ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist', id: GLOBAL_PANEL_ID, order: 30, locale: NS,
+          label: () => translate('globalPanelLabel'),
+        }, GlobalPolicyIcon)), `${ID}: global panel sidebar entry`);
       },
     };
   },
