@@ -15,8 +15,8 @@ GitHub `main` 是贡献与源码验证线；`release/<major>.<minor>.x` 是只�
 |---|---|
 | 版本 | `0.6.0`（分支 `feat/f76-global-policy`，PR #11；尚未合并、未发布） |
 | 宿主兼容 | 支持 DSH `0.3.0-rc.2`；`engines.dsh` 为 `^0.2.2-rc.1 \|\| ^0.3.0-rc.1`，`includePrerelease` 求值覆盖 `0.3.0-rc.2`（兼容声明，未记为实机验证） |
-| 本地构建 | 2026-12-15，由 `feat/f76-global-policy` 的提交 `f106ac0` 导出后 `npm pack --ignore-scripts` |
-| 干净导出 | 26 个文件，路径/凭据/台账扫描 0 命中，清单摘要 `3e6f767cb2a2f9fb0c5fc1d6df9871e38f854cdde537649e558307a9b051a1a5` |
+| 本地构建 | 2026-12-15，由 `feat/f76-global-policy` 的提交 `c1be0f5` 导出后 `npm pack --ignore-scripts` |
+| 干净导出 | 26 个文件，路径/凭据/台账扫描 0 命中，清单摘要 `deaa0961efd02d56ab419d86fa67231ab559502aa780c9b39511c023c9c5af64` |
 | npm 包 | 14 个文件，124.4 kB（tarball） |
 | tarball | `lienze-dsh-subagent-model-policy-0.6.0.tgz` |
 | SHA-256 | `a7bfc79d2b2dab3f2a6de14150fbf655e318c1416c4bb0f3494912d0cf0e5055` |
