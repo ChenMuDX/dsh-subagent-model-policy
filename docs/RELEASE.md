@@ -15,13 +15,13 @@ GitHub `main` 是贡献与源码验证线；`release/<major>.<minor>.x` 是只�
 |---|---|
 | 版本 | `0.6.0`（分支 `feat/f76-global-policy`，PR #11；尚未合并、未发布） |
 | 宿主兼容 | 支持 DSH `0.3.0-rc.2`；`engines.dsh` 为 `^0.2.2-rc.1 \|\| ^0.3.0-rc.1`，`includePrerelease` 求值覆盖 `0.3.0-rc.2`（兼容声明，未记为实机验证） |
-| 本地构建 | 2026-12-15，由 `feat/f76-global-policy` 的提交 `daed784` 导出后 `npm pack --ignore-scripts` |
-| 干净导出 | 26 个文件，路径/凭据/台账扫描 0 命中，清单摘要 `09626794408f921c3734e531c32061d546114b8c7925fb1eb8177ef2644d5efe` |
-| npm 包 | 14 个文件，127.0 kB（tarball） |
+| 本地构建 | 2026-12-15，由 `feat/f76-global-policy` 的提交 `9eb3be0` 导出后 `npm pack --ignore-scripts` |
+| 干净导出 | 26 个文件，路径/凭据/台账扫描 0 命中，清单摘要 `a8394f331c1c06759f22e479bff1c00aa3cfeec793c92938f1dc30c487ac28c6` |
+| npm 包 | 14 个文件，127.1 kB（tarball） |
 | tarball | `lienze-dsh-subagent-model-policy-0.6.0.tgz` |
-| SHA-256 | `7a70c24e96468fe2e61f8e56c02f92ab81dea16808536ec6889294824688ced1` |
-| SHA-1 | `75b422d5edf875df6d25b2d5fe7977bd5371e867` |
-| Integrity | `sha512-CFgJcX3xoJ7Wkpxe2Hj/a9EZtqhwG8gmYQ30jyPVqk+NAa9PYxyTgVnfIgPLuDURlHgHk0ZU32KnWt+WW321WA==` |
+| SHA-256 | `bc73ea8b666560f02f61da748b36f28aae01755d3f14960f72208fd96eb231e7` |
+| SHA-1 | `7673cf1e5f78580b2eee0f5fb306ba32980a7507` |
+| Integrity | `sha512-Gu/bK3Y2P+20hE8EG1CIzLfaRRwXEPq9e3Es9c0kjAzB8lkkZVzgrbB5W2aM8ToLGGgOntnMsKHj416Ag25XUw==` |
 | 测试 | `npm run check`、`npm run check:contract`（0 failures / 1 既有 note）、`git diff --check` 通过；host+management 229 通过；client 125 通过；全量 490 通过 + 1 跳过（Windows 符号链接） |
 | 真实界面（Web 0.3.0-rc.2 实例，本版构建） | 已做：左侧全局面板列出现「子智能体模型策略」（在「代码评审」之后）；点击后中央区整屏展开三行页面；全局策略编辑器候选来自宿主授权（7 个）；保存后 `global.json` revision 15 落盘，页面显示「全局-1 · qwen3.8-flash · deepseek-v4.1-flash」；开关关闭后同一会话 `effective.source=host`，重新开启后 `effective.source=global`（preview v15）；项目已启用的工作区 `effective.source=project`（灵-1），优先于全局；会话选「固-2」后 `effective.source=session`（会话优先于项目）；`scope.effective=project` 显式交接后 `effective.source=project`（灵-1），设回 session 后回到 `session`；会话策略面板显示「当前生效 全局-1」只读提示，作用域行无「已选用」 |
 | 真实委派回读 | 已做：在全局生效的会话中让模型实际调用 `delegate_with_policy` 派生子会话（回复 `OK`）。洞察页显示「全局-1 / 已释放」1 条；展开：请求模型 `opencode-go/deepseek-v4.1-flash`、判定来源「LLM 按能力卡选择」、实际模型 `opencode-go/deepseek-v4.1-flash`、证据 `assistant/message`；`runs` 记录 `strategyName=全局-1`、`version=17`、`evidenceSnapshot.actual` 同模型。观察：委派完成当场洞察列表为 0，刷新页面后才显示该条（本版行为） |
