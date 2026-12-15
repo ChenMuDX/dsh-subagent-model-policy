@@ -27,6 +27,8 @@
 
 ![全局策略页（DSH 0.3.0-rc.2 Web 实例实拍）：启用全局、全局策略生效状态与宿主放行的候选模型](docs/images/globalPolicy-v0.6.0.png)
 
+![全局策略库（DSH 0.3.0-rc.2 Web 实例实拍）：多条命名全局策略，选中的「全局-1」沿用列表原有高亮并标「已选用」](docs/images/globalLibrary-v0.6.0.png)
+
 ![全局策略编辑器（DSH 0.3.0-rc.2 Web 实例实拍）：与工作区策略编辑器同构，候选来自宿主放行](docs/images/globalStrategyEdit-v0.6.0.png)
 
 

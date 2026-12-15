@@ -1,14 +1,14 @@
 # T11 npm 发布自动化模板（默认关闭；本轮未部署、未触发、未发布）。
 #
 # 位置与边界：
-# - 本文件属于公开研发树（GitHub main）的测试夹具，不在 scripts/export-public.mjs 的 26 个公开文件内，导出
+# - 本文件属于公开研发树（GitHub main）的测试夹具，不在 scripts/export-public.mjs 的 27 个公开文件内，导出
 #   脚本不会把它带进发布副本或 tag 树。
-# - 26+1 白名单例外尚未由用户批准，因此本模板按「tag 树恒为 26 文件」实现：公开树出现任何
+# - 27+1 白名单例外尚未由用户批准，因此本模板按「tag 树恒为 27 文件」实现：公开树出现任何
 #   白名单外文件（包括本 workflow 自身）即失败关闭，不提供静默放行的开关。
 #   推荐的部署方式只有一种：只把本文件放到公开仓库 `main`，用 workflow_dispatch 从 main
-#   触发后再 checkout 目标 tag 的 26 文件树。release 事件的 workflow 查找与具体部署方式
+#   触发后再 checkout 目标 tag 的 27 文件树。release 事件的 workflow 查找与具体部署方式
 #   尚未在线验证，不保证只放 main 就可自动触发。tag 若包含 workflow，严格门禁会拒绝，
-#   需要先决定独立发布提交/分支或明确批准 26+1；本模板不自动放宽白名单。
+#   需要先决定独立发布提交/分支或明确批准 27+1；本模板不自动放宽白名单。
 # - 触发只认公开仓库「已发布、非 draft、非预发布 Release」上的纯数字 tag vX.Y.Z；两个 job
 #   都 checkout 该 tag 解析出的 40 位 commit，不使用可移动的 tag 名、分支或任意 ref。
 # - 默认 vars.NPM_PUBLISH_ENABLED 未设置时 preflight 与 publish 两个 job 都整体跳过，所有
@@ -49,7 +49,7 @@ env:
   REGISTRY: 'https://registry.npmjs.org'
   NPM_CONFIG_REGISTRY: 'https://registry.npmjs.org'
   ENVIRONMENT_NAME: npm-publish
-  PUBLIC_FILES: .editorconfig .gitattributes .gitignore CHANGELOG.md LICENSE README.md README_en.md client.js cordis.patch.yml docs/images/host-plugin-manager.png docs/images/host-subagent-config.png docs/images/plugin-pool.png docs/images/modelPool-v0.5.0.png docs/images/stEdit-v0.5.0.png docs/images/stSelect-v0.5.0.png docs/images/globalPolicy-v0.6.0.png docs/images/globalStrategyEdit-v0.6.0.png icon.svg index.js locale/en.json locale/zh.json management.js package.json pnpm-lock.yaml policy.js presets/capability-cards.json
+  PUBLIC_FILES: .editorconfig .gitattributes .gitignore CHANGELOG.md LICENSE README.md README_en.md client.js cordis.patch.yml docs/images/host-plugin-manager.png docs/images/host-subagent-config.png docs/images/plugin-pool.png docs/images/modelPool-v0.5.0.png docs/images/stEdit-v0.5.0.png docs/images/stSelect-v0.5.0.png docs/images/globalPolicy-v0.6.0.png docs/images/globalStrategyEdit-v0.6.0.png docs/images/globalLibrary-v0.6.0.png icon.svg index.js locale/en.json locale/zh.json management.js package.json pnpm-lock.yaml policy.js presets/capability-cards.json
   ENTRY_FILES: index.js policy.js management.js client.js
 
 jobs:
@@ -229,7 +229,7 @@ jobs:
           console.log("environment 保护校验通过：required_reviewers 已配置");
           NODE
 
-      - name: Verify fixed 26-file public tree, package identity and syntax
+      - name: Verify fixed 27-file public tree, package identity and syntax
         shell: bash
         env:
           TAG: ${{ steps.gate.outputs.tag }}
@@ -249,7 +249,7 @@ jobs:
             fi
             safe_path="$(printf '%s' "$path" | tr -cd 'A-Za-z0-9._/-')"
             if ! printf '%s\n' "$PUBLIC_FILES" | tr ' ' '\n' | grep -qxF "$path"; then
-              echo "::error::公开树出现 26 文件白名单外的文件（含 tests/scripts/docs/开发台账/工作流），失败关闭：$safe_path"
+              echo "::error::公开树出现 27 文件白名单外的文件（含 tests/scripts/docs/开发台账/工作流），失败关闭：$safe_path"
               exit 1
             fi
           done <<< "$ACTUAL_FILES"

@@ -27,6 +27,8 @@ The third scope layer added in 0.6.0: **cross-workspace fallback**. When neither
 
 ![Global strategy page (captured in a DSH 0.3.0-rc.2 Web instance): enable global, global strategy status and candidates from Host-allowed models](docs/images/globalPolicy-v0.6.0.png)
 
+![Global strategy library (captured in a DSH 0.3.0-rc.2 Web instance): multiple named global strategies; the selected "全局-1" keeps the existing list highlight and an "in use" chip](docs/images/globalLibrary-v0.6.0.png)
+
 ![Global strategy editor (captured in a DSH 0.3.0-rc.2 Web instance): isomorphic to the workspace strategy editor, with candidates from Host-allowed models](docs/images/globalStrategyEdit-v0.6.0.png)
 
 

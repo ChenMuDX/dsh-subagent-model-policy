@@ -42,6 +42,7 @@ export const PUBLIC_FILES = [
   'docs/images/stSelect-v0.5.0.png',
   'docs/images/globalPolicy-v0.6.0.png',
   'docs/images/globalStrategyEdit-v0.6.0.png',
+  'docs/images/globalLibrary-v0.6.0.png',
   'icon.svg',
   'index.js',
   'locale/en.json',
@@ -66,9 +67,10 @@ export const PUBLIC_IMAGES = new Set([
   'docs/images/modelPool-v0.5.0.png',
   'docs/images/stEdit-v0.5.0.png',
   'docs/images/stSelect-v0.5.0.png',
-  // 0.6.0 全局兜底两图：全局策略页与全局策略编辑器（设计原型，README 首次使用章节引用）。
+  // 0.6.0 全局三图：全局策略页、全局策略库与全局策略编辑器（Web 实例实拍，README 全局策略章节引用）。
   'docs/images/globalPolicy-v0.6.0.png',
   'docs/images/globalStrategyEdit-v0.6.0.png',
+  'docs/images/globalLibrary-v0.6.0.png',
 ]);
 
 /** 公开 CHANGELOG 保留的版本段；Unreleased 永远丢弃。新增发布时在这里追加版本号。 */
