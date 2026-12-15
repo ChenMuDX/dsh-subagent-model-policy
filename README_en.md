@@ -19,13 +19,13 @@ Manage the model selection policy for subagents, the candidate model pool and ex
 The third scope layer added in 0.6.0: **cross-workspace fallback**. When neither the session nor the project has a usable strategy (including outside any registered workspace), it takes over; only when that is unavailable does the Host decide. It carries its own strategy content instead of pointing at a workspace strategy library, and its candidates come directly from **Host-allowed** models — no workspace model pool involved.
 
 - **Entry point**: the "Subagent model policy" item in the Host's left global-panel column (same column as "Plugins"); clicking expands it in the centre area; it is not in the session panel.
-- **Three rows**: ① enable global fallback ② global strategy status ③ candidate models (Host-allowed; no separate candidate list).
+- **Three rows**: ① enable global ② global strategy status ③ candidate models (Host-allowed; no separate candidate list).
 - **Global strategy editor**: isomorphic to the workspace strategy editor (name, selection mode, referenced models, routing rules, fallback model); the only difference is that candidates come from the Host-allowed list.
 - **Global strategy library**: multiple named global strategies can be stored and one is selected; reach it from "Change / Select" on the global strategy status row. Clicking a row selects it; the selected row keeps the existing list highlight style and shows no "In effect" badge.
 - **No "In effect" badge**: the global page has no session context; "In effect" only appears in the current session's resolution chain.
 - **Resolution order**: plugin switch → session → project → global → Host (see "Precedence" below).
 
-![Global strategy page (captured in a DSH 0.3.0-rc.2 Web instance): enable global fallback, global strategy status and candidates from Host-allowed models](docs/images/globalPolicy-v0.6.0.png)
+![Global strategy page (captured in a DSH 0.3.0-rc.2 Web instance): enable global, global strategy status and candidates from Host-allowed models](docs/images/globalPolicy-v0.6.0.png)
 
 ![Global strategy editor (captured in a DSH 0.3.0-rc.2 Web instance): isomorphic to the workspace strategy editor, with candidates from Host-allowed models](docs/images/globalStrategyEdit-v0.6.0.png)
 
@@ -39,8 +39,6 @@ Enter this package specifier in the DeepSeek Harness plugin manager to install t
 ```
 
 After installing or updating, reload the plugin and page the way your Harness does; a source change is not a running instance. If your Harness manages profiles through the CLI, add the same package specifier to that profile.
-
-The `@lienze` scope is the publishing account's scope. Internal identifiers keep the historical `lez-` prefix; this does not affect installation, upgrades or stored data.
 
 ## First-time use
 
@@ -74,7 +72,7 @@ The plugin screenshots below are from 0.5.0. They still show where to find the c
 
 Sessions and projects are bound to a workspace. When a session is outside any registered workspace, or neither the session nor the project layer has a usable strategy, the global layer serves as the fallback. Click "Subagent Model Policy" in the host's left global panel column (the same column as "Plugins"); the page expands full-screen in the central area and has three rows:
 
-1. **Enable global fallback**: whether the global layer takes part in the fallback. This is a separate dimension from the plugin switch in the session panel: plugin switch off means the host decides entirely; global fallback off leaves only the session and project layers.
+1. **Enable global**: controls whether this layer takes part. When off, only project/session-level strategies are enabled. When on, a project or session strategy can override this one.
 2. **Global strategy status**: view or replace the current global strategy. The global page does not show "In effect" — there is no session context here to tell whether the global layer is actually deciding; "In effect" only appears in the current session's resolution chain.
 3. **Candidate models**: taken directly from the Host-allowed model pool, with no separate candidate list; the workspace model pool does not take part in the global layer.
 

@@ -105,10 +105,8 @@ window.__ModuleLoader__.load({
       // F-76: global policy panel and editor. The global layer is the last fallback.
       globalPanelLabel: 'Subagent model policy', globalTag: 'Global',
       globalIntro: 'Global strategy management. Project- and session-level strategies can be configured in the sidebar of a specific project.',
-      globalEnableTitle: 'Enable global fallback',
-      globalEnableHint: 'Controls whether this layer takes part in the fallback. '
-        + 'It differs from the plugin’s session switch: that switch off hands everything to the Host; '
-        + 'this switch off leaves only the session and project layers.',
+      globalEnableTitle: 'Enable global',
+      globalEnableHint: 'Controls whether this layer takes part. When off, only project/session-level strategies are enabled. When on, a project or session strategy can override this one.',
       globalEnableFirstHint: 'Configure a global strategy first, then turn this on.',
       globalStatusTitle: 'Global strategy status', globalUnconfigured: 'Not configured',
       globalLibraryTitle: 'Global strategy library',
@@ -226,9 +224,9 @@ window.__ModuleLoader__.load({
       // F-76: 全局策略面板与编辑器。全局层是最后一层兜底。
       globalPanelLabel: '子智能体模型策略', globalTag: '全局',
       globalIntro: '全局策略管理，项目及会话级策略可进入具体项目侧边栏进行配置。',
-      globalEnableTitle: '启用全局兜底',
-      globalEnableHint: '控制这一层是否参与兜底。它与插件的「本会话开关」是两个维度：那个开关关闭＝完全交给宿主，这个开关关闭＝只剩会话与项目两层。',
-      globalEnableFirstHint: '请先配置全局策略，再开启全局兜底。',
+      globalEnableTitle: '启用全局',
+      globalEnableHint: '控制这一层是否参与。关闭后只启用项目/会话级策略。开启时，项目/会话策略可覆盖当前。',
+      globalEnableFirstHint: '请先配置全局策略，再开启全局。',
       globalStatusTitle: '全局策略生效状态', globalUnconfigured: '未配置',
       globalLibraryTitle: '全局策略库',
       globalConfigure: '配置', globalStopHint: '停用当前选用的全局策略，策略库保留。',
