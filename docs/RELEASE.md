@@ -17,11 +17,11 @@ GitHub `main` 是贡献与源码验证线；`release/<major>.<minor>.x` 是只�
 | 宿主兼容 | 支持 DSH `0.3.0-rc.2`；`engines.dsh` 为 `^0.2.2-rc.1 \|\| ^0.3.0-rc.1`，`includePrerelease` 求值覆盖 `0.3.0-rc.2`（兼容声明，未记为实机验证） |
 | 本地构建 | 2026-12-15，由 `feat/f76-global-policy` 的提交 `f106ac0` 导出后 `npm pack --ignore-scripts` |
 | 干净导出 | 26 个文件，路径/凭据/台账扫描 0 命中，清单摘要 `3e6f767cb2a2f9fb0c5fc1d6df9871e38f854cdde537649e558307a9b051a1a5` |
-| npm 包 | 14 个文件，123.2 kB（tarball） |
+| npm 包 | 14 个文件，124.4 kB（tarball） |
 | tarball | `lienze-dsh-subagent-model-policy-0.6.0.tgz` |
-| SHA-256 | `2880f51762487beb44d715e79e4a05d0a614c5e4aa62e075fcfefe158ce5edf2` |
-| SHA-1 | `6bd9a756befe305d202cb7ea2c0916227ade4844` |
-| Integrity | `sha512-f5SAxOEzaFImsvD6wbF//1Zf6O23QILyIEceEeYxrRB5Pe11ttUxPhoL+eAYw8kewYfGuNhOUvO7fyNfSyh+7w==` |
+| SHA-256 | `a7bfc79d2b2dab3f2a6de14150fbf655e318c1416c4bb0f3494912d0cf0e5055` |
+| SHA-1 | `5cbcd0d03d3eb0ea5f8534a35a0bf63ca2843498` |
+| Integrity | `sha512-ZssMkszmo3vtzOAy0qkcSd8p2qJmNqZENckG/FpMHYSxJVN5WoM69AJqsjh+TOSAbvOqkPSXcxNXdkSd9oUe/g==` |
 | 测试 | `npm run check`、`npm run check:contract`（0 failures / 1 既有 note）、`git diff --check` 通过；host+management+export 234 通过；client 119 通过；release/lifecycle 等 128 通过 + 1 跳过 |
 | 真实界面（Web 0.3.0-rc.2 实例，本版构建） | 已做：左侧全局面板列出现「子智能体模型策略」（在「代码评审」之后）；点击后中央区整屏展开三行页面；全局策略编辑器候选来自宿主授权（7 个）；保存后 `global.json` revision 15 落盘，页面显示「全局-1 · qwen3.8-flash · deepseek-v4.1-flash」；开关关闭后同一会话 `effective.source=host`，重新开启后 `effective.source=global`（preview v15）；项目已启用的工作区 `effective.source=project`（灵-1），优先于全局；会话选「固-2」后 `effective.source=session`（会话优先于项目）；`scope.effective=project` 显式交接后 `effective.source=project`（灵-1），设回 session 后回到 `session`；会话策略面板显示「当前生效 全局-1」只读提示，作用域行无「已选用」 |
 | 真实委派回读 | 已做：在全局生效的会话中让模型实际调用 `delegate_with_policy` 派生子会话（回复 `OK`）。洞察页显示「全局-1 / 已释放」1 条；展开：请求模型 `opencode-go/deepseek-v4.1-flash`、判定来源「LLM 按能力卡选择」、实际模型 `opencode-go/deepseek-v4.1-flash`、证据 `assistant/message`；`runs` 记录 `strategyName=全局-1`、`version=17`、`evidenceSnapshot.actual` 同模型。观察：委派完成当场洞察列表为 0，刷新页面后才显示该条（本版行为） |
