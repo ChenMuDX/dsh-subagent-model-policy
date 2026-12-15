@@ -23,7 +23,9 @@ GitHub `main` 是贡献与源码验证线；`release/<major>.<minor>.x` 是只�
 | SHA-1 | `6bd9a756befe305d202cb7ea2c0916227ade4844` |
 | Integrity | `sha512-f5SAxOEzaFImsvD6wbF//1Zf6O23QILyIEceEeYxrRB5Pe11ttUxPhoL+eAYw8kewYfGuNhOUvO7fyNfSyh+7w==` |
 | 测试 | `npm run check`、`npm run check:contract`（0 failures / 1 既有 note）、`git diff --check` 通过；host+management+export 234 通过；client 119 通过；release/lifecycle 等 128 通过 + 1 跳过 |
-| 真实界面与委派 | 尚未验证：新左侧入口与全局页未在真实宿主界面目视；全局生效时的真实委派回读未做。由负责人用本版构建测试 |
+| 真实界面（Web 0.3.0-rc.2 实例，本版构建） | 已做：左侧全局面板列出现「子智能体模型策略」（在「代码评审」之后）；点击后中央区整屏展开三行页面；全局策略编辑器候选来自宿主授权（7 个）；保存后 `global.json` revision 15 落盘，页面显示「全局-1 · qwen3.8-flash · deepseek-v4.1-flash」；开关关闭后同一会话 `effective.source=host`，重新开启后 `effective.source=global`（preview v15）；项目已启用的工作区 `effective.source=project`（灵-1），优先于全局；会话策略面板显示「当前生效 全局-1」只读提示，作用域行无「已选用」 |
+| 真实委派回读 | 尚未验证：全局生效时让模型实际发起一次子智能体委派，并在洞察页回读实际响应（assistant/message）——未做 |
+| 测试临时物 | 独立 web 实例（0.3.0-rc.2，端口由系统分配）；新增临时工作区 `dsh-f76-global-ws` 与临时会话用于全局生效验证；`$DSH_HOME/storages/lez_subagent_policy/global.json` 留有测试用全局策略（「全局-1」，revision 17，enabled）；可由负责人在界面里停用/清除 |
 
 本节记录本地构建，不表示已发布；registry 与标签状态仍以实际回读为准。
 ## 0.5.3 发布记录

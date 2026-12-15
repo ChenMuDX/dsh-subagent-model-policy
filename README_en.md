@@ -64,11 +64,11 @@ Sessions and projects are bound to a workspace. When a session is outside any re
 
 The global strategy editor is opened from the status row. It is isomorphic to the workspace strategy editor (name, selection mode, referenced models, routing rules, fallback model); the only difference is that candidates come from the Host-allowed list instead of the workspace model pool.
 
-![Global strategy page (design prototype, for illustration; the actual UI prevails): enable global fallback, global strategy status and candidates from Host-allowed models](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/globalPolicy-v0.6.0.png)
+![Global strategy page (captured in a DSH 0.3.0-rc.2 Web instance): enable global fallback, global strategy status and candidates from Host-allowed models](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/globalPolicy-v0.6.0.png)
 
-![Global strategy editor (design prototype, for illustration; the actual UI prevails): isomorphic to the workspace strategy editor, with candidates from Host-allowed models](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/globalStrategyEdit-v0.6.0.png)
+![Global strategy editor (captured in a DSH 0.3.0-rc.2 Web instance): isomorphic to the workspace strategy editor, with candidates from Host-allowed models](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/globalStrategyEdit-v0.6.0.png)
 
-Both images are 0.6.0 design prototypes: the data, model names and counts shown are illustrative, the actual UI prevails, and they do not mean real-UI verification has been completed.
+Both images are actual UI captures from a DSH 0.3.0-rc.2 Web instance: the data comes from that instance's test setup (global strategy "全局-1" references two host-authorized models, 7 host-authorized in total); the actual UI prevails.
 
 ### Stop using and re-check
 

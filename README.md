@@ -64,11 +64,11 @@
 
 从生效状态行进入全局策略编辑器。它与工作区策略编辑器同构（名称、选型方式、引用模型、路由规则、兜底模型），差别只在候选来自宿主放行清单，而不是工作区模型池。
 
-![全局策略页（设计原型示意，以实际界面为准）：启用全局兜底、全局策略生效状态与宿主放行的候选模型](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/globalPolicy-v0.6.0.png)
+![全局策略页（DSH 0.3.0-rc.2 Web 实例实拍）：启用全局兜底、全局策略生效状态与宿主放行的候选模型](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/globalPolicy-v0.6.0.png)
 
-![全局策略编辑器（设计原型示意，以实际界面为准）：与工作区策略编辑器同构，候选来自宿主放行](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/globalStrategyEdit-v0.6.0.png)
+![全局策略编辑器（DSH 0.3.0-rc.2 Web 实例实拍）：与工作区策略编辑器同构，候选来自宿主放行](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/globalStrategyEdit-v0.6.0.png)
 
-以上两图是 0.6.0 设计原型：图中的数据、模型名与计数均为示意，以实际界面为准，不代表已完成真实界面复验。
+以上两图是 0.6.0 在 DSH 0.3.0-rc.2 Web 实例上的实际界面截图：数据来自该实例的测试配置（全局策略「全局-1」引用两个宿主放行模型，宿主授权 7 个），以实际界面为准。
 
 ### 停用与重新校验
 

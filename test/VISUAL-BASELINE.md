@@ -105,3 +105,20 @@ F‑67 立项时记录的问题是「首页生效行只靠底色，对比约 1.1
 - **普通状态提示约 2.5 秒后自动消失**，警告提示保留到下一次操作。要取普通提示的原文，用变更观察器把横幅文本写进 `localStorage` 再读，不能靠事后截图。
 - **承载当前会话的主实例不能重启**：验证改动要另起独立实例（同 profile、独立端口），主实例重启会中断正在运行的会话。
 - 目视核对不替代真实委派的响应回读；`request/header` 不是实际响应。
+## 7. 0.6.0 全局策略真实界面复验（Web 0.3.0-rc.2，2026-12-15）
+
+独立 Web 实例：DSH `0.3.0-rc.2`（`dsh.cmd` 由桌面安装包 runtime 启动，`--profile web --port 0`），安装本分支 0.6.0 本地 tarball。
+
+| 项 | 结果 |
+|---|---|
+| 左侧全局面板入口 | 出现「子智能体模型策略」（在「代码评审」之后、「OpenViking」之前）；点击后中央区整屏展开 |
+| 全局策略页三行 | 未配置时显示「未配置」「请先配置全局策略，再开启全局兜底。」「宿主授权 7 个」；保存后显示名称与引用模型、停止/更换按钮 |
+| 全局策略编辑器 | 名称、选型方式（固定模型/按能力卡自选）、候选来自宿主授权 7 个、路由规则、兜底模型；保存成功提示「全局策略已保存。」 |
+| 保存落盘 | `global.json` revision 15，`globalStrategy.type=auto`、models 两条、`enabled=true`；页面显示「全局-1 · qwen3.8-flash · deepseek-v4.1-flash」 |
+| 全局层生效（真实 Web 会话） | 在无项目策略的工作区新会话执行 `/subagent-policy {"action":"read"}`：`effective.source=global`、`strategyName=全局-1`、`globalRevision=15`，preview 含 `[子智能体策略 v15]` |
+| 开关关闭回落 | 关闭「启用全局兜底」后 `global.json` revision 16 `enabled=false`，同一会话 `effective.source=host`、`globalEnabled=false` |
+| 重新开启 | revision 17 `enabled=true`，`effective.source=global` |
+| 优先级 | 在项目已启用（applied=true）的工作区新会话：`effective.source=project`、`strategyName=灵-1`，未被全局覆盖 |
+| 会话策略面板 | 全局生效的会话里显示「当前生效 全局-1」「当前由全局策略兜底：全局策略在左侧「子智能体模型策略」面板中管理。」；本会话「未单独选择」、项目「未启用」，两行无「已生效/已选用」标记 |
+
+未做：全局生效时的真实委派及洞察页响应回读。
