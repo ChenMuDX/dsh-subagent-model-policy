@@ -9,18 +9,23 @@ GitHub `main` 是贡献与源码验证线；`release/<major>.<minor>.x` 是只�
 3. 用正式维护线保存清洗副本，不再手工另改运行时代码；核对清洗提交的树与导出一致。经负责人授权，才可在精确清洗提交上创建新标签与正式 Release；npm 发布另行授权。不能移动已发标签，也不能把公开 `main` 上的测试或 CI 配置带入正式发布树。
 4. 记录公开验证源码 SHA、正式清洗提交 SHA、标签、归一化文件核对结果和 npm tarball 摘要。线上验证分别对照 GitHub 标签指向与 npm registry 下载包。公开 PR 测试没有任何发布授权。
 
-## 0.6.0 本地构建（待构建）
+## 0.6.0 本地构建（供测试）
 
 | 项 | 值 |
 |---|---|
-| 版本 | `0.6.0`（开发中，分支 `feat/f76-global-policy`） |
+| 版本 | `0.6.0`（分支 `feat/f76-global-policy`，PR #11；尚未合并、未发布） |
 | 宿主兼容 | 支持 DSH `0.3.0-rc.2`；`engines.dsh` 为 `^0.2.2-rc.1 \|\| ^0.3.0-rc.1`，`includePrerelease` 求值覆盖 `0.3.0-rc.2`（兼容声明，未记为实机验证） |
-| 本地构建 | 待构建 |
-| 干净导出与验证 | 待构建后回填（公开白名单新增两张 0.6.0 原型图，文件数 24→26） |
-| 真实界面与委派 | 真实界面目视复验与全局生效时的真实委派回读尚未完成，发布前由负责人用本版构建完成并记录 |
+| 本地构建 | 2026-12-15，由 `feat/f76-global-policy` 的提交 `f106ac0` 导出后 `npm pack --ignore-scripts` |
+| 干净导出 | 26 个文件，路径/凭据/台账扫描 0 命中，清单摘要 `3e6f767cb2a2f9fb0c5fc1d6df9871e38f854cdde537649e558307a9b051a1a5` |
+| npm 包 | 14 个文件，123.2 kB（tarball） |
+| tarball | `lienze-dsh-subagent-model-policy-0.6.0.tgz` |
+| SHA-256 | `2880f51762487beb44d715e79e4a05d0a614c5e4aa62e075fcfefe158ce5edf2` |
+| SHA-1 | `6bd9a756befe305d202cb7ea2c0916227ade4844` |
+| Integrity | `sha512-f5SAxOEzaFImsvD6wbF//1Zf6O23QILyIEceEeYxrRB5Pe11ttUxPhoL+eAYw8kewYfGuNhOUvO7fyNfSyh+7w==` |
+| 测试 | `npm run check`、`npm run check:contract`（0 failures / 1 既有 note）、`git diff --check` 通过；host+management+export 234 通过；client 119 通过；release/lifecycle 等 128 通过 + 1 跳过 |
+| 真实界面与委派 | 尚未验证：新左侧入口与全局页未在真实宿主界面目视；全局生效时的真实委派回读未做。由负责人用本版构建测试 |
 
-本节是占位记录，不表示已构建、已验证或已发布。
-
+本节记录本地构建，不表示已发布；registry 与标签状态仍以实际回读为准。
 ## 0.5.3 发布记录
 
 GitHub 与 npm 两侧的发布由负责人执行；本节记录本地交付物与验证范围，不写未回读的 registry 结论。
