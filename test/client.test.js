@@ -2763,7 +2763,7 @@ test('F-76: the unconfigured global page reads the shared snapshot and explains 
   assert.ok(harness.flatText().includes('Host-authorized: 2'));
   assert.ok(!harness.flatText().includes('In effect'), 'the global page never shows the session in-effect label');
   assert.ok(harness.flatText().includes('Configure a global strategy first'));
-  assert.ok(harness.flatText().includes('The global layer is the last fallback'));
+  assert.ok(harness.flatText().includes('Global strategy management. Project- and session-level strategies'));
   assert.equal(harness.disabled('Configure'), false);
   assert.equal(harness.switchBox('globalToggle').props.disabled, true, 'the switch waits for a configured strategy');
 });

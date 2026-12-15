@@ -104,8 +104,7 @@ window.__ModuleLoader__.load({
       devTitle: 'Insights are under development', devStar: 'If it helps, please leave a Star on GitHub.', devStarLink: 'Leave a Star',
       // F-76: global policy panel and editor. The global layer is the last fallback.
       globalPanelLabel: 'Subagent model policy', globalTag: 'Global',
-      globalIntro: 'This page manages the fallback layer across workspaces and sessions; '
-        + 'it belongs to no session or project.',
+      globalIntro: 'Global strategy management. Project- and session-level strategies can be configured in the sidebar of a specific project.',
       globalEnableTitle: 'Enable global fallback',
       globalEnableHint: 'Controls whether this layer takes part in the fallback. '
         + 'It differs from the plugin’s session switch: that switch off hands everything to the Host; '
@@ -117,11 +116,6 @@ window.__ModuleLoader__.load({
       globalCandidateIntro: 'Directly references the Host-allowed model pool; there is no separate candidate list.',
       globalCandidateOff: 'The global layer is off; candidates do not take part in resolution.',
       globalAuthorizedCount: 'Host-authorized: {count}',
-      globalFallbackNote: 'The global layer is the last fallback: it takes effect only when neither this session '
-        + 'nor the project has a usable strategy. Candidates come only from the models the Host allows '
-        + 'for the current session; '
-        + 'the workspace model pool does not take part, because the global layer spans workspaces. '
-        + 'Enabling it may use models outside the workspace pool.',
       globalEditorTitle: 'Edit global strategy',
       globalEditorHint: 'Built like the workspace strategy editor; the only difference is that '
         + 'candidates come from the Host allow-list, not the workspace model pool.',
@@ -230,7 +224,7 @@ window.__ModuleLoader__.load({
       devTitle: '洞察功能开发中', devStar: '欢迎在 GitHub 点个 Star 支持一下。', devStarLink: '去点 Star',
       // F-76: 全局策略面板与编辑器。全局层是最后一层兜底。
       globalPanelLabel: '子智能体模型策略', globalTag: '全局',
-      globalIntro: '这一页管跨工作区、跨会话的兜底层，与某个会话或某个项目无关，所以放在左侧的全局面板列。',
+      globalIntro: '全局策略管理，项目及会话级策略可进入具体项目侧边栏进行配置。',
       globalEnableTitle: '启用全局兜底',
       globalEnableHint: '控制这一层是否参与兜底。它与插件的「本会话开关」是两个维度：那个开关关闭＝完全交给宿主，这个开关关闭＝只剩会话与项目两层。',
       globalEnableFirstHint: '请先配置全局策略，再开启全局兜底。',
@@ -240,7 +234,6 @@ window.__ModuleLoader__.load({
       globalCandidateIntro: '直接引用宿主放行的模型池，不另设候选列表。',
       globalCandidateOff: '全局层已停用，候选不参与判定。',
       globalAuthorizedCount: '宿主授权 {count} 个',
-      globalFallbackNote: '全局层是最后一层兜底：只有本会话与项目都没有可用策略时才会生效。候选只取宿主对当前会话放行的模型——工作区模型池不参与，因为全局层跨工作区。首次开启时可能使用工作区池之外的模型。',
       globalEditorTitle: '编辑全局策略',
       globalEditorHint: '与工作区策略编辑器同构，差别只有一处：候选列表来自宿主放行清单，不是工作区模型池。',
       globalCandidatesHint: '候选来自宿主放行的模型池（{count} 个），不是工作区模型池。固定模型需单选，自选可多选。',
@@ -346,6 +339,11 @@ window.__ModuleLoader__.load({
       .lezsp .lezsp-version-badge{color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;font-weight:700}
       .lezsp .lezsp-repo-link{color:var(--dsw-alias-brand-primary);font-size:12px;font-weight:600;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
       .lezsp .lezsp-repo-link:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}
+      .lezsp .lezsp-global-head{justify-content:flex-start;align-items:center;gap:6px 8px}
+      .lezsp .lezsp-global-head h1{font-size:22px;font-weight:700;line-height:1.25}
+      .lezsp .lezsp-global-head .lezsp-badge{padding:3px 11px;font-size:12px;line-height:1.55;font-weight:600}
+      .lezsp .lezsp-global-head .lezsp-repo-link{text-decoration:none}
+      .lezsp .lezsp-global-head .lezsp-repo-link:hover{text-decoration:underline}
       .lezsp-header{display:inline-flex;gap:4px;align-items:center;min-width:0}.lezsp-header button{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:4px;border:0;background:transparent;color:var(--dsw-alias-label-secondary)}
       /* F-66: home page (policyPage) */
       .lezsp .lezsp-busy-row{margin-top:6px}
@@ -2225,22 +2223,21 @@ window.__ModuleLoader__.load({
           const packageRepository = snap && typeof snap.repository === 'string' ? snap.repository : '';
           const packageRepoName = repoName(packageRepository);
           const header = h('header', null,
-            h('div', { className: 'lezsp-title-row' },
+            h('div', { className: 'lezsp-title-row lezsp-global-head' },
               h('h1', null, t('title')),
               h('span', { className: 'lezsp-badge' }, t('globalTag')),
-              packageVersion || packageRepoName ? h('div', { className: 'lezsp-head-meta' },
-                packageVersion
-                  ? h('span', {
-                    className: 'lezsp-badge lezsp-version-badge',
-                    'aria-label': fmt(t('versionLabel'), { version: packageVersion }),
-                  }, packageVersion)
-                  : null,
-                packageRepoName
-                  ? h('a', {
-                    className: 'lezsp-repo-link', href: packageRepository, target: '_blank', rel: 'noopener noreferrer',
-                    'aria-label': fmt(t('repoLinkLabel'), { repo: packageRepoName }),
-                  }, t('repoLink'))
-                  : null) : null),
+              packageVersion
+                ? h('span', {
+                  className: 'lezsp-badge lezsp-version-badge',
+                  'aria-label': fmt(t('versionLabel'), { version: packageVersion }),
+                }, packageVersion)
+                : null,
+              packageRepoName
+                ? h('a', {
+                  className: 'lezsp-badge lezsp-repo-link', href: packageRepository, target: '_blank', rel: 'noopener noreferrer',
+                  'aria-label': fmt(t('repoLinkLabel'), { repo: packageRepoName }),
+                }, t('repoLink'))
+                : null),
             busyKind ? h('div', { className: 'lezsp-between lezsp-row lezsp-busy-row' },
               h('span', { className: 'lezsp-session-chip', role: 'status', 'aria-live': 'polite' },
                 t(busyKind === 'read' ? 'loading' : 'saving'))) : null);
@@ -2321,8 +2318,7 @@ window.__ModuleLoader__.load({
                       h('h3', null, t('globalCandidateTitle')),
                       h('p', { className: 'lezsp-muted' },
                         enabled ? t('globalCandidateIntro') : t('globalCandidateOff'))),
-                    h('span', { className: 'lezsp-badge' }, fmt(t('globalAuthorizedCount'), { count: authorized })))),
-                h('p', { className: 'lezsp-home-notice' }, t('globalFallbackNote')));
+                    h('span', { className: 'lezsp-badge' }, fmt(t('globalAuthorizedCount'), { count: authorized })))));
             }
           }
           return h('div', {
