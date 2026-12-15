@@ -32,6 +32,8 @@ const PUBLIC_FILES = [
   'docs/images/modelPool-v0.5.0.png',
   'docs/images/stEdit-v0.5.0.png',
   'docs/images/stSelect-v0.5.0.png',
+  'docs/images/globalPolicy-v0.6.0.png',
+  'docs/images/globalStrategyEdit-v0.6.0.png',
   'icon.svg',
   'index.js',
   'locale/en.json',
@@ -221,7 +223,7 @@ function writePublicTree(t) {
     writeFileSync(join(dir, file), content, 'utf8');
   }
   mkdirSync(join(dir, 'docs', 'images'), { recursive: true });
-  for (const image of ['host-plugin-manager.png', 'host-subagent-config.png', 'plugin-pool.png', 'modelPool-v0.5.0.png', 'stEdit-v0.5.0.png', 'stSelect-v0.5.0.png']) {
+  for (const image of ['host-plugin-manager.png', 'host-subagent-config.png', 'plugin-pool.png', 'modelPool-v0.5.0.png', 'stEdit-v0.5.0.png', 'stSelect-v0.5.0.png', 'globalPolicy-v0.6.0.png', 'globalStrategyEdit-v0.6.0.png']) {
     writeFileSync(join(dir, 'docs', 'images', image), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
   }
   writeFileSync(
@@ -485,7 +487,7 @@ test('tarball must be a real tgz with matching package name and version', (t) =>
   );
 });
 
-test('public source enforces the complete 24-file whitelist', (t) => {
+test('public source enforces the complete 26-file whitelist', (t) => {
   const tree = writePublicTree(t);
   const args = { ...passArgs(t), source: 'public', packagePath: tree.packagePath };
   assert.equal(verifyRelease(args).status, 'pass');

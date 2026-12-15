@@ -329,20 +329,20 @@ test('both jobs checkout the parsed commit, never the movable tag name or a bran
   assert.ok(!lines.some((line) => /ref:\s*(?:main|master)\s*$/u.test(line)), 'no branch checkout');
 });
 
-test('public tree is strictly the fixed 24 files and offers no 24+1 exception', () => {
+test('public tree is strictly the fixed 26 files and offers no 26+1 exception', () => {
   const listed = publicFilesText().split(' ').sort();
   assert.deepEqual(listed, [...PUBLIC_FILES].sort());
-  assert.equal(listed.length, 24);
-  assert.ok(!text.includes('ALLOWED_EXTRA'), 'the 24+1 workflow exception must not exist');
+  assert.equal(listed.length, 26);
+  assert.ok(!text.includes('ALLOWED_EXTRA'), 'the 26+1 workflow exception must not exist');
   assert.ok(!/\bALLOW_EXTRA\b/u.test(text));
-  const treeStep = findStep(preflight, 'Verify fixed 24-file public tree');
+  const treeStep = findStep(preflight, 'Verify fixed 26-file public tree');
   assert.ok(treeStep.run.includes('PUBLIC_FILES'));
-  assert.ok(!publicFilesText().includes('.github'), 'the workflow itself is not part of the 24-file tree');
-  assert.ok(text.includes('24+1'), 'deployment decision must be documented in the template header');
+  assert.ok(!publicFilesText().includes('.github'), 'the workflow itself is not part of the 26-file tree');
+  assert.ok(text.includes('26+1'), 'deployment decision must be documented in the template header');
 });
 
 test('four entry points are syntax checked only; no lifecycle or repository script runs', () => {
-  const treeStep = findStep(preflight, 'Verify fixed 24-file public tree');
+  const treeStep = findStep(preflight, 'Verify fixed 26-file public tree');
   assert.ok(treeStep.run.includes('node --check "$entry"'));
   assert.deepEqual(treeStep.env, { TAG: '${{ steps.gate.outputs.tag }}', VERSION: '${{ steps.gate.outputs.version }}', COMMIT: '${{ steps.gate.outputs.commit }}' });
   assert.equal(parsed.env.ENTRY_FILES, 'index.js policy.js management.js client.js');
@@ -429,10 +429,10 @@ test('run blocks never interpolate expressions and the template embeds no creden
   assert.ok(text.includes('NPM_CONFIG_PROVENANCE'));
 });
 
-test('workflow itself stays out of the 24-file export and is plain YAML', () => {
+test('workflow itself stays out of the 26-file export and is plain YAML', () => {
   assert.ok(!PUBLIC_FILES.some((path) => path.startsWith('.github')));
   const copy = buildPublicCopy({ root });
-  assert.equal(copy.files.size, 24);
+  assert.equal(copy.files.size, 26);
   assert.ok(!copy.files.has('.github/workflows/publish-npm.yml'));
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   for (const entry of pkg.files) {
@@ -861,7 +861,7 @@ test('environment step fails closed without verifiable required reviewers', { sk
 });
 
 // ---------------------------------------------------------------------------
-// 动态：24 文件树 + 包身份 + 四入口语法
+// 动态：26 文件树 + 包身份 + 四入口语法
 // ---------------------------------------------------------------------------
 function treeEnv(overrides = {}) {
   return {
@@ -873,12 +873,12 @@ function treeEnv(overrides = {}) {
   };
 }
 
-const treeStepName = 'Verify fixed 24-file public tree';
+const treeStepName = 'Verify fixed 26-file public tree';
 
-test('tree step accepts exactly the 24 public files', { skip: skipDynamic }, (t) => {
+test('tree step accepts exactly the 26 public files', { skip: skipDynamic }, (t) => {
   const harness = createCase(t);
   harness.writeFixtures({ 'files.txt': filesFixture() });
-  assertSucceeds(harness.run(treeStepName, treeEnv()), '24 files');
+  assertSucceeds(harness.run(treeStepName, treeEnv()), '26 files');
 });
 
 test('tree step rejects any extra file, including the workflow itself', { skip: skipDynamic }, (t) => {

@@ -18,11 +18,13 @@ const PUBLIC_IMAGE_PATHS = [
   'docs/images/modelPool-v0.5.0.png',
   'docs/images/stEdit-v0.5.0.png',
   'docs/images/stSelect-v0.5.0.png',
+  'docs/images/globalPolicy-v0.6.0.png',
+  'docs/images/globalStrategyEdit-v0.6.0.png',
 ];
 
 test('public file list is explicit, unique and free of development files', () => {
   assert.equal(new Set(PUBLIC_FILES).size, PUBLIC_FILES.length);
-  assert.equal(PUBLIC_FILES.length, 24);
+  assert.equal(PUBLIC_FILES.length, 26);
   assert.deepEqual(
     PUBLIC_FILES.filter((path) => path.startsWith('docs/images/')),
     PUBLIC_IMAGE_PATHS,

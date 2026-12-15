@@ -14,7 +14,7 @@ import {
   resolveProjectScope, readProjectRecord, readPresetCards, buildPresetIndex, resolveEntrySource,
   cardOf, setCard, readCardEntries, readPoolEntriesLenient, applySubmittedCards, restorePresetCard,
   readStoredStrategies, readSavedLimits, readPointer, pruneLibraryToPool, pruneStrategyToPool,
-  poolImpactPreview, usableStrategy, readReasoning, noReasoning, readGlobalStrategy,
+  poolImpactPreview, usableStrategy, readReasoning, noReasoning, readGlobalStrategy, globalLibraryView,
   MAX_PURPOSE, MAX_NOTE,
 } from './management.js';
 
@@ -90,7 +90,7 @@ const ACTIONS = new Set([
   'read','save','reset',
   'pool.save','pool.note','pool.sync','pool.preset','pool.preview','limits.save',
   'strategy.save','strategy.enable','strategy.delete','strategy.close','scope.effective',
-  'strategy.default','default.clear','scope.save','scope.pick','plugin.toggle',
+  'strategy.default','default.clear','global.save','global.clear','scope.save','scope.pick','plugin.toggle',
 ]);
 
 function versionConflict(message) {
@@ -612,8 +612,33 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     };
   }
   /**
+   * F-76: the global layer — the last configured layer before the Host. It
+   * carries its own strategy content and runs only on the Host's live
+   * authorization routes. An unreadable record, a revoked model or a failed
+   * authorization read all mean "no global layer": the Host decides instead.
+   */
+  function globalLayer(agent) {
+    try {
+      const global = globalState();
+      const strategy = readGlobalStrategy(global?.globalStrategy);
+      if (!strategy || strategy.enabled === false) return null;
+      const library = globalLibraryView(strategy, hostAuth(agent).routes);
+      if (!library) return null;
+      const sessionRec = sessionRecordOf(rootId(agent));
+      return {
+        source: 'global', sourceKey: 'global',
+        revision: Number.isSafeInteger(global?.revision) ? global.revision : 0,
+        sessionRevision: sessionRec?.revision ?? 0,
+        strategyId: strategy.id, appliedAt: null,
+        snapshot: library.active.snapshot,
+        policy: buildPolicy(library, hostDepth()), library,
+      };
+    } catch { return null; }
+  }
+  /**
    * The effective policy of a session. F-66: the plugin's own switch comes
-   * first, then the session pointer, then the project pointer, then the Host.
+   * first, then the session pointer, then the project pointer, then the global
+   * layer, then the Host.
    * A pointer counts only when its strategy still exists in the shared library
    * and can still run; the pointer itself is never rewritten because of it.
    */
@@ -670,6 +695,8 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         };
       }
       if (projectUsable) return projectView();
+      const globalRecord = globalLayer(agent);
+      if (globalRecord) return { ...base, ...globalRecord };
       const library = sharedLibraryView(shared, limits, null, sessionRec);
       return {
         ...base, source: 'host', sourceKey: shared.key, revision: shared.revision,
@@ -684,6 +711,8 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         snapshot: own.library?.active?.snapshot ?? null, strategyId: own.library?.active?.strategyId ?? '',
       };
     }
+    const globalRecord = globalLayer(agent);
+    if (globalRecord) return { ...own, ...globalRecord };
     return { ...own, source: 'host', sourceKey: id, revision: own.revision, sessionRevision: own.revision, snapshot: null, strategyId: '' };
   }
   /**
@@ -765,6 +794,11 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         revision: Number.isSafeInteger(global?.revision) ? global.revision : 0,
       };
     } catch { return null; }
+  }
+  /** F-76: the full stored global strategy, or null when unset or unreadable. */
+  function readGlobalStrategySafe(global) {
+    try { return readGlobalStrategy(global?.globalStrategy); }
+    catch { return null; }
   }
   // Resolve one route through the Host's own catalog. A failing or unregistered
   // resolve is reported as unavailable, never guessed; callers keep whichever
@@ -863,6 +897,8 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     const catalog=await modelCatalog(agent,library,authz,undefined,displayRoutes);
     const global=globalState();
     const def=readDefaultSafe(global);
+    const globalStrategy=readGlobalStrategySafe(global);
+    const globalRevision=Number.isSafeInteger(global?.revision)?global.revision:0;
     const ceilings=hostCeilings();
     // The active content is the one that is really in effect, wherever it came
     // from: the session pointer, the project pointer or the session's own
@@ -980,6 +1016,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
         sessionFrozen:authz.frozen, source:authz.source},
       management:{editTarget:managementEditTarget,explicit:!!view.explicit, poolRevision:poolRevisionOf(id), strategies, pool, limits:targetLimits?clone(targetLimits):null,
         active:active?clone(active):null, initialized:library.initialized?clone(library.initialized):null, scope:scopeView},
+      globalStrategy:globalStrategy?clone(globalStrategy):null,globalRevision,
       defaultSetting,
       runs:await Promise.all(rows.map(auditView)),diagnostics};
   }
@@ -993,7 +1030,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
   function rejectUnknown(request, allowed) {
     // F-72: `editTarget` is accepted by every user-facing action, the legacy
     // save/reset pair included, so the field never depends on the action.
-    const targetActions = ['read','save','reset','strategy.save','strategy.enable','strategy.delete','strategy.close','pool.save','pool.note','pool.sync','pool.preset','pool.preview','limits.save','strategy.default','default.clear','scope.save','scope.pick','scope.effective','plugin.toggle'];
+    const targetActions = ['read','save','reset','strategy.save','strategy.enable','strategy.delete','strategy.close','pool.save','pool.note','pool.sync','pool.preset','pool.preview','limits.save','strategy.default','default.clear','global.save','global.clear','scope.save','scope.pick','scope.effective','plugin.toggle'];
     for(const key of Object.keys(request)) {
       if(key==='editTarget' && targetActions.includes(request.action ?? 'read')) {
         if(!['session','project'].includes(request.editTarget)) fail('编辑目标无效');
@@ -1135,7 +1172,11 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
   }
   /** The limits that apply to the effective strategy of this session. */
   function effectiveLimitsFor(agent) {
-    return recordFor(agent).library?.limits ?? null;
+    const record=recordFor(agent);
+    // F-76: the global layer carries no saved limits; the session's own saved
+    // limits still gate the picks that would replace it.
+    if(record.source==='global') return record.session?.limits ?? sessionRecordOf(rootId(agent))?.limits ?? null;
+    return record.library?.limits ?? null;
   }
 
   function strategyFields(draft) {
@@ -1516,6 +1557,44 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       const global=globalState();
       if(request.expectedDefaultRevision!==global.revision) versionConflict('默认版本冲突：新会话默认已在其他位置更新，请刷新后重试');
       await domain.global.set({...global,revision:global.revision+1,default:null});
+      return snapshot(agent);
+    });
+  }
+  /**
+   * F-76: write the global strategy. It lands in the one global record beside
+   * the new-session default and is checked against that record's own version.
+   * Only the global record is written: no session or workspace record changes.
+   */
+  async function saveGlobal(agent, request, signal) {
+    ensureRoot(agent);
+    return enqueue(async()=>{
+      if(closed) fail('插件已卸载');
+      signal?.throwIfAborted();
+      const global=globalState();
+      if(!Number.isSafeInteger(request.expectedGlobalRevision) || request.expectedGlobalRevision<0) fail('expectedGlobalRevision 无效');
+      if(request.expectedGlobalRevision!==global.revision) versionConflict('全局策略版本冲突：已在其他位置更新，请刷新后重试');
+      const strategy=readGlobalStrategy(request.strategy);
+      if(!strategy) fail('全局策略内容无效');
+      // A disabled layer is stored as-is; an enabled one must be runnable on
+      // the Host's live authorization list right now.
+      if(strategy.enabled!==false && !globalLibraryView(strategy, hostAuth(agent).routes)) {
+        fail('全局策略引用的模型当前未被宿主授权或不满足固定目标，无法启用');
+      }
+      signal?.throwIfAborted();
+      if(closed) fail('插件已卸载');
+      await domain.global.set({...global,revision:global.revision+1,globalStrategy:strategy});
+      return snapshot(agent);
+    });
+  }
+  async function clearGlobal(agent, request, signal) {
+    ensureRoot(agent);
+    return enqueue(async()=>{
+      if(closed) fail('插件已卸载');
+      signal?.throwIfAborted();
+      const global=globalState();
+      if(!Number.isSafeInteger(request.expectedGlobalRevision) || request.expectedGlobalRevision<0) fail('expectedGlobalRevision 无效');
+      if(request.expectedGlobalRevision!==global.revision) versionConflict('全局策略版本冲突：已在其他位置更新，请刷新后重试');
+      await domain.global.set({...global,revision:global.revision+1,globalStrategy:null});
       return snapshot(agent);
     });
   }
@@ -1954,6 +2033,14 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
             rejectUnknown(request,['action','expectedDefaultRevision','expectedRevision']);
             if(!Number.isSafeInteger(request.expectedDefaultRevision) || request.expectedDefaultRevision<0) fail('expectedDefaultRevision 无效');
             value=await clearDefault(inv.agent,request,inv.signal);
+          } else if(action==='global.save') {
+            rejectUnknown(request,['action','expectedGlobalRevision','expectedRevision','strategy']);
+            if(!Number.isSafeInteger(request.expectedGlobalRevision) || request.expectedGlobalRevision<0) fail('expectedGlobalRevision 无效');
+            value=await saveGlobal(inv.agent,request,inv.signal);
+          } else if(action==='global.clear') {
+            rejectUnknown(request,['action','expectedGlobalRevision','expectedRevision']);
+            if(!Number.isSafeInteger(request.expectedGlobalRevision) || request.expectedGlobalRevision<0) fail('expectedGlobalRevision 无效');
+            value=await clearGlobal(inv.agent,request,inv.signal);
           }
         }
         if(request.editTarget && value?.management && value.management.editTarget!==request.editTarget) value=await snapshot(inv.agent,request.editTarget);
