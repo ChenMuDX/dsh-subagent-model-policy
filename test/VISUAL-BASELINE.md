@@ -131,3 +131,19 @@ F‑67 立项时记录的问题是「首页生效行只靠底色，对比约 1.1
 | 优先级（全局 vs 宿主） | 无项目/会话策略的新工作区会话：全局启用时 `effective.source=global`；关闭全局开关后 `effective.source=host` |
 
 未实测：插件开关关闭时的 `source=off`（自动化测试覆盖，真实界面未再点一次）；`effectiveScope=project` 但项目策略不可用时回落到会话指针（自动化测试覆盖）。
+
+## 8. 多条命名全局策略（全局策略库）真实界面验证（Web 0.3.0-rc.2，2026-12-15）
+
+独立 Web 实例（DSH 0.3.0-rc.2，port 0 → 61688），装入本分支 0.6.0 新构建：
+
+| 项 | 结果 |
+|---|---|
+| 旧单条记录只读映射 | 旧 `global.json`（`globalStrategy` 单条、enabled=true）打开全局页显示「全局-1」已选中态，未写回 |
+| 全局策略库列表 | 点「更换」→「全局策略库」：列出「全局-1 已选用（高亮）+ 按能力卡自选 · qwen3.8-flash、deepseek-v4.1-flash」；顶部「返回」「新建策略」 |
+| 新建第二条 | 「新建策略」→ 编辑器（候选为宿主放行 7 个）→ 名称 全局-2、固定模型 qwen3.8-flash → 保存成功，列表出现「全局-2」 |
+| 切换到 全局-2 | 点该行→回到首页，显示「全局-2 · qwen3.8-flash」；读取会话快照：`effective.source=global`、`strategyName=全局-2`、`globalStrategies=2`、`globalActiveStrategyId`=全局-2 的 id |
+| 迁移落盘 | 首次写入后 `global.json` 为 revision 19 的新形状：`enabled`、`activeStrategyId`、`strategies[2]`，旧 `globalStrategy` 键消失 |
+| 开关关闭 | 关「启用全局兜底」→ revision 20 `enabled=false`；读取同一工作区会话：`effective.source=host`（选中仍为全局-2，但不生效） |
+| 开关重开 + 切回 全局-1 | 开开关 → 列表点「全局-1」→ 首页显示 全局-1；读取会话：`effective.source=global`、`strategyName=全局-1`；最终 `global.json` revision 22 `enabled=true`、`strategies` 2 条、`activeStrategyId`=全局-1 |
+
+测试残留：`$DSH_HOME/storages/lez_subagent_policy/global.json` 多了一条测试策略「全局-2」（固定模型 qwen3.8-flash），当前选中 全局-1；可删除。web profile 的依赖指向 `release/lienze-dsh-subagent-model-policy-0.6.0-multi.tgz`（同内容副本，为让 pnpm 刷新）。

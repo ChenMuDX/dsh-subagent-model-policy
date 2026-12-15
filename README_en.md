@@ -21,6 +21,7 @@ The third scope layer added in 0.6.0: **cross-workspace fallback**. When neither
 - **Entry point**: the "Subagent model policy" item in the Host's left global-panel column (same column as "Plugins"); clicking expands it in the centre area; it is not in the session panel.
 - **Three rows**: ① enable global fallback ② global strategy status ③ candidate models (Host-allowed; no separate candidate list).
 - **Global strategy editor**: isomorphic to the workspace strategy editor (name, selection mode, referenced models, routing rules, fallback model); the only difference is that candidates come from the Host-allowed list.
+- **Global strategy library**: multiple named global strategies can be stored and one is selected; reach it from "Change / Select" on the global strategy status row. Clicking a row selects it; the selected row keeps the existing list highlight style and shows no "In effect" badge.
 - **No "In effect" badge**: the global page has no session context; "In effect" only appears in the current session's resolution chain.
 - **Resolution order**: plugin switch → session → project → global → Host (see "Precedence" below).
 
@@ -166,9 +167,9 @@ Local creations through native `subagent`, `subagent_fork`, `workflow` and `spaw
 
 ## Scope and deferred items
 
-- Covers the workspace shared strategy library, model pool, capability cards and defaults, plus the cross-workspace global fallback layer added in 0.6.0. Sessions in the same registered workspace share the strategy library, model pool, capability cards and the project pointer; the global layer carries one strategy of its own (`domain.global.globalStrategy`, stored alongside the new-session default) and acts as the fallback when neither the session nor the project layer has a usable strategy. Does not modify host authorization, the main model, official profile configuration or native tool parameters.
+- Covers the workspace shared strategy library, model pool, capability cards and defaults, plus the cross-workspace global fallback layer added in 0.6.0. Sessions in the same registered workspace share the strategy library, model pool, capability cards and the project pointer; the global layer is a library of multiple named strategies (`domain.global.strategies` plus the selected pointer `activeStrategyId`) with its own enable switch (`domain.global.enabled`); an early 0.6.0 single-strategy record is mapped read-only and migrated on the first write. It acts as the fallback when neither the session nor the project layer has a usable strategy. Does not modify host authorization, the main model, official profile configuration or native tool parameters.
 - After the host revokes authorization, subsequent requests of already-bound sub-agents are refused by the host; the plugin does not fall back silently.
-- Depth and liveness limit violations have not been exercised with real delegations. The global layer currently supports one global strategy plus one enable switch: multiple named global strategies are not supported, and the global strategy carries no limits of its own. A 0.3.x storage migrates automatically on the first workspace read.
+- Depth and liveness limit violations have not been exercised with real delegations. The global layer supports multiple named strategies (library + selection pointer) and its own enable switch, but does not carry limits of its own. A 0.3.x storage migrates automatically on the first workspace read.
 - The 0.6.0 global strategy page, the global strategy editor, the left global entry and the real delegation readback have been verified in a DSH `0.3.0-rc.2` Web instance (see `test/VISUAL-BASELINE.md` §7). The two global screenshots in this README are captures from that instance.
 
 ## Uninstall
