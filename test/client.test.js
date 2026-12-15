@@ -608,7 +608,10 @@ function globalStrategy(over = {}) {
   };
 }
 function globalSnapshot(over = {}) {
-  return snapshot({globalStrategy: null, globalRevision: 1, ...over});
+  return snapshot({
+    globalStrategy: null, globalStrategies: [], globalActiveStrategyId: '', globalEnabled: false,
+    globalRevision: 1, ...over,
+  });
 }
 async function mountGlobal(snapshotValue, over = {}) {
   const server = over.server || createServer(snapshotValue);
@@ -2688,10 +2691,12 @@ test('F-74: the two new dictionary keys carry the confirmed wording', () => {
   assert.equal(zh.templateEmpty, '未预填候选：模型池里没有同时满足宿主授权与可用的模型。请检查模型池，或自行选择候选。');
 });
 
-test('F-76: snapshot guard accepts the global layer and rejects malformed global fields', () => {
+test('F-76: snapshot guard accepts the global library and rejects malformed global fields', () => {
   const {assertSnapshotShape} = pureApi();
+  const strategy = globalStrategy();
   const withGlobal = snapshot({
-    globalStrategy: globalStrategy(), globalRevision: 2,
+    globalStrategy: strategy, globalStrategies: [strategy], globalActiveStrategyId: 'g1', globalEnabled: true,
+    globalRevision: 2,
     effective: {
       source: 'global', revision: 3, strategyId: 'g1', strategyName: '全局兜底', strategyVersion: 1, strategyType: 'auto',
     },
@@ -2701,14 +2706,28 @@ test('F-76: snapshot guard accepts the global layer and rejects malformed global
   assert.equal(accepted.globalStrategy.name, '全局兜底');
   assert.equal(accepted.globalRevision, 2);
   assert.equal(accepted.effective.source, 'global');
-  // Older Host snapshots omit both global fields and stay readable.
+  assert.equal(accepted.globalStrategies.length, 1);
+  assert.equal(accepted.globalStrategies[0].id, 'g1');
+  assert.equal(accepted.globalActiveStrategyId, 'g1');
+  assert.equal(accepted.globalEnabled, true);
+  // Older Host snapshots omit every global field and stay readable.
   const older = snapshot();
   delete older.globalStrategy;
+  delete older.globalStrategies;
+  delete older.globalActiveStrategyId;
+  delete older.globalEnabled;
   delete older.globalRevision;
-  assert.equal(assertSnapshotShape(older, 'session-1').globalStrategy, undefined);
-  // A null strategy is the unconfigured state, not a malformed value.
-  const unconfigured = assertSnapshotShape(snapshot({globalStrategy: null, globalRevision: 0}), 'session-1');
+  const olderAccepted = assertSnapshotShape(older, 'session-1');
+  assert.equal(olderAccepted.globalStrategy, undefined);
+  assert.equal(olderAccepted.globalStrategies, undefined);
+  // A null selection with an empty library is the unconfigured state.
+  const unconfigured = assertSnapshotShape(globalSnapshot({
+    globalStrategy: null, globalStrategies: [], globalActiveStrategyId: '', globalEnabled: false, globalRevision: 0,
+  }), 'session-1');
   assert.equal(unconfigured.globalStrategy, null);
+  assert.deepEqual(unconfigured.globalStrategies, []);
+  assert.equal(unconfigured.globalActiveStrategyId, '');
+  assert.equal(unconfigured.globalEnabled, false);
   const noEnabled = globalStrategy();
   delete noEnabled.enabled;
   const brokenCases = {
@@ -2722,6 +2741,11 @@ test('F-76: snapshot guard accepts the global layer and rejects malformed global
       globalStrategy: globalStrategy({routingDefault: {provider: 'p'}}),
     }),
     'globalStrategy has no enabled flag': snapshot({globalStrategy: noEnabled}),
+    'globalStrategies is not an array': snapshot({globalStrategies: 'g'}),
+    'globalStrategies contains a malformed entry': snapshot({globalStrategies: [globalStrategy({type: 'inherit'})]}),
+    'globalStrategies entry has no enabled flag': snapshot({globalStrategies: [noEnabled]}),
+    'globalActiveStrategyId is not a string': snapshot({globalActiveStrategyId: 3}),
+    'globalEnabled is not a boolean': snapshot({globalEnabled: 'yes'}),
     'scope.global is an array': snapshot({scope: {global: []}}),
   };
   for (const [name, broken] of Object.entries(brokenCases)) {
@@ -2764,22 +2788,26 @@ test('F-76: the unconfigured global page reads the shared snapshot and explains 
   assert.ok(!harness.flatText().includes('In effect'), 'the global page never shows the session in-effect label');
   assert.ok(harness.flatText().includes('Configure a global strategy first'));
   assert.ok(harness.flatText().includes('Global strategy management. Project- and session-level strategies'));
-  assert.equal(harness.disabled('Configure'), false);
-  assert.equal(harness.switchBox('globalToggle').props.disabled, true, 'the switch waits for a configured strategy');
+  assert.equal(harness.disabled('Choose'), false);
+  assert.ok(harness.button('Global strategy library'), 'the home page keeps an entry into the library');
+  assert.equal(harness.switchBox('globalToggle').props.disabled, true, 'the switch waits for a selected strategy');
+  assert.equal(harness.switchBox('globalToggle').props.checked, false);
 });
 
-test('F-76: the global switch sends global.save and keeps the stored strategy on disable', async () => {
+test('F-76: the global switch sends global.enable and keeps the stored library on disable', async () => {
   const strategy = globalStrategy();
-  const base = snapshot({
-    globalStrategy: strategy, globalRevision: 5, candidates: [candidate(A), candidate(B)],
+  const base = globalSnapshot({
+    globalStrategy: strategy, globalStrategies: [strategy], globalActiveStrategyId: 'g1', globalEnabled: true,
+    globalRevision: 5, candidates: [candidate(A), candidate(B)],
     management: management({pool: [poolEntry(A), poolEntry(B)], strategies: [], active: null}),
   });
   let state = base;
   const server = createServer(state);
   server.setHandler((body) => {
-    if (body.action !== 'global.save') return undefined;
-    state = snapshot({
-      globalStrategy: {...body.strategy}, globalRevision: state.globalRevision + 1, candidates: base.candidates,
+    if (body.action !== 'global.enable') return undefined;
+    state = globalSnapshot({
+      globalStrategy: strategy, globalStrategies: [strategy], globalActiveStrategyId: 'g1',
+      globalEnabled: body.enabled, globalRevision: state.globalRevision + 1, candidates: base.candidates,
       management: management({pool: [poolEntry(A), poolEntry(B)], strategies: [], active: null}),
     });
     return ok(state);
@@ -2787,43 +2815,53 @@ test('F-76: the global switch sends global.save and keeps the stored strategy on
   const {harness} = await mountGlobal(null, {server});
   assert.ok(harness.flatText().includes('全局兜底'));
   assert.ok(harness.text().includes('a · b'));
+  assert.equal(harness.switchBox('globalToggle').props.checked, true);
   await harness.toggleSwitch('globalToggle', false);
   const off = server.calls.at(-1).body;
-  assert.equal(off.action, 'global.save');
+  assert.deepEqual(Object.keys(off).sort(), ['action', 'enabled', 'expectedGlobalRevision']);
+  assert.equal(off.action, 'global.enable');
   assert.equal(off.expectedGlobalRevision, 5);
-  assert.equal(off.strategy.enabled, false);
-  assert.equal(off.strategy.id, 'g1');
-  assert.equal(off.strategy.name, '全局兜底');
-  assert.deepEqual(off.strategy.models, [A, B]);
-  assert.deepEqual(off.strategy.routingDefault, B);
-  assert.equal(off.strategy.version, 1);
+  assert.equal(off.enabled, false);
   assert.equal(harness.switchBox('globalToggle').props.checked, false);
   assert.ok(harness.flatText().includes('Not enabled'));
+  assert.ok(harness.flatText().includes('Global fallback disabled; the configuration is kept.'));
+  assert.equal(harness.pickRow('全局兜底'), null, 'toggling stays on the home page');
   await harness.toggleSwitch('globalToggle', true);
   const on = server.calls.at(-1).body;
+  assert.equal(on.action, 'global.enable');
   assert.equal(on.expectedGlobalRevision, 6);
-  assert.equal(on.strategy.enabled, true);
+  assert.equal(on.enabled, true);
   assert.equal(harness.switchBox('globalToggle').props.checked, true);
+  assert.ok(harness.flatText().includes('Global fallback enabled.'));
+  assert.ok(server.calls.filter((call) => call.body.action !== 'read')
+    .every((call) => call.body.action === 'global.enable'), 'only the switch action is sent');
 });
 
 test('F-76: the global editor lists only host-authorized candidates and saves an auto strategy', async () => {
   const unauthorized = candidate(C, {authorized: false});
-  const base = snapshot({
-    globalStrategy: null, globalRevision: 2, candidates: [candidate(A), candidate(B), unauthorized],
+  const base = globalSnapshot({
+    globalStrategy: null, globalStrategies: [], globalActiveStrategyId: '', globalEnabled: false,
+    globalRevision: 2, candidates: [candidate(A), candidate(B), unauthorized],
     management: management({pool: [poolEntry(A)], strategies: [], active: null}),
   });
   let state = base;
   const server = createServer(state);
   server.setHandler((body) => {
-    if (body.action !== 'global.save') return undefined;
-    state = snapshot({
-      globalStrategy: {...body.strategy}, globalRevision: state.globalRevision + 1, candidates: base.candidates,
+    if (body.action !== 'global.strategy.save') return undefined;
+    state = globalSnapshot({
+      globalStrategy: null, globalStrategies: [...state.globalStrategies, body.strategy],
+      globalActiveStrategyId: '', globalEnabled: false, globalRevision: state.globalRevision + 1,
+      candidates: base.candidates,
       management: management({pool: [poolEntry(A)], strategies: [], active: null}),
     });
     return ok(state);
   });
   const {harness} = await mountGlobal(null, {server});
-  await harness.clickButton('Configure');
+  await harness.clickButton('Choose');
+  assert.ok(harness.flatText().includes('Global strategy library'));
+  assert.ok(harness.byClass('lezsp-empty'), 'the empty global library shows its empty state');
+  assert.ok(harness.flatText().includes('The strategy library is still empty.'));
+  await harness.clickButton('New strategy');
   assert.ok(harness.flatText().includes('Edit global strategy'));
   assert.equal(harness.value('globalName'), 'Global-1');
   assert.ok(harness.control('Fixed model: A'), 'the fixed list offers the authorized candidate');
@@ -2838,8 +2876,9 @@ test('F-76: the global editor lists only host-authorized candidates and saves an
   const keyB = JSON.stringify([B.provider, B.model]);
   await harness.setInput('globalRouting', keyB);
   await harness.clickButton('Save');
-  const save = server.calls.find((call) => call.body.action === 'global.save');
-  assert.ok(save, 'saving sends global.save');
+  const save = server.calls.find((call) => call.body.action === 'global.strategy.save');
+  assert.ok(save, 'saving sends global.strategy.save');
+  assert.deepEqual(Object.keys(save.body).sort(), ['action', 'expectedGlobalRevision', 'strategy']);
   assert.equal(save.body.expectedGlobalRevision, 2);
   const strategy = save.body.strategy;
   assert.match(strategy.id, /^global-/);
@@ -2854,29 +2893,33 @@ test('F-76: the global editor lists only host-authorized candidates and saves an
   assert.deepEqual(strategy.routingDefault, B);
   assert.ok(harness.flatText().includes('Global strategy saved'));
   assert.ok(harness.flatText().includes('Global-1'));
-  assert.ok(harness.text().includes('a · b'));
-  assert.ok(harness.button('Change'));
+  assert.ok(harness.text().includes('a, b'));
+  assert.ok(harness.flatText().includes('Global strategy library'), 'saving returns to the library list');
+  assert.ok(harness.button('New strategy'));
 });
 
 test('F-76: a fixed global strategy validates its target and a rejected save keeps the draft', async () => {
-  const base = snapshot({
-    globalStrategy: null, globalRevision: 2, candidates: [candidate(A), candidate(B)],
+  const base = globalSnapshot({
+    globalStrategy: null, globalStrategies: [], globalActiveStrategyId: '', globalEnabled: false,
+    globalRevision: 2, candidates: [candidate(A), candidate(B)],
     management: management({pool: [], strategies: [], active: null}),
   });
   const server = createServer(base);
-  server.setHandler((body) => body.action === 'global.save'
+  server.setHandler((body) => body.action === 'global.strategy.save'
     ? commandError('全局策略引用的模型不在宿主放行清单中', 'global-model') : undefined);
   const {harness} = await mountGlobal(null, {server});
-  await harness.clickButton('Configure');
+  await harness.clickButton('Choose');
+  await harness.clickButton('New strategy');
   await harness.clickButton('Save');
   assert.ok(harness.flatText().includes('Select one fixed model.'));
-  assert.equal(server.calls.filter((call) => call.body.action === 'global.save').length, 0);
+  assert.equal(server.calls.filter((call) => call.body.action === 'global.strategy.save').length, 0);
   await harness.checkControl('Fixed model: B', true);
   await harness.setInput('globalName', 'Global fixed');
   await harness.clickButton('Save');
-  const save = server.calls.find((call) => call.body.action === 'global.save');
+  const save = server.calls.find((call) => call.body.action === 'global.strategy.save');
   assert.ok(save);
   assert.equal(save.body.expectedGlobalRevision, 2);
+  assert.match(save.body.strategy.id, /^global-/);
   assert.equal(save.body.strategy.type, 'fixed');
   assert.deepEqual(save.body.strategy.models, [B]);
   assert.equal(save.body.strategy.fixedProvider, 'p');
@@ -2889,19 +2932,21 @@ test('F-76: a fixed global strategy validates its target and a rejected save kee
   assert.equal(harness.control('Fixed model: B').props.checked, true);
 });
 
-test('F-76: stop using clears the global configuration through global.clear', async () => {
+test('F-76: stop using clears the global selection through global.select and keeps the library', async () => {
   const strategy = globalStrategy({
     type: 'fixed', models: [A], fixedProvider: 'p', fixedModel: 'a', strategyText: '', routingDefault: undefined,
   });
-  const base = snapshot({
-    globalStrategy: strategy, globalRevision: 7, candidates: [candidate(A)],
+  const base = globalSnapshot({
+    globalStrategy: strategy, globalStrategies: [strategy], globalActiveStrategyId: 'g1', globalEnabled: false,
+    globalRevision: 7, candidates: [candidate(A)],
     management: management({pool: [], strategies: [], active: null}),
   });
   const server = createServer(base);
   server.setHandler((body) => {
-    if (body.action !== 'global.clear') return undefined;
-    const next = snapshot({
-      globalStrategy: null, globalRevision: 8, candidates: base.candidates,
+    if (body.action !== 'global.select') return undefined;
+    const next = globalSnapshot({
+      globalStrategy: null, globalStrategies: [strategy], globalActiveStrategyId: '', globalEnabled: false,
+      globalRevision: 8, candidates: base.candidates,
       management: management({pool: [], strategies: [], active: null}),
     });
     server.setState(next);
@@ -2909,16 +2954,269 @@ test('F-76: stop using clears the global configuration through global.clear', as
   });
   const {harness} = await mountGlobal(null, {server});
   await harness.clickButton('Stop using');
-  const clear = server.calls.find((call) => call.body.action === 'global.clear');
+  const clear = server.calls.find((call) => call.body.action === 'global.select');
   assert.ok(clear);
+  assert.deepEqual(Object.keys(clear.body).sort(), ['action', 'expectedGlobalRevision', 'id']);
+  assert.equal(clear.body.id, '');
   assert.equal(clear.body.expectedGlobalRevision, 7);
   assert.ok(harness.flatText().includes('Not configured'));
-  assert.ok(harness.flatText().includes('Global strategy cleared'));
+  assert.ok(harness.flatText().includes('This layer no longer uses a strategy.'));
+  assert.equal(harness.switchBox('globalToggle').props.disabled, true);
+  assert.equal(harness.button('Stop using'), null, 'the stopped selection hides its stop action');
+  await harness.clickButton('Global strategy library');
+  assert.ok(harness.pickRow('全局兜底'), 'stopping keeps the entry in the library');
+  assert.ok(!harness.pickRow('全局兜底').props.className.split(/\s+/).includes('on'), 'no row is selected');
+});
+
+test('F-76: the global library lists strategies and highlights only the selected entry', async () => {
+  const selected = globalStrategy();
+  const other = globalStrategy({
+    id: 'g2', name: '备用全局', type: 'fixed', models: [A], fixedProvider: 'p', fixedModel: 'a',
+    strategyText: '', routingDefault: undefined, version: 2,
+  });
+  const base = globalSnapshot({
+    globalStrategy: selected, globalStrategies: [selected, other], globalActiveStrategyId: 'g1',
+    globalEnabled: false, globalRevision: 4, candidates: [candidate(A), candidate(B)],
+    management: management({pool: [poolEntry(A)], strategies: [], active: null}),
+  });
+  const {server, harness} = await mountGlobal(base);
+  assert.ok(harness.button('Change'));
+  await harness.clickButton('Global strategy library');
+  assert.ok(harness.flatText().includes('Global strategy library'));
+  assert.ok(harness.button('‹ Back'));
+  assert.ok(harness.button('New strategy'));
+  const selectedEntry = harness.pickRow('全局兜底');
+  const otherEntry = harness.pickRow('备用全局');
+  assert.ok(selectedEntry && otherEntry);
+  assert.ok(selectedEntry.parent.props.className.split(/\s+/).includes('on'), 'selected row reuses pick-row on');
+  assert.ok(selectedEntry.props.className.split(/\s+/).includes('on'), 'selected entry carries the on class');
+  assert.ok(!otherEntry.parent.props.className.split(/\s+/).includes('on'));
+  assert.ok(!otherEntry.props.className.split(/\s+/).includes('on'));
+  const selectedMark = harness.descendants(selectedEntry).find((node) => Boolean(node.props)
+    && typeof node.props.className === 'string' && node.props.className.split(/\s+/).includes('lezsp-pick-mark'));
+  assert.ok(selectedMark && selectedMark.props.className.split(/\s+/).includes('on'));
+  assert.ok(harness.descendants(selectedEntry).some((node) => node.props?.className === 'lezsp-check'));
+  assert.equal(selectedEntry.props['aria-pressed'], true);
+  assert.equal(otherEntry.props['aria-pressed'], false);
+  assert.ok(flat(textOf(selectedEntry)).includes('Agent chooses'));
+  assert.ok(flat(textOf(selectedEntry)).includes('a, b'));
+  assert.ok(flat(textOf(otherEntry)).includes('Fixed model'));
+  assert.ok(flat(textOf(otherEntry)).includes('a'));
+  assert.equal(harness.count('Chosen'), 1);
+  assert.ok(!harness.flatText().includes('In effect'));
+  assert.ok(!harness.flatText().includes('生效中'));
+  assert.equal(server.calls.filter((call) => call.body.action !== 'read').length, 0,
+    'opening the library sends nothing');
+});
+
+test('F-76: clicking a global library row selects it through global.select', async () => {
+  const selected = globalStrategy();
+  const other = globalStrategy({
+    id: 'g2', name: '备用全局', type: 'fixed', models: [A], fixedProvider: 'p', fixedModel: 'a',
+    strategyText: '', routingDefault: undefined, version: 2,
+  });
+  const base = globalSnapshot({
+    globalStrategy: selected, globalStrategies: [selected, other], globalActiveStrategyId: 'g1',
+    globalEnabled: false, globalRevision: 4, candidates: [candidate(A), candidate(B)],
+    management: management({pool: [poolEntry(A)], strategies: [], active: null}),
+  });
+  let state = base;
+  const server = createServer(state);
+  server.setHandler((body) => {
+    if (body.action !== 'global.select') return undefined;
+    const target = base.globalStrategies.find((row) => row.id === body.id) || null;
+    state = globalSnapshot({
+      globalStrategy: target, globalStrategies: base.globalStrategies, globalActiveStrategyId: body.id,
+      globalEnabled: false, globalRevision: state.globalRevision + 1, candidates: base.candidates,
+      management: base.management,
+    });
+    return ok(state);
+  });
+  const {harness} = await mountGlobal(null, {server});
+  await harness.clickButton('Change');
+  await harness.clickPickRow('备用全局');
+  const select = server.calls.find((call) => call.body.action === 'global.select');
+  assert.ok(select);
+  assert.deepEqual(Object.keys(select.body).sort(), ['action', 'expectedGlobalRevision', 'id']);
+  assert.equal(select.body.expectedGlobalRevision, 4);
+  assert.equal(select.body.id, 'g2');
+  assert.ok(!harness.button('New strategy'), 'selecting returns to the home page');
+  const value = harness.byClass('lezsp-value');
+  assert.ok(value);
+  assert.ok(flat(textOf(value)).includes('备用全局'));
+  assert.ok(flat(textOf(value)).includes('a'));
+  assert.equal(harness.switchBox('globalToggle').props.disabled, false,
+    'a runnable fixed selection unlocks the switch');
+  assert.ok(server.calls.filter((call) => call.body.action !== 'read')
+    .every((call) => call.body.action === 'global.select'));
+});
+
+test('F-76: editing a global strategy keeps its id and saves through global.strategy.save', async () => {
+  const original = globalStrategy({version: 3});
+  const other = globalStrategy({
+    id: 'g2', name: '备用全局', type: 'fixed', models: [A], fixedProvider: 'p', fixedModel: 'a',
+    strategyText: '', routingDefault: undefined, version: 2,
+  });
+  const base = globalSnapshot({
+    globalStrategy: original, globalStrategies: [original, other], globalActiveStrategyId: 'g1',
+    globalEnabled: false, globalRevision: 8, candidates: [candidate(A), candidate(B)],
+    management: management({pool: [poolEntry(A)], strategies: [], active: null}),
+  });
+  let state = base;
+  const server = createServer(state);
+  server.setHandler((body) => {
+    if (body.action !== 'global.strategy.save') return undefined;
+    const strategies = base.globalStrategies.map((row) => row.id === body.strategy.id ? body.strategy : row);
+    const active = strategies.find((row) => row.id === state.globalActiveStrategyId) || null;
+    state = globalSnapshot({
+      globalStrategy: active, globalStrategies: strategies, globalActiveStrategyId: state.globalActiveStrategyId,
+      globalEnabled: state.globalEnabled, globalRevision: state.globalRevision + 1, candidates: base.candidates,
+      management: base.management,
+    });
+    return ok(state);
+  });
+  const {harness} = await mountGlobal(null, {server});
+  await harness.clickButton('Change');
+  await harness.clickButton('Edit strategy: 全局兜底');
+  assert.ok(harness.flatText().includes('Edit global strategy'));
+  assert.equal(harness.value('globalName'), '全局兜底');
+  await harness.setInput('globalName', '全局兜底改');
+  await harness.setInput('globalText', '改后的选择说明');
+  await harness.clickButton('Save');
+  const save = server.calls.find((call) => call.body.action === 'global.strategy.save');
+  assert.ok(save);
+  assert.deepEqual(Object.keys(save.body).sort(), ['action', 'expectedGlobalRevision', 'strategy']);
+  assert.equal(save.body.expectedGlobalRevision, 8);
+  const strategy = save.body.strategy;
+  assert.equal(strategy.id, 'g1');
+  assert.equal(strategy.name, '全局兜底改');
+  assert.equal(strategy.type, 'auto');
+  assert.equal(strategy.version, 3, 'editing keeps the stored version');
+  assert.equal(strategy.enabled, true);
+  assert.deepEqual(strategy.models, [A, B]);
+  assert.deepEqual(strategy.routingDefault, B);
+  assert.equal(strategy.strategyText, '改后的选择说明');
+  assert.equal(server.calls.filter((call) => call.body.action === 'global.strategy.save').length, 1);
+  assert.ok(harness.flatText().includes('Global strategy saved'));
+  assert.ok(harness.flatText().includes('Global strategy library'), 'saving returns to the library it came from');
+  assert.ok(harness.pickRow('全局兜底改'));
+  assert.equal(harness.control('Edit strategy: 全局兜底'), null, 'the old name is no longer listed');
+  assert.ok(harness.control('Edit strategy: 全局兜底改'));
+  assert.ok(harness.pickRow('备用全局'));
+});
+
+test('F-76: creating a second global strategy posts a new id without touching the selected entry', async () => {
+  const selected = globalStrategy();
+  const base = globalSnapshot({
+    globalStrategy: selected, globalStrategies: [selected], globalActiveStrategyId: 'g1',
+    globalEnabled: false, globalRevision: 3, candidates: [candidate(A), candidate(B)],
+    management: management({pool: [poolEntry(A)], strategies: [], active: null}),
+  });
+  let state = base;
+  const server = createServer(state);
+  server.setHandler((body) => {
+    if (body.action !== 'global.strategy.save') return undefined;
+    state = globalSnapshot({
+      globalStrategy: selected, globalStrategies: [...base.globalStrategies, body.strategy],
+      globalActiveStrategyId: 'g1', globalEnabled: false, globalRevision: state.globalRevision + 1,
+      candidates: base.candidates, management: base.management,
+    });
+    return ok(state);
+  });
+  const {harness} = await mountGlobal(null, {server});
+  await harness.clickButton('Change');
+  await harness.clickButton('New strategy');
+  assert.equal(harness.value('globalName'), 'Global-1');
+  await harness.setInput('globalName', '第二条全局');
+  await harness.checkControl('Fixed model: A', true);
+  await harness.clickButton('Save');
+  const save = server.calls.find((call) => call.body.action === 'global.strategy.save');
+  assert.ok(save);
+  const strategy = save.body.strategy;
+  assert.match(strategy.id, /^global-/);
+  assert.notEqual(strategy.id, 'g1');
+  assert.equal(strategy.name, '第二条全局');
+  assert.equal(strategy.type, 'fixed');
+  assert.deepEqual(strategy.models, [A]);
+  assert.equal(strategy.fixedProvider, 'p');
+  assert.equal(strategy.fixedModel, 'a');
+  assert.equal(strategy.version, 1);
+  assert.equal(strategy.enabled, true);
+  assert.equal(server.calls.filter((call) => call.body.action === 'global.strategy.save').length, 1);
+  assert.ok(harness.pickRow('全局兜底'));
+  assert.ok(harness.pickRow('第二条全局'));
+  assert.ok(harness.pickRow('全局兜底').props.className.split(/\s+/).includes('on'));
+  assert.ok(!harness.pickRow('第二条全局').props.className.split(/\s+/).includes('on'));
+});
+
+test('F-76: deleting a global strategy asks for confirmation and returns to the library', async () => {
+  const selected = globalStrategy({version: 3});
+  const other = globalStrategy({
+    id: 'g2', name: '备用全局', type: 'fixed', models: [A], fixedProvider: 'p', fixedModel: 'a',
+    strategyText: '', routingDefault: undefined, version: 2,
+  });
+  const base = globalSnapshot({
+    globalStrategy: selected, globalStrategies: [selected, other], globalActiveStrategyId: 'g1',
+    globalEnabled: false, globalRevision: 6, candidates: [candidate(A), candidate(B)],
+    management: management({pool: [poolEntry(A)], strategies: [], active: null}),
+  });
+  let state = base;
+  const server = createServer(state);
+  server.setHandler((body) => {
+    if (body.action !== 'global.strategy.delete') return undefined;
+    const strategies = base.globalStrategies.filter((row) => row.id !== body.id);
+    const activeId = base.globalActiveStrategyId === body.id ? '' : base.globalActiveStrategyId;
+    const active = strategies.find((row) => row.id === activeId) || null;
+    state = globalSnapshot({
+      globalStrategy: active, globalStrategies: strategies, globalActiveStrategyId: activeId,
+      globalEnabled: false, globalRevision: state.globalRevision + 1, candidates: base.candidates,
+      management: base.management,
+    });
+    return ok(state);
+  });
+  const {harness} = await mountGlobal(null, {server});
+  await harness.clickButton('Change');
+  await harness.clickButton('Edit strategy: 备用全局');
+  assert.equal(harness.value('globalName'), '备用全局');
+  assert.ok(harness.button('Delete'));
+  harness.confirmResult = false;
+  await harness.clickButton('Delete');
+  assert.equal(harness.confirmCalls.length, 1);
+  assert.ok(harness.confirmCalls[0].includes('备用全局'));
+  assert.equal(server.calls.filter((call) => call.body.action === 'global.strategy.delete').length, 0);
+  assert.equal(harness.value('globalName'), '备用全局', 'a cancelled delete keeps the editor open');
+  harness.confirmResult = true;
+  await harness.clickButton('Delete');
+  const del = server.calls.find((call) => call.body.action === 'global.strategy.delete');
+  assert.ok(del);
+  assert.deepEqual(Object.keys(del.body).sort(), ['action', 'expectedGlobalRevision', 'id']);
+  assert.equal(del.body.id, 'g2');
+  assert.equal(del.body.expectedGlobalRevision, 6);
+  assert.ok(harness.flatText().includes('Deleted “备用全局”.'));
+  assert.ok(harness.flatText().includes('Global strategy library'), 'deleting returns to the library list');
+  assert.ok(harness.pickRow('全局兜底'));
+  assert.equal(harness.pickRow('备用全局'), null);
+  assert.ok(harness.pickRow('全局兜底').props.className.split(/\s+/).includes('on'));
+  assert.equal(server.calls.filter((call) => call.body.action === 'global.strategy.delete').length, 1);
+});
+
+test('F-76: the global switch waits for a runnable selected strategy', async () => {
+  const stale = globalStrategy({
+    type: 'fixed', models: [C], fixedProvider: 'p', fixedModel: 'c', strategyText: '', routingDefault: undefined,
+  });
+  const base = globalSnapshot({
+    globalStrategy: stale, globalStrategies: [stale], globalActiveStrategyId: 'g1', globalEnabled: false,
+    globalRevision: 2, candidates: [candidate(A), candidate(C, {authorized: false})],
+    management: management({pool: [], strategies: [], active: null}),
+  });
+  const {harness} = await mountGlobal(base);
+  assert.ok(harness.flatText().includes('全局兜底'));
+  assert.ok(harness.flatText().includes('Configure a global strategy first, then turn this on.'));
   assert.equal(harness.switchBox('globalToggle').props.disabled, true);
 });
 
 test('F-76: the global page runs commands on the main-view session from useSessions', async () => {
-  const snap = snapshot({sessionId: 'main-7', globalStrategy: null, globalRevision: 0});
+  const snap = globalSnapshot({sessionId: 'main-7', globalRevision: 0});
   const server = createServer(snap);
   const sessionsState = {
     ids: ['child-9', 'main-7'],

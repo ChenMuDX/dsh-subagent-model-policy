@@ -1433,170 +1433,446 @@ test('an unknown Host capacity still blocks enabling with no saved limits',async
 
 test('default writes use an independent global revision CAS',async()=>{const f=fixture();await apply(f.ctx);const {id}=await setupLibrary(f);const set=await f.command({action:'strategy.default',expectedRevision:3,expectedDefaultRevision:0,id});assert.equal(set.kind,undefined);assert.equal(f.globalGet().revision,1);assert.equal(f.globalGet().default.name,'S');const stale=await f.command({action:'strategy.default',expectedRevision:3,expectedDefaultRevision:0,id});assert.equal(stale.kind,'error');assert.match(stale.text,/默认版本冲突/);const cleared=await f.command({action:'default.clear',expectedDefaultRevision:1});assert.equal(cleared.kind,undefined);assert.equal(cleared.defaultSetting.snapshot,null);const again=await f.command({action:'default.clear',expectedDefaultRevision:1});assert.equal(again.kind,'error');});
 
-// F-76: the global record will carry a strategy beside the new-session default.
-// Both writers must extend the record instead of replacing it, or the sibling
-// field disappears on the next write.
-const globalStrategyFixture={id:'g1',name:'全局',type:'fixed',models:[{provider:'p',model:'a'}],fixedProvider:'p',fixedModel:'a',strategyText:'全局说明',version:2};
-test('F-76: setting the new-session default keeps a stored global strategy',async()=>{
-  const f=fixture();await apply(f.ctx);const {id}=await setupLibrary(f);
-  f.setGlobal({revision:7,default:null,globalStrategy:{...globalStrategyFixture}});
-  const set=await f.command({action:'strategy.default',expectedRevision:3,expectedDefaultRevision:7,id});
-  assert.equal(set.kind,undefined,JSON.stringify(set));
-  // The record is extended, never rebuilt: the foreign field survives the write.
-  assert.equal(f.globalGet().globalStrategy.name,'全局','the sibling field must survive');
-  assert.equal(f.globalGet().globalStrategy.version,2);
-  assert.equal(f.globalGet().default.name,'S','the default is still written');
-  assert.equal(f.globalGet().revision,8,'the global revision advances by one');
-});
-test('F-76: clearing the new-session default keeps a stored global strategy',async()=>{
+// F-76: the global record carries a new-session default and a named strategy
+// library. Legacy records hold one strategy in `globalStrategy`; every read
+// maps them without writing back, and the first write lands the new shape.
+const globalStrategyFixture={id:'g1',name:'全局',type:'fixed',models:[{provider:'p',model:'a'}],
+  fixedProvider:'p',fixedModel:'a',strategyText:'全局说明',version:2};
+const globalSecondFixture={id:'g2',name:'第二条',type:'fixed',models:[{provider:'p',model:'b'}],
+  fixedProvider:'p',fixedModel:'b',strategyText:'第二条说明',version:1};
+const globalAutoFixture={id:'g1',name:'全局',type:'auto',models:[{provider:'p',model:'a'},{provider:'p',model:'b'}],
+  fixedProvider:'',fixedModel:'',strategyText:'按任务选',version:4};
+const legacyGlobal=(strategy,revision=4)=>({revision,default:null,globalStrategy:{...strategy}});
+const emptyGlobalMeta=(revision=0)=>({enabled:false,activeStrategyId:'',name:'',type:'',version:0,revision});
+
+test('F-76: a legacy global record maps to the library shape on read without writing back',async()=>{
   const f=fixture();await apply(f.ctx);
-  f.setGlobal({revision:3,default:null,globalStrategy:{...globalStrategyFixture}});
-  const cleared=await f.command({action:'default.clear',expectedDefaultRevision:3});
-  assert.equal(cleared.kind,undefined,JSON.stringify(cleared));
-  assert.equal(f.globalGet().globalStrategy.name,'全局','the sibling field must survive a clear');
-  assert.equal(f.globalGet().default,null);
-  assert.equal(f.globalGet().revision,4);
-});
-test('F-76: a stored default and a stored global strategy coexist in one record',async()=>{
-  const f=fixture();await apply(f.ctx);const {id}=await setupLibrary(f);
-  await f.command({action:'strategy.default',expectedRevision:3,expectedDefaultRevision:0,id});
-  const stored=f.globalGet();
-  assert.equal(stored.globalStrategy,undefined,'this build writes no global strategy yet');
-  // A future writer adds its own field to the record it read, keeping the default.
-  f.setGlobal({...stored,revision:stored.revision+1,globalStrategy:{...globalStrategyFixture}});
+  f.setGlobal(legacyGlobal(globalAutoFixture,4));
+  const before=structuredClone(f.globalGet());
   const read=await f.command({action:'read'});
   assert.equal(read.kind,undefined,JSON.stringify(read));
-  assert.equal(read.defaultSetting.snapshot.name,'S','the default still reads');
-  assert.equal(read.scope.global.name,'全局','the projection reads the sibling field');
-  assert.equal(read.scope.global.revision,2,'the projection reports the record revision');
+  assert.deepEqual(f.globalGet(),before,'reading never rewrites a legacy record');
+  assert.deepEqual(read.globalStrategy,{...globalAutoFixture,enabled:true});
+  assert.deepEqual(read.globalStrategies,[{...globalAutoFixture,enabled:true}]);
+  assert.equal(read.globalActiveStrategyId,'g1');
+  assert.equal(read.globalEnabled,true);
+  assert.equal(read.globalRevision,4);
+  assert.deepEqual(read.scope.global,
+    {enabled:true,activeStrategyId:'g1',name:'全局',type:'auto',version:4,revision:4});
+  assert.equal(read.effective.source,'global');
+  assert.equal(read.effective.strategyId,'g1');
+  assert.equal(read.effective.strategyVersion,4);
 });
-test('F-76: the snapshot projects the global layer and reports null when unset',async()=>{
+
+test('F-76: an empty, disabled or unreadable global record projects safe empty metadata',async()=>{
   const f=fixture();await apply(f.ctx);
   let read=await f.command({action:'read'});
-  assert.equal(read.scope.global,null,'no stored strategy means no global layer');
-  f.setGlobal({revision:4,default:null,globalStrategy:{...globalStrategyFixture,type:'auto',fixedProvider:'',fixedModel:'',strategyText:'规则',version:3}});
-  read=await f.command({action:'read'});
-  assert.deepEqual(read.scope.global,{enabled:true,name:'全局',type:'auto',version:3,revision:4});
+  assert.equal(read.globalStrategy,null);
+  assert.deepEqual(read.globalStrategies,[]);
+  assert.equal(read.globalActiveStrategyId,'');
+  assert.equal(read.globalEnabled,false);
+  assert.equal(read.globalRevision,0);
+  assert.deepEqual(read.scope.global,emptyGlobalMeta(0));
+  assert.equal(read.effective.source,'host');
   f.setGlobal({revision:5,default:null,globalStrategy:{...globalStrategyFixture,enabled:false}});
   read=await f.command({action:'read'});
-  assert.equal(read.scope.global.enabled,false,'a disabled layer still projects its state');
-  assert.equal(read.scope.global.revision,5);
-});
-test('F-76: an unreadable global strategy never breaks the snapshot read',async()=>{
-  const f=fixture();await apply(f.ctx);
+  assert.equal(read.globalStrategy.id,'g1','a disabled legacy strategy is still the selected entry');
+  assert.equal(read.globalStrategy.enabled,false);
+  assert.equal(read.globalEnabled,false);
+  assert.equal(read.globalActiveStrategyId,'g1');
+  assert.equal(read.scope.global.enabled,false);
+  assert.equal(read.effective.source,'host','a disabled legacy layer is not consumed');
+  assert.equal(f.contexts[0].text({agent:f.root}),'');
   f.setGlobal({revision:2,default:null,globalStrategy:{...globalStrategyFixture,type:'bogus'}});
-  const read=await f.command({action:'read'});
+  read=await f.command({action:'read'});
   assert.equal(read.kind,undefined,'the snapshot must still answer'+JSON.stringify(read));
-  assert.equal(read.scope.global,null,'an unreadable record reads as no global layer');
+  assert.equal(read.globalStrategy,null,'an unreadable legacy record reads as no global layer');
+  assert.deepEqual(read.globalStrategies,[]);
+  assert.equal(read.globalActiveStrategyId,'');
+  assert.equal(read.globalEnabled,false);
+  assert.deepEqual(read.scope.global,emptyGlobalMeta(2));
   assert.equal(read.scope.pluginOn,true,'the rest of the scope view is intact');
+  assert.equal(read.effective.source,'host');
   assert.equal(f.globalGet().revision,2,'reading never rewrites the record');
 });
 
-test('F-76: global.save stores the strategy, bumps the global revision and projects it in the snapshot',async()=>{
+test('F-76: setting the default migrates a legacy global record once and keeps its strategy',async()=>{
+  const f=fixture();await apply(f.ctx);
+  const {id}=await setupLibrary(f);
+  f.setGlobal(legacyGlobal(globalStrategyFixture,7));
+  const set=await f.command({action:'strategy.default',expectedRevision:3,expectedDefaultRevision:7,id});
+  assert.equal(set.kind,undefined,JSON.stringify(set));
+  const stored=f.globalGet();
+  assert.equal(Object.hasOwn(stored,'globalStrategy'),false,'the first write lands the new shape');
+  assert.equal(stored.revision,8);
+  assert.equal(stored.enabled,true);
+  assert.equal(stored.activeStrategyId,'g1');
+  assert.deepEqual(stored.strategies,[{...globalStrategyFixture,enabled:true}]);
+  assert.equal(stored.default.name,'S');
+  assert.equal(stored.default.sourceId,id);
+  assert.equal(set.defaultSetting.snapshot.name,'S');
+  assert.equal(set.globalStrategy.id,'g1');
+  assert.equal(set.globalEnabled,true);
+});
+
+test('F-76: clearing the default migrates a legacy record and preserves its strategy',async()=>{
+  const f=fixture();await apply(f.ctx);
+  f.setGlobal(legacyGlobal(globalStrategyFixture,3));
+  const cleared=await f.command({action:'default.clear',expectedDefaultRevision:3});
+  assert.equal(cleared.kind,undefined,JSON.stringify(cleared));
+  const stored=f.globalGet();
+  assert.deepEqual(stored,{revision:4,default:null,enabled:true,activeStrategyId:'g1',
+    strategies:[{...globalStrategyFixture,enabled:true}]});
+  assert.equal(Object.hasOwn(stored,'globalStrategy'),false);
+  assert.equal(cleared.defaultSetting.snapshot,null);
+  assert.equal(cleared.globalStrategy.id,'g1');
+  assert.equal(cleared.globalEnabled,true);
+});
+
+test('F-76: global.strategy.save creates and updates named strategies without selecting them',async()=>{
   const f=fixture();await apply(f.ctx);
   const empty=await f.command({action:'read'});
   assert.equal(empty.globalStrategy,null);
   assert.equal(empty.globalRevision,0);
-  const saved=await f.command({action:'global.save',expectedGlobalRevision:0,strategy:{...globalStrategyFixture}});
-  assert.equal(saved.kind,undefined,JSON.stringify(saved));
-  assert.deepEqual(f.globalGet(),{revision:1,default:null,globalStrategy:{...globalStrategyFixture,enabled:true}});
-  assert.deepEqual(saved.globalStrategy,{...globalStrategyFixture,enabled:true});
-  assert.equal(saved.globalRevision,1);
-  assert.deepEqual(saved.scope.global,{enabled:true,name:'全局',type:'fixed',version:2,revision:1});
-  // the resolution chain now consumes the stored global layer.
-  assert.equal(saved.effective.source,'global');
-  assert.equal(saved.effective.revision,1);
-  assert.equal(saved.effective.strategyId,'g1');
-  assert.equal(saved.effective.strategyName,'全局');
-  assert.equal(saved.policy.enabled,true);
-  assert.equal(saved.policy.mode,'fixed');
-  assert.equal(saved.management.active.strategyId,'g1');
-  assert.match(saved.preview,/全局说明/);
-  assert.match(f.contexts[0].text({agent:f.root}),/全局说明/);
+  const first=await f.command({action:'global.strategy.save',expectedGlobalRevision:0,
+    strategy:{...globalStrategyFixture}});
+  assert.equal(first.kind,undefined,JSON.stringify(first));
+  assert.deepEqual(f.globalGet(),{revision:1,default:null,enabled:false,activeStrategyId:'',
+    strategies:[{...globalStrategyFixture,enabled:true}]});
+  assert.equal(first.globalStrategy,null,'saving never auto-selects the strategy');
+  assert.equal(first.globalActiveStrategyId,'');
+  assert.equal(first.globalEnabled,false);
+  assert.equal(first.globalRevision,1);
+  assert.equal(first.globalStrategies.length,1);
+  assert.equal(first.effective.source,'host');
+  const second=await f.command({action:'global.strategy.save',expectedGlobalRevision:1,
+    strategy:{...globalSecondFixture}});
+  assert.equal(second.kind,undefined,JSON.stringify(second));
+  assert.equal(second.globalRevision,2);
+  assert.equal(second.globalActiveStrategyId,'');
+  assert.deepEqual(second.globalStrategies.map(row=>row.id),['g1','g2']);
+  const updated=await f.command({action:'global.strategy.save',expectedGlobalRevision:2,
+    strategy:{...globalStrategyFixture,name:'全局改名',strategyText:'改过的说明',version:3}});
+  assert.equal(updated.kind,undefined,JSON.stringify(updated));
+  assert.equal(updated.globalRevision,3);
+  assert.equal(updated.globalActiveStrategyId,'','an update never selects either');
+  assert.equal(updated.globalEnabled,false);
+  assert.deepEqual(updated.globalStrategies.map(row=>row.id),['g1','g2'],'upsert keeps the existing slot');
+  assert.equal(updated.globalStrategies[0].name,'全局改名');
+  assert.equal(updated.globalStrategies[0].version,3);
+  assert.deepEqual(updated.globalStrategies[1],{...globalSecondFixture,enabled:true});
+  assert.equal(updated.globalStrategy,null);
+  const stored=f.globalGet();
+  assert.equal(Object.hasOwn(stored,'globalStrategy'),false);
+  assert.deepEqual(stored.strategies,updated.globalStrategies);
+  assert.equal(stored.revision,3);
   // only the global record was written: no session or workspace record exists.
   assert.equal(f.table('policies').get('root'),undefined);
   assert.equal([...f.table('pools').entries()].length,0);
   assert.equal(f.table('projects').get(workspaceKey('w')),undefined);
 });
 
-test('F-76: global.save and global.clear reject a stale or invalid global revision without side effects',async()=>{
+test('F-76: global.strategy.save rejects invalid content without side effects',async()=>{
   const f=fixture();await apply(f.ctx);
-  f.setGlobal({revision:4,default:null,globalStrategy:{...globalStrategyFixture}});
-  const before=f.globalGet();
-  const staleSave=await f.command({action:'global.save',expectedGlobalRevision:3,strategy:{...globalStrategyFixture,name:'新名'}});
-  assert.equal(staleSave.kind,'error');
-  assert.match(staleSave.text,/全局策略版本冲突：已在其他位置更新，请刷新后重试/);
-  const staleClear=await f.command({action:'global.clear',expectedGlobalRevision:3});
-  assert.equal(staleClear.kind,'error');
-  assert.match(staleClear.text,/全局策略版本冲突：已在其他位置更新，请刷新后重试/);
-  for(const bad of [-1,1.5,'4',undefined]) {
-    const r=await f.command({action:'global.clear',expectedGlobalRevision:bad});
-    assert.equal(r.kind,'error',JSON.stringify(bad));
-    assert.match(r.text,/expectedGlobalRevision 无效/);
+  for(const strategy of [null,{...globalStrategyFixture,type:'inherit'},{...globalStrategyFixture,type:'bogus'}]){
+    const refused=await f.command({action:'global.strategy.save',expectedGlobalRevision:0,strategy});
+    assert.equal(refused.kind,'error',JSON.stringify(strategy));
+    assert.match(refused.text,/全局策略内容无效/);
   }
-  assert.deepEqual(f.globalGet(),before,'a refused write changes nothing');
+  assert.deepEqual(f.globalGet(),{revision:0,default:null},'refused saves leave the record unchanged');
+});
+
+test('F-76: saving the active strategy while enabled requires it to run',async()=>{
+  const f=fixture();await apply(f.ctx);
+  let r=await f.command({action:'global.strategy.save',expectedGlobalRevision:0,
+    strategy:{...globalStrategyFixture}});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  r=await f.command({action:'global.select',expectedGlobalRevision:1,id:'g1'});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  r=await f.command({action:'global.enable',expectedGlobalRevision:2,enabled:true});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.equal(r.globalEnabled,true);
+  assert.equal(r.effective.source,'global');
+  // A runnable active update succeeds while the Host still authorizes it.
+  const renamed={...globalStrategyFixture,name:'改名',strategyText:'改过的说明',version:3};
+  const updated=await f.command({action:'global.strategy.save',expectedGlobalRevision:3,strategy:renamed});
+  assert.equal(updated.kind,undefined,JSON.stringify(updated));
+  assert.equal(updated.globalRevision,4);
+  assert.equal(updated.globalStrategy.name,'改名');
+  assert.equal(updated.globalStrategy.version,3);
+  // The Host revokes the model the selected strategy needs.
+  f.setRoutes([b]);
+  const before=structuredClone(f.globalGet());
+  const denied=await f.command({action:'global.strategy.save',expectedGlobalRevision:4,
+    strategy:{...renamed,name:'再次改名',version:4}});
+  assert.equal(denied.kind,'error');
+  assert.match(denied.text,/全局策略引用的模型当前未被宿主授权或不满足固定目标，无法启用/);
+  assert.deepEqual(f.globalGet(),before,'a refused active update changes nothing');
+  // A strategy that is not selected is not gated by the enabled library.
+  const second=await f.command({action:'global.strategy.save',expectedGlobalRevision:4,
+    strategy:{...globalSecondFixture,models:[{provider:'p',model:'a'}],
+      fixedProvider:'p',fixedModel:'a'}});
+  assert.equal(second.kind,undefined,JSON.stringify(second));
+  assert.equal(second.globalRevision,5);
+  assert.deepEqual(second.globalStrategies.map(row=>row.id),['g1','g2']);
+  assert.equal(second.globalStrategies[0].name,'改名','the refused rename was not applied');
+});
+
+test('F-76: global.select picks an existing strategy, clears with an empty id and refuses unavailable ones',async()=>{
+  const f=fixture();await apply(f.ctx);
+  let r=await f.command({action:'global.strategy.save',expectedGlobalRevision:0,
+    strategy:{...globalStrategyFixture}});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  r=await f.command({action:'global.strategy.save',expectedGlobalRevision:1,
+    strategy:{...globalSecondFixture}});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  const missing=await f.command({action:'global.select',expectedGlobalRevision:2,id:'missing'});
+  assert.equal(missing.kind,'error');
+  assert.match(missing.text,/全局策略不存在/);
+  assert.equal(f.globalGet().revision,2,'a refused select changes nothing');
+  r=await f.command({action:'global.select',expectedGlobalRevision:2,id:'g2'});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.equal(r.globalRevision,3);
+  assert.equal(r.globalActiveStrategyId,'g2');
+  assert.equal(r.globalStrategy.id,'g2');
+  assert.equal(r.globalEnabled,false);
+  assert.equal(r.effective.source,'host','a selection alone does not enable the layer');
+  // While the library is disabled, an unavailable strategy may still be selected.
+  f.setRoutes([a]);
+  r=await f.command({action:'global.select',expectedGlobalRevision:3,id:'g2'});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.equal(r.globalRevision,4);
+  assert.equal(r.globalActiveStrategyId,'g2');
+  // Clearing the selection is allowed as long as the revision matches.
+  r=await f.command({action:'global.select',expectedGlobalRevision:4,id:''});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.equal(r.globalRevision,5);
+  assert.equal(r.globalActiveStrategyId,'');
+  assert.equal(r.globalStrategy,null);
+  assert.equal(r.globalEnabled,false);
+  r=await f.command({action:'global.select',expectedGlobalRevision:5,id:'g1'});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.equal(r.globalRevision,6);
+  assert.equal(r.globalActiveStrategyId,'g1');
+  r=await f.command({action:'global.enable',expectedGlobalRevision:6,enabled:true});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.equal(r.effective.source,'global');
+  assert.equal(r.globalRevision,7);
+  // g2 is no longer Host-authorized, so an enabled library refuses it.
+  const before=structuredClone(f.globalGet());
+  const unavailable=await f.command({action:'global.select',expectedGlobalRevision:7,id:'g2'});
+  assert.equal(unavailable.kind,'error');
+  assert.match(unavailable.text,/全局策略引用的模型当前未被宿主授权或不满足固定目标，无法启用/);
+  assert.deepEqual(f.globalGet(),before,'a refused select changes nothing');
+  // g1 is runnable, so re-selecting it is allowed.
+  r=await f.command({action:'global.select',expectedGlobalRevision:7,id:'g1'});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.equal(r.globalRevision,8);
+  assert.equal(r.globalActiveStrategyId,'g1');
+  assert.equal(r.effective.source,'global');
+  // Clearing the selection while enabled falls back to the Host.
+  r=await f.command({action:'global.select',expectedGlobalRevision:8,id:''});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.equal(r.globalRevision,9);
+  assert.equal(r.globalActiveStrategyId,'');
+  assert.equal(r.globalStrategy,null);
+  assert.equal(r.globalEnabled,true,'clearing the selection keeps the library switch');
+  assert.equal(r.effective.source,'host');
+  const noSelection=await f.command({action:'global.select',expectedGlobalRevision:9,id:'g2'});
+  assert.equal(noSelection.kind,'error');
+  assert.match(noSelection.text,/全局策略引用的模型当前未被宿主授权或不满足固定目标，无法启用/);
+  r=await f.command({action:'global.select',expectedGlobalRevision:9,id:'g1'});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.equal(r.effective.source,'global');
+  // Restoring the Host authorization makes g2 selectable again.
+  f.setRoutes([a,b]);
+  r=await f.command({action:'global.select',expectedGlobalRevision:10,id:'g2'});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.equal(r.globalRevision,11);
+  assert.equal(r.globalActiveStrategyId,'g2');
+  assert.equal(r.globalStrategy.id,'g2');
+  assert.equal(r.effective.source,'global');
+});
+
+test('F-76: global.enable requires a runnable active strategy and turns the layer on and off',async()=>{
+  const f=fixture();await apply(f.ctx);
+  let r=await f.command({action:'global.enable',expectedGlobalRevision:0,enabled:true});
+  assert.equal(r.kind,'error');
+  assert.match(r.text,/请先选择一条可运行的全局策略/);
+  assert.deepEqual(f.globalGet(),{revision:0,default:null},'no active strategy: refused enable writes nothing');
+  // Turning the switch off is allowed even without a selected strategy.
+  r=await f.command({action:'global.enable',expectedGlobalRevision:0,enabled:false});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.deepEqual(f.globalGet(),{revision:1,default:null,enabled:false,activeStrategyId:'',strategies:[]});
+  assert.equal(r.globalEnabled,false);
+  assert.equal(r.effective.source,'host');
+  for(const enabled of ['true',1,null,undefined]){
+    const bad=await f.command({action:'global.enable',expectedGlobalRevision:1,enabled});
+    assert.equal(bad.kind,'error',JSON.stringify(enabled));
+    assert.match(bad.text,/enabled 必须是布尔值/);
+  }
+  assert.equal(f.globalGet().revision,1,'refused toggles change nothing');
+  // Saving and selecting are allowed while the library is off and g1 is unauthorized.
+  f.setRoutes([b]);
+  r=await f.command({action:'global.strategy.save',expectedGlobalRevision:1,
+    strategy:{...globalStrategyFixture}});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  r=await f.command({action:'global.select',expectedGlobalRevision:2,id:'g1'});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  const before=structuredClone(f.globalGet());
+  const denied=await f.command({action:'global.enable',expectedGlobalRevision:3,enabled:true});
+  assert.equal(denied.kind,'error');
+  assert.match(denied.text,/请先选择一条可运行的全局策略/);
+  assert.deepEqual(f.globalGet(),before,'enabling an unrunnable selection changes nothing');
+  // Once the Host authorizes the target, enabling turns the layer on.
+  f.setRoutes([a,b]);
+  r=await f.command({action:'global.enable',expectedGlobalRevision:3,enabled:true});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.equal(r.globalEnabled,true);
+  assert.equal(r.globalActiveStrategyId,'g1');
+  assert.equal(r.globalRevision,4);
+  assert.equal(f.globalGet().enabled,true);
+  assert.equal(r.effective.source,'global');
+  assert.equal(r.effective.revision,4);
+  assert.equal(r.effective.strategyId,'g1');
+  assert.equal(r.effective.strategyName,'全局');
+  assert.equal(r.policy.enabled,true);
+  assert.equal(r.policy.mode,'fixed');
+  assert.equal(r.management.active.strategyId,'g1');
+  assert.match(r.preview,/全局说明/);
+  assert.match(f.contexts[0].text({agent:f.root}),/全局说明/);
+  // Turning it off keeps the selected strategy and falls back to the Host.
+  r=await f.command({action:'global.enable',expectedGlobalRevision:4,enabled:false});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.equal(r.globalEnabled,false);
+  assert.equal(r.globalActiveStrategyId,'g1');
+  assert.equal(r.globalStrategy.id,'g1');
+  assert.equal(r.globalRevision,5);
+  assert.equal(r.effective.source,'host');
+  assert.equal(r.policy.enabled,false);
+  assert.equal(f.contexts[0].text({agent:f.root}),'');
+});
+
+test('F-76: global.strategy.delete removes one strategy and clears the selection when it was active',async()=>{
+  const f=fixture();await apply(f.ctx);
+  let r=await f.command({action:'global.strategy.save',expectedGlobalRevision:0,
+    strategy:{...globalStrategyFixture}});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  r=await f.command({action:'global.strategy.save',expectedGlobalRevision:1,
+    strategy:{...globalSecondFixture}});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  r=await f.command({action:'global.select',expectedGlobalRevision:2,id:'g1'});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  const missing=await f.command({action:'global.strategy.delete',expectedGlobalRevision:3,id:'missing'});
+  assert.equal(missing.kind,'error');
+  assert.match(missing.text,/全局策略不存在/);
+  assert.equal(f.globalGet().revision,3,'a refused delete changes nothing');
+  r=await f.command({action:'global.strategy.delete',expectedGlobalRevision:3,id:'g2'});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.equal(r.globalRevision,4);
+  assert.deepEqual(r.globalStrategies.map(row=>row.id),['g1']);
+  assert.equal(r.globalActiveStrategyId,'g1','deleting another entry keeps the selection');
+  assert.equal(r.globalStrategy.id,'g1');
+  assert.equal(r.effective.source,'host','the disabled library still falls back to the Host');
+  // Deleting the selected entry clears the selection but keeps the switch.
+  r=await f.command({action:'global.enable',expectedGlobalRevision:4,enabled:true});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.equal(r.effective.source,'global');
+  r=await f.command({action:'global.strategy.delete',expectedGlobalRevision:5,id:'g1'});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.equal(r.globalRevision,6);
+  assert.deepEqual(r.globalStrategies,[]);
+  assert.equal(r.globalActiveStrategyId,'');
+  assert.equal(r.globalStrategy,null);
+  assert.equal(r.globalEnabled,true,'the library switch itself is not rewritten');
+  assert.equal(r.effective.source,'host','no selected strategy falls back to the Host');
+  assert.deepEqual(f.globalGet(),{revision:6,default:null,enabled:true,activeStrategyId:'',strategies:[]});
+  const again=await f.command({action:'global.strategy.delete',expectedGlobalRevision:6,id:'g1'});
+  assert.equal(again.kind,'error');
+  assert.match(again.text,/全局策略不存在/);
+});
+
+test('F-76: global writes reject a stale or invalid revision without side effects',async()=>{
+  const f=fixture();await apply(f.ctx);
+  f.setGlobal({revision:4,default:null,enabled:true,activeStrategyId:'g1',
+    strategies:[{...globalStrategyFixture,enabled:true},{...globalSecondFixture,enabled:true}]});
+  const before=structuredClone(f.globalGet());
+  const stale=[
+    {action:'global.strategy.save',expectedGlobalRevision:3,
+      strategy:{...globalStrategyFixture,name:'新名',version:3}},
+    {action:'global.strategy.delete',expectedGlobalRevision:3,id:'g1'},
+    {action:'global.select',expectedGlobalRevision:3,id:'g2'},
+    {action:'global.enable',expectedGlobalRevision:3,enabled:false},
+  ];
+  for(const request of stale){
+    const refused=await f.command(request);
+    assert.equal(refused.kind,'error',JSON.stringify(request));
+    assert.match(refused.text,/全局策略版本冲突：已在其他位置更新，请刷新后重试/);
+    assert.deepEqual(f.globalGet(),before,`${request.action} stale write must not change the record`);
+  }
+  for(const action of ['global.strategy.save','global.strategy.delete','global.select','global.enable']){
+    for(const bad of [-1,1.5,'4',undefined]){
+      const fields=action==='global.strategy.save'?{strategy:{...globalStrategyFixture}}
+        : action==='global.enable'?{enabled:false}:{id:'g1'};
+      const refused=await f.command({action,expectedGlobalRevision:bad,...fields});
+      assert.equal(refused.kind,'error',`${action} ${JSON.stringify(bad)}`);
+      assert.match(refused.text,/expectedGlobalRevision 无效/);
+    }
+  }
+  assert.deepEqual(f.globalGet(),before,'refused writes leave the record unchanged');
   assert.equal(f.table('policies').get('root'),undefined);
 });
 
-test('F-76: global.save refuses an enabled strategy the Host does not authorize, but stores a disabled one',async()=>{
-  const f=fixture();await apply(f.ctx);
-  f.setRoutes([b]);
-  const denied=await f.command({action:'global.save',expectedGlobalRevision:0,strategy:{...globalStrategyFixture}});
-  assert.equal(denied.kind,'error');
-  assert.match(denied.text,/全局策略引用的模型当前未被宿主授权或不满足固定目标，无法启用/);
-  assert.deepEqual(f.globalGet(),{revision:0,default:null},'a refused save leaves the record unchanged');
-  const disabled=await f.command({action:'global.save',expectedGlobalRevision:0,strategy:{...globalStrategyFixture,enabled:false}});
-  assert.equal(disabled.kind,undefined,JSON.stringify(disabled));
-  assert.equal(f.globalGet().globalStrategy.enabled,false);
-  assert.equal(disabled.globalStrategy.enabled,false);
-  assert.equal(disabled.globalRevision,1);
-  assert.equal(disabled.effective.source,'host','a disabled global layer is not consumed');
-  assert.equal(disabled.policy.enabled,false);
-  // a fixed target outside the chosen models is rejected by the strategy reader.
-  const malformed=await f.command({action:'global.save',expectedGlobalRevision:1,strategy:{...globalStrategyFixture,type:'inherit'}});
-  assert.equal(malformed.kind,'error');
-  assert.match(malformed.text,/跟随类型/);
-  assert.equal(f.globalGet().revision,1);
-});
-
-test('F-76: global.clear removes only the global strategy and keeps the new-session default',async()=>{
+test('F-76: global library writes keep the new-session default and never touch session records',async()=>{
   const f=fixture();await apply(f.ctx);
   const {id}=await setupLibrary(f);
-  const enabled=await f.command({action:'strategy.enable',expectedRevision:3,id});
-  assert.equal(enabled.kind,undefined,JSON.stringify(enabled));
-  const set=await f.command({action:'strategy.default',expectedRevision:enabled.revision,expectedDefaultRevision:0,id});
-  assert.equal(set.kind,undefined,JSON.stringify(set));
-  const stored=f.globalGet();
-  f.setGlobal({...stored,revision:stored.revision+1,globalStrategy:{...globalStrategyFixture}});
-  // the session layer is active, so the global layer must not steal the decision.
-  const read=await f.command({action:'read'});
-  assert.equal(read.effective.source,'session','the session strategy still wins over global');
-  assert.equal(read.globalStrategy.id,'g1');
-  assert.equal(read.globalRevision,stored.revision+1);
+  let r=await f.command({action:'strategy.enable',expectedRevision:3,id});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  r=await f.command({action:'strategy.default',expectedRevision:r.revision,expectedDefaultRevision:0,id});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  const defaultBefore=structuredClone(f.globalGet().default);
   const sessionBefore=structuredClone(f.table('policies').get('root'));
-  const record=f.globalGet();
-  const cleared=await f.command({action:'global.clear',expectedGlobalRevision:record.revision});
-  assert.equal(cleared.kind,undefined,JSON.stringify(cleared));
-  const after=f.globalGet();
-  assert.equal(after.globalStrategy,null);
-  assert.deepEqual(after.default,record.default,'the new-session default survives the clear');
-  assert.equal(after.revision,record.revision+1);
-  assert.equal(cleared.globalStrategy,null);
-  assert.equal(cleared.globalRevision,record.revision+1);
-  assert.equal(cleared.scope.global,null);
-  assert.equal(cleared.defaultSetting.snapshot.name,'S');
-  assert.equal(cleared.effective.source,'session','the session layer keeps deciding');
-  assert.deepEqual(f.table('policies').get('root'),sessionBefore,'the session record is untouched');
+  assert.equal(f.globalGet().revision,1);
+  let expected=1;
+  r=await f.command({action:'global.strategy.save',expectedGlobalRevision:expected++,
+    strategy:{...globalStrategyFixture}});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.deepEqual(f.globalGet().default,defaultBefore);
+  assert.equal(r.defaultSetting.snapshot.name,'S');
+  r=await f.command({action:'global.select',expectedGlobalRevision:expected++,id:'g1'});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.deepEqual(f.globalGet().default,defaultBefore);
+  assert.equal(r.defaultSetting.snapshot.name,'S');
+  r=await f.command({action:'global.enable',expectedGlobalRevision:expected++,enabled:true});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.deepEqual(f.globalGet().default,defaultBefore);
+  assert.equal(r.defaultSetting.snapshot.name,'S');
+  r=await f.command({action:'global.strategy.save',expectedGlobalRevision:expected++,
+    strategy:{...globalStrategyFixture,name:'全局改名',version:3}});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.deepEqual(f.globalGet().default,defaultBefore);
+  assert.equal(r.defaultSetting.snapshot.name,'S');
+  r=await f.command({action:'global.strategy.delete',expectedGlobalRevision:expected++,id:'g1'});
+  assert.equal(r.kind,undefined,JSON.stringify(r));
+  assert.equal(f.globalGet().revision,expected,'every global write bumps the revision once');
+  assert.deepEqual(f.globalGet().default,defaultBefore,'the default survives every global library write');
+  assert.equal(r.defaultSetting.snapshot.name,'S');
+  assert.deepEqual(f.table('policies').get('root'),sessionBefore,'global writes never touch the session record');
 });
 
-test('F-76: the global layer resolves only after the session layer and builds its snapshot from Host authorization',async()=>{
+test('F-76: an enabled global library with a runnable selected strategy resolves as the global layer',async()=>{
   const f=fixture();await apply(f.ctx);
-  f.setGlobal({revision:3,default:null,globalStrategy:{...globalStrategyFixture,type:'auto',fixedProvider:'',fixedModel:'',models:[a,b],strategyText:'按任务选',version:4}});
+  f.setGlobal({revision:3,default:null,enabled:true,activeStrategyId:'g1',
+    strategies:[{...globalAutoFixture,enabled:true}]});
   let read=await f.command({action:'read'});
+  assert.equal(read.kind,undefined,JSON.stringify(read));
   assert.equal(read.effective.source,'global');
   assert.equal(read.effective.revision,3);
   assert.equal(read.effective.strategyVersion,4);
   assert.equal(read.effective.strategyType,'auto');
+  assert.equal(read.effective.strategyId,'g1');
+  assert.equal(read.effective.strategyName,'全局');
+  assert.equal(read.policy.enabled,true);
   assert.equal(read.policy.mode,'auto');
   assert.deepEqual(read.policy.models.map(row=>row.model),['a','b']);
   assert.equal(read.management.active.strategyId,'g1');
@@ -1604,7 +1880,9 @@ test('F-76: the global layer resolves only after the session layer and builds it
   assert.equal(read.management.active.snapshot.type,'auto');
   assert.equal(read.globalStrategy.strategyText,'按任务选');
   assert.equal(read.globalStrategy.enabled,true);
-  // the session's own active strategy wins once it is enabled.
+  assert.match(read.preview,/按任务选/);
+  assert.match(f.contexts[0].text({agent:f.root}),/按任务选/);
+  // The session's own active strategy still wins over the global layer.
   const saved=await f.command({action:'save',expectedRevision:0,policy:f.p});
   assert.equal(saved.kind,undefined,JSON.stringify(saved));
   assert.equal(saved.effective.source,'session');
@@ -1612,39 +1890,49 @@ test('F-76: the global layer resolves only after the session layer and builds it
   assert.equal(saved.globalStrategy.id,'g1','the global strategy is still projected');
 });
 
-test('F-76: a disabled, unauthorized or unreadable global layer falls back to the Host silently',async()=>{
+test('F-76: disabled, unselected or revoked global libraries fall back to the Host silently',async()=>{
   const f=fixture();await apply(f.ctx);
-  f.setGlobal({revision:2,default:null,globalStrategy:{...globalStrategyFixture,enabled:false}});
+  const write=patch=>f.setGlobal({revision:5,default:null,enabled:true,activeStrategyId:'g1',
+    strategies:[{...globalStrategyFixture,enabled:true}],...patch});
+  write({revision:2,activeStrategyId:''});
   let read=await f.command({action:'read'});
-  assert.equal(read.effective.source,'host');
+  assert.equal(read.effective.source,'host','enabled but no selected strategy');
   assert.equal(read.policy.enabled,false);
-  assert.equal(read.globalStrategy.enabled,false);
-  assert.equal(read.globalRevision,2);
-  assert.equal(f.contexts[0].text({agent:f.root}),'');
-  // the Host revokes the model the enabled global strategy needs.
+  assert.equal(read.globalEnabled,true);
+  assert.equal(read.globalActiveStrategyId,'');
+  assert.equal(read.globalStrategy,null);
+  write({revision:3,enabled:false});
+  read=await f.command({action:'read'});
+  assert.equal(read.effective.source,'host','selected but the library is disabled');
+  assert.equal(read.globalEnabled,false);
+  assert.equal(read.globalStrategy.id,'g1','the selection is still projected');
+  write({revision:4});
+  read=await f.command({action:'read'});
+  assert.equal(read.effective.source,'global');
+  // The Host revokes the model the enabled global strategy needs.
   f.setRoutes([b]);
-  f.setGlobal({revision:3,default:null,globalStrategy:{...globalStrategyFixture}});
   read=await f.command({action:'read'});
   assert.equal(read.effective.source,'host');
   assert.equal(read.policy.enabled,false);
-  assert.equal(read.globalStrategy.id,'g1');
-  assert.equal(read.globalRevision,3);
-  // stored data written by another build is unreadable here: still no throw.
+  assert.equal(read.globalStrategy.id,'g1','a revoke does not rewrite the stored selection');
+  assert.equal(read.globalRevision,4);
+  assert.equal(f.contexts[0].text({agent:f.root}),'');
+  // An active id that names no stored strategy is no layer either.
   f.setRoutes([a,b]);
-  f.setGlobal({revision:4,default:null,globalStrategy:{...globalStrategyFixture,type:'bogus'}});
+  write({revision:6,activeStrategyId:'ghost'});
   read=await f.command({action:'read'});
-  assert.equal(read.kind,undefined,JSON.stringify(read));
   assert.equal(read.effective.source,'host');
   assert.equal(read.globalStrategy,null);
-  assert.equal(read.globalRevision,4);
-  assert.equal(read.scope.global,null);
+  assert.equal(read.globalActiveStrategyId,'ghost');
+  assert.equal(read.globalEnabled,true);
 });
 
 test('F-76: inside a workspace the global layer sits between the project pointer and the Host',async()=>{
   const f=fixture();
   f.setSessionCwd(process.cwd());
   f.setWorkspaces([{id:'w',path:process.cwd(),title:'demo'}]);
-  f.setGlobal({revision:6,default:null,globalStrategy:{...globalStrategyFixture}});
+  f.setGlobal({revision:6,default:null,enabled:true,activeStrategyId:'g1',
+    strategies:[{...globalStrategyFixture,enabled:true}]});
   await apply(f.ctx);
   let read=await f.command({action:'read'});
   assert.equal(read.effective.source,'global');
@@ -1655,20 +1943,25 @@ test('F-76: inside a workspace the global layer sits between the project pointer
   assert.equal(read.management.strategies.length,0);
   assert.equal(read.management.pool.length,0);
   // a usable project strategy takes the decision back from the global layer.
-  const pool=await f.command({action:'pool.save',expectedRevision:0,expectedPoolRevision:0,pool:[a,b].map(route=>({...route,purpose:'',note:''}))});
+  const pool=await f.command({action:'pool.save',expectedRevision:0,expectedPoolRevision:0,
+    pool:[a,b].map(route=>({...route,purpose:'',note:''}))});
   assert.equal(pool.kind,undefined,JSON.stringify(pool));
-  const saved=await f.command({action:'strategy.save',expectedRevision:pool.revision,strategy:{name:'项目',type:'auto',models:[a,b],strategyText:''}});
+  const saved=await f.command({action:'strategy.save',expectedRevision:pool.revision,
+    strategy:{name:'项目',type:'auto',models:[a,b],strategyText:''}});
   assert.equal(saved.kind,undefined,JSON.stringify(saved));
   const projectId=saved.management.strategies[0].id;
-  const picked=await f.command({action:'scope.pick',scope:'project',expectedRevision:saved.scope.libraryRevision,id:projectId});
+  const picked=await f.command({action:'scope.pick',scope:'project',expectedRevision:saved.scope.libraryRevision,
+    id:projectId});
   assert.equal(picked.kind,undefined,JSON.stringify(picked));
   assert.equal(picked.effective.source,'project');
   assert.equal(picked.effective.strategyId,projectId);
 });
 
-test('F-76: the plugin switch off keeps the Host decision even when a global strategy is stored',async()=>{
+test('F-76: the plugin switch off keeps the Host decision even when a global library is stored',async()=>{
   const f=fixture();await apply(f.ctx);
-  f.setGlobal({revision:5,default:null,globalStrategy:{...globalStrategyFixture}});
+  f.setGlobal({revision:5,default:null,enabled:true,activeStrategyId:'g1',
+    strategies:[{...globalStrategyFixture,enabled:true}]});
+  const before=structuredClone(f.globalGet());
   const on=await f.command({action:'read'});
   assert.equal(on.effective.source,'global');
   const off=await f.command({action:'plugin.toggle',expectedRevision:0,pluginOn:false});
@@ -1676,11 +1969,12 @@ test('F-76: the plugin switch off keeps the Host decision even when a global str
   assert.equal(off.effective.source,'off');
   assert.equal(off.policy.enabled,false);
   assert.equal(off.globalStrategy.id,'g1','the global strategy is still projected');
+  assert.equal(off.globalStrategies.length,1);
+  assert.equal(off.globalEnabled,true);
   assert.equal(off.globalRevision,5);
   assert.equal(f.contexts[0].text({agent:f.root}),'');
   assert.equal(f.table('policies').get('root').pluginOn,false);
-  assert.equal(f.globalGet().revision,5,'the off switch writes no global record');
-  assert.equal(f.globalGet().globalStrategy.id,'g1');
+  assert.deepEqual(f.globalGet(),before,'the off switch writes no global record');
 });
 
 test('session revision CAS rejects stale library writes',async()=>{const f=fixture();await apply(f.ctx);const {id}=await setupLibrary(f);const stale=await f.command({action:'strategy.enable',expectedRevision:1,id});assert.equal(stale.kind,'error');assert.match(stale.text,/版本冲突/);assert.equal((await f.command({action:'read'})).revision,3);});
@@ -2686,9 +2980,14 @@ test('PR #4: every declared command action accepts its own fields and rejects th
     'plugin.toggle':[{pluginOn:false},1],
     'strategy.default':[{expectedDefaultRevision:0,id:'missing'},missing],
     'default.clear':[{expectedDefaultRevision:0},0],
-    'global.save':[{expectedGlobalRevision:0,strategy:{id:'g1',name:'全局',type:'fixed',models:[a],fixedProvider:'p',fixedModel:'a',strategyText:'',version:1}},0],
-    'global.clear':[{expectedGlobalRevision:0},0],
+    'global.strategy.save':[{expectedGlobalRevision:0,
+      strategy:{id:'g1',name:'全局',type:'fixed',models:[a],fixedProvider:'p',fixedModel:'a',
+        strategyText:'',version:1}},0],
+    'global.strategy.delete':[{expectedGlobalRevision:0,id:'missing'},/全局策略不存在/],
+    'global.select':[{expectedGlobalRevision:0,id:''},0],
+    'global.enable':[{expectedGlobalRevision:0,enabled:false},0],
   };
+  const globalActions=new Set(['global.strategy.save','global.strategy.delete','global.select','global.enable']);
 
   // Keep the cases exhaustive without adding an export to the Host's public entry point.
   const source=readFileSync(new URL('../index.js',import.meta.url),'utf8');
@@ -2705,7 +3004,7 @@ test('PR #4: every declared command action accepts its own fields and rejects th
   assert.match(unknown.text,/未知 action/);
   for(const [action,[fields,expected]] of Object.entries(cases)) {
     const sample=fixture();await apply(sample.ctx);
-    const request={action,...(action==='read'?{}:{expectedRevision:0}),...fields};
+    const request={action,...(action==='read'||globalActions.has(action)?{}:{expectedRevision:0}),...fields};
     if(action==='save') request.policy=sample.p;
     const rejected=await sample.command({...request,notAField:1});
     assert.equal(rejected.kind,'error',action);

@@ -111,7 +111,8 @@ window.__ModuleLoader__.load({
         + 'this switch off leaves only the session and project layers.',
       globalEnableFirstHint: 'Configure a global strategy first, then turn this on.',
       globalStatusTitle: 'Global strategy status', globalUnconfigured: 'Not configured',
-      globalConfigure: 'Configure', globalStopHint: 'Clear the global strategy configuration.',
+      globalLibraryTitle: 'Global strategy library',
+      globalConfigure: 'Configure', globalStopHint: 'Stop using the selected global strategy; the library is kept.',
       globalCandidateTitle: 'Candidate models',
       globalCandidateIntro: 'Directly references the Host-allowed model pool; there is no separate candidate list.',
       globalCandidateOff: 'The global layer is off; candidates do not take part in resolution.',
@@ -126,7 +127,7 @@ window.__ModuleLoader__.load({
       globalNoCandidates: 'No Host-authorized model is available right now.',
       globalRoutingLabel: 'Fallback model', globalRoutingUnset: 'Not set',
       globalRoutingHint: 'Used when no candidate fits; leave it unset for no fallback.',
-      globalCancel: 'Cancel', globalSaved: 'Global strategy saved.', globalCleared: 'Global strategy cleared.',
+      globalCancel: 'Cancel', globalSaved: 'Global strategy saved.',
       globalToggledOn: 'Global fallback enabled.',
       globalToggledOff: 'Global fallback disabled; the configuration is kept.',
       globalNeedSession: 'Open any session to load and edit the global strategy here.',
@@ -229,7 +230,8 @@ window.__ModuleLoader__.load({
       globalEnableHint: '控制这一层是否参与兜底。它与插件的「本会话开关」是两个维度：那个开关关闭＝完全交给宿主，这个开关关闭＝只剩会话与项目两层。',
       globalEnableFirstHint: '请先配置全局策略，再开启全局兜底。',
       globalStatusTitle: '全局策略生效状态', globalUnconfigured: '未配置',
-      globalConfigure: '配置', globalStopHint: '清除全局策略配置。',
+      globalLibraryTitle: '全局策略库',
+      globalConfigure: '配置', globalStopHint: '停用当前选用的全局策略，策略库保留。',
       globalCandidateTitle: '候选模型',
       globalCandidateIntro: '直接引用宿主放行的模型池，不另设候选列表。',
       globalCandidateOff: '全局层已停用，候选不参与判定。',
@@ -241,7 +243,7 @@ window.__ModuleLoader__.load({
       globalStaleModel: '不在宿主放行清单内',
       globalNoCandidates: '当前没有宿主放行的候选模型。',
       globalRoutingLabel: '兜底模型', globalRoutingUnset: '不设置', globalRoutingHint: '选不出候选时用它；留空表示不兜底。',
-      globalCancel: '取消', globalSaved: '全局策略已保存。', globalCleared: '全局策略已清除。',
+      globalCancel: '取消', globalSaved: '全局策略已保存。',
       globalToggledOn: '已启用全局兜底。', globalToggledOff: '已关闭全局兜底，配置保留。',
       globalNeedSession: '请先打开任意会话，再在这里读取和编辑全局策略。',
       resultGlobal: '全局策略',
@@ -591,21 +593,32 @@ window.__ModuleLoader__.load({
       // F-76: the global strategy and its revision are additive; older Hosts
       // omit both and stay readable. A present value must be fully typed.
       if (snap.globalRevision !== undefined && !whole(snap.globalRevision)) throw new Error('bad-snapshot');
-      if (snap.globalStrategy !== undefined && snap.globalStrategy !== null) {
-        const global = snap.globalStrategy;
-        const validRoute = (route) => Boolean(route) && typeof route === 'object' && !Array.isArray(route)
-          && typeof route.provider === 'string' && typeof route.model === 'string';
-        if (typeof global !== 'object' || Array.isArray(global)
-          || typeof global.id !== 'string' || typeof global.name !== 'string'
-          || !['fixed', 'auto'].includes(global.type)
-          || !Array.isArray(global.models) || !global.models.every(validRoute)
-          || typeof global.fixedProvider !== 'string' || typeof global.fixedModel !== 'string'
-          || typeof global.strategyText !== 'string'
-          || (global.routingDefault !== undefined && global.routingDefault !== null
-            && !validRoute(global.routingDefault))
-          || !Number.isSafeInteger(global.version) || typeof global.enabled !== 'boolean') {
-          throw new Error('bad-snapshot');
-        }
+      const validGlobalRoute = (route) => Boolean(route) && typeof route === 'object' && !Array.isArray(route)
+        && typeof route.provider === 'string' && typeof route.model === 'string';
+      const validGlobalStrategy = (global) => Boolean(global) && typeof global === 'object' && !Array.isArray(global)
+        && typeof global.id === 'string' && typeof global.name === 'string'
+        && ['fixed', 'auto'].includes(global.type)
+        && Array.isArray(global.models) && global.models.every(validGlobalRoute)
+        && typeof global.fixedProvider === 'string' && typeof global.fixedModel === 'string'
+        && typeof global.strategyText === 'string'
+        && (global.routingDefault === undefined || global.routingDefault === null
+          || validGlobalRoute(global.routingDefault))
+        && Number.isSafeInteger(global.version) && typeof global.enabled === 'boolean';
+      if (snap.globalStrategy !== undefined && snap.globalStrategy !== null
+        && !validGlobalStrategy(snap.globalStrategy)) {
+        throw new Error('bad-snapshot');
+      }
+      // F-76: the named global library and its selection travel beside the
+      // selected strategy. Older Hosts omit them and stay readable.
+      if (snap.globalStrategies !== undefined
+        && (!Array.isArray(snap.globalStrategies) || !snap.globalStrategies.every(validGlobalStrategy))) {
+        throw new Error('bad-snapshot');
+      }
+      if (snap.globalActiveStrategyId !== undefined && typeof snap.globalActiveStrategyId !== 'string') {
+        throw new Error('bad-snapshot');
+      }
+      if (snap.globalEnabled !== undefined && typeof snap.globalEnabled !== 'boolean') {
+        throw new Error('bad-snapshot');
       }
       // F-66: the scope view carries the switch, the two record revisions and
       // the two pointers. Every field stays optional so older Hosts remain readable.
@@ -1861,25 +1874,44 @@ window.__ModuleLoader__.load({
           const routingDefault = type === 'auto' && strategy && strategy.routingDefault
             ? keyOf(strategy.routingDefault) : '';
           return {
+            id: strategy && typeof strategy.id === 'string' ? strategy.id : '',
+            version: strategy && Number.isSafeInteger(strategy.version) && strategy.version > 0 ? strategy.version : 1,
             name: strategy && strategy.name ? strategy.name : t('globalNamePrefix') + '1',
             type, models, fixedRoute, routingDefault,
             strategyText: strategy && strategy.strategyText ? strategy.strategyText : '',
             dirty: false,
           };
         }
-        // The switch keeps the stored strategy and only flips `enabled`; the
-        // payload names the known fields so no snapshot-only marker travels back.
-        function globalStrategyBody(strategy, patch) {
-          const body = {
-            id: strategy.id, name: strategy.name, type: strategy.type,
-            models: (strategy.models || []).map((route) => ({ provider: route.provider, model: route.model })),
-            fixedProvider: strategy.fixedProvider || '', fixedModel: strategy.fixedModel || '',
-            strategyText: strategy.strategyText || '', version: strategy.version, enabled: strategy.enabled !== false,
-          };
-          if (strategy.routingDefault) {
-            body.routingDefault = { provider: strategy.routingDefault.provider, model: strategy.routingDefault.model };
+        // F-76: the named global library and the selected entry. The list is
+        // additive; older snapshots fall back to the single stored strategy.
+        function globalStrategiesOf(snap) {
+          if (Array.isArray(snap.globalStrategies)) return snap.globalStrategies;
+          return snap.globalStrategy ? [snap.globalStrategy] : [];
+        }
+        function globalSelectedIdOf(snap) {
+          if (typeof snap.globalActiveStrategyId === 'string') return snap.globalActiveStrategyId;
+          return snap.globalStrategy && typeof snap.globalStrategy.id === 'string' ? snap.globalStrategy.id : '';
+        }
+        function globalEnabledOf(snap) {
+          if (typeof snap.globalEnabled === 'boolean') return snap.globalEnabled;
+          return Boolean(snap.globalStrategy && snap.globalStrategy.enabled !== false);
+        }
+        // The Host checks a selected global strategy against its authorized
+        // routes before enabling it. Mirror that check from the candidate rows
+        // so the switch stays off until a runnable entry is selected.
+        function globalStrategyUsable(snap, strategy) {
+          if (!strategy || !['fixed', 'auto'].includes(strategy.type)) return false;
+          const authorized = new Set((snap.candidates || [])
+            .filter((row) => row && row.authorized === true).map(keyOf));
+          const models = strategy.models || [];
+          if (strategy.type === 'fixed') {
+            const target = strategy.fixedProvider && strategy.fixedModel
+              ? { provider: strategy.fixedProvider, model: strategy.fixedModel }
+              : models.length === 1 ? models[0] : null;
+            return Boolean(target) && authorized.has(keyOf(target))
+              && models.some((route) => sameRoute(route, target));
           }
-          return { ...body, ...patch };
+          return models.some((route) => route && authorized.has(keyOf(route)));
         }
         function validateGlobalDraft(draft, t) {
           const errors = {};
@@ -1903,7 +1935,7 @@ window.__ModuleLoader__.load({
         // so the user can replace it; the Host still rejects it on save.
         function GlobalStrategyEditor(props) {
           const {
-            t, draft, errors, editable, choices, idFor, onField, onType, onChoose, onSave, onCancel, busy,
+            t, draft, errors, editable, choices, idFor, onField, onType, onChoose, onSave, onCancel, onDelete, busy,
           } = props;
           return h('section', { 'aria-label': t('globalEditorTitle') },
             h('h2', { className: 'lezsp-detail-title', tabIndex: -1 }, t('globalEditorTitle')),
@@ -1977,6 +2009,10 @@ window.__ModuleLoader__.load({
                 ? h('div', { className: 'lezsp-banner err', role: 'alert' }, t('formError')) : null,
               h('div', { className: 'lezsp-form-actions' },
                 h('button', { type: 'submit', className: 'lezsp-primary', disabled: !editable }, t('saveStrategy')),
+                draft.id ? h('button', {
+                  type: 'button', onClick: onDelete, disabled: !editable,
+                  'aria-label': fmt(t('deleteLabel'), { name: draft.name }),
+                }, t('delete')) : null,
                 h('button', { type: 'button', onClick: onCancel, disabled: busy }, t('globalCancel')))));
         }
         function GlobalPolicyPage(props) {
@@ -1986,7 +2022,7 @@ window.__ModuleLoader__.load({
           const sessionId = selectedSessionId || props.sessionId || '';
           const prefix = useId();
           const [ui, setUi] = useState({
-            snap: null, busy: null, error: null, notice: null, view: 'home', draft: null,
+            snap: null, busy: null, error: null, notice: null, view: 'home', draft: null, editReturn: 'home',
           });
           const uiRef = useRef(ui);
           const alive = useRef(false);
@@ -2078,7 +2114,9 @@ window.__ModuleLoader__.load({
             currentController.current = null;
             commit((state) => (
               state.snap || state.busy || state.error || state.notice || state.draft || state.view !== 'home'
-                ? { snap: null, busy: null, error: null, notice: null, view: 'home', draft: null } : state));
+                ? {
+                  snap: null, busy: null, error: null, notice: null, view: 'home', draft: null, editReturn: 'home',
+                } : state));
             if (sessionId) void perform('read');
           }, [sessionId, perform, commit]);
 
@@ -2106,32 +2144,53 @@ window.__ModuleLoader__.load({
           function toggleGlobal(next) {
             const state = uiRef.current;
             const snap = state.snap;
-            const strategy = snap && snap.globalStrategy;
-            if (!snap || !strategy || state.busy || !snap.canEdit) return;
-            const updated = globalStrategyBody(strategy, { enabled: Boolean(next) });
+            if (!snap || state.busy || !snap.canEdit) return;
+            if (next && !globalStrategyUsable(snap, snap.globalStrategy)) return;
             void perform('save', {
-              action: 'global.save', expectedGlobalRevision: globalRevisionOf(snap), strategy: updated,
+              action: 'global.enable', expectedGlobalRevision: globalRevisionOf(snap), enabled: Boolean(next),
             }, () => ({
-              view: 'home', draft: null, notice: tRef.current(next ? 'globalToggledOn' : 'globalToggledOff'),
+              notice: tRef.current(next ? 'globalToggledOn' : 'globalToggledOff'),
             }));
           }
-          function clearGlobal() {
-            const state = uiRef.current;
-            const snap = state.snap;
-            if (!snap || !snap.globalStrategy || state.busy || !snap.canEdit) return;
-            void perform('save', { action: 'global.clear', expectedGlobalRevision: globalRevisionOf(snap) },
-              () => ({ view: 'home', draft: null, notice: tRef.current('globalCleared') }));
-          }
-          function openGlobalEditor() {
+          function selectGlobal(id) {
             const state = uiRef.current;
             const snap = state.snap;
             if (!snap || state.busy || !snap.canEdit) return;
+            void perform('save', {
+              action: 'global.select', expectedGlobalRevision: globalRevisionOf(snap), id: String(id || ''),
+            }, () => ({ view: 'home', draft: null, notice: null }));
+          }
+          function stopGlobal() {
+            const state = uiRef.current;
+            const snap = state.snap;
+            if (!snap || !globalSelectedIdOf(snap) || state.busy || !snap.canEdit) return;
+            void perform('save', {
+              action: 'global.select', expectedGlobalRevision: globalRevisionOf(snap), id: '',
+            }, () => ({ view: 'home', draft: null, notice: tRef.current('stopUseDone') }));
+          }
+          function openGlobalLibrary() {
+            const state = uiRef.current;
+            const snap = state.snap;
+            if (!snap || state.busy || !snap.canEdit) return;
+            commit((prev) => ({ ...prev, view: 'pick', draft: null, error: null, notice: null }));
+          }
+          function backGlobalHome() {
+            commit((prev) => ({ ...prev, view: 'home', draft: null, error: null, notice: null }));
+          }
+          function openGlobalEditor(strategy) {
+            const state = uiRef.current;
+            const snap = state.snap;
+            if (!snap || state.busy || !snap.canEdit) return;
+            const editReturn = state.view === 'pick' ? 'pick' : 'home';
             commit((prev) => ({
-              ...prev, view: 'edit', draft: globalDraftOf(snap.globalStrategy, tRef.current), error: null, notice: null,
+              ...prev, view: 'edit', draft: globalDraftOf(strategy || null, tRef.current), editReturn,
+              error: null, notice: null,
             }));
           }
           function cancelGlobalEditor() {
-            commit((state) => ({ ...state, view: 'home', draft: null, error: null }));
+            commit((state) => ({
+              ...state, view: state.editReturn === 'pick' ? 'pick' : 'home', draft: null, error: null,
+            }));
           }
           function editGlobalField(field, value) {
             commit((state) => state.draft
@@ -2205,15 +2264,31 @@ window.__ModuleLoader__.load({
               })(draft.routingDefault)
               : null;
             const strategy = {
-              id: newGlobalId(), name: draft.name.trim(), type: draft.type, models,
+              id: draft.id || newGlobalId(), name: draft.name.trim(), type: draft.type, models,
               fixedProvider: fixed[0], fixedModel: fixed[1],
               strategyText: draft.type === 'auto' ? draft.strategyText : '',
               ...(fallback ? { routingDefault: fallback } : {}),
-              version: 1, enabled: true,
+              version: Number.isSafeInteger(draft.version) && draft.version > 0 ? draft.version : 1,
+              enabled: true,
             };
+            const returnView = state.editReturn === 'home' ? 'home' : 'pick';
             void perform('save', {
-              action: 'global.save', expectedGlobalRevision: globalRevisionOf(snap), strategy,
-            }, () => ({ view: 'home', draft: null, notice: tRef.current('globalSaved') }));
+              action: 'global.strategy.save', expectedGlobalRevision: globalRevisionOf(snap), strategy,
+            }, () => ({ view: returnView, draft: null, notice: tRef.current('globalSaved') }));
+          }
+          function deleteGlobalDraft() {
+            const state = uiRef.current;
+            const snap = state.snap;
+            const draft = state.draft;
+            if (!snap || !draft || !draft.id || state.busy || !snap.canEdit) return;
+            if (!window.confirm(fmt(t('deleteConfirm'), { name: draft.name }))) return;
+            const name = draft.name;
+            const returnView = state.editReturn === 'home' ? 'home' : 'pick';
+            void perform('save', {
+              action: 'global.strategy.delete', expectedGlobalRevision: globalRevisionOf(snap), id: draft.id,
+            }, () => ({
+              view: returnView, draft: null, notice: fmt(tRef.current('deletedNotice'), { name }),
+            }));
           }
 
           const snap = ui.snap;
@@ -2268,12 +2343,14 @@ window.__ModuleLoader__.load({
             body = h(React.Fragment, null, errorBlock,
               h('div', { className: 'lezsp-banner' }, h('p', null, busy ? t('loading') : t('noSnapshot'))));
           } else {
+            const strategies = globalStrategiesOf(snap);
             const strategy = snap.globalStrategy || null;
-            const configured = Boolean(strategy);
-            const enabled = Boolean(strategy && strategy.enabled !== false);
+            const selectedId = globalSelectedIdOf(snap);
+            const enabled = globalEnabledOf(snap);
+            const usable = globalStrategyUsable(snap, strategy);
             const editable = Boolean(snap.canEdit) && !busy;
             const authorized = (snap.candidates || []).filter((row) => row && row.authorized === true).length;
-            const modelsText = configured
+            const modelsText = strategy
               ? ((strategy.models || []).map((route) => route && route.model).filter(Boolean).join(' · ')
                 || t('noModelsSelected'))
               : '';
@@ -2284,8 +2361,43 @@ window.__ModuleLoader__.load({
                 h(GlobalStrategyEditor, {
                   t, draft: ui.draft, errors, editable, busy, choices: globalChoices(snap, ui.draft), idFor,
                   onField: editGlobalField, onType: changeGlobalType, onChoose: chooseGlobalModel,
-                  onSave: saveGlobalDraft, onCancel: cancelGlobalEditor,
+                  onSave: saveGlobalDraft, onCancel: cancelGlobalEditor, onDelete: deleteGlobalDraft,
                 }));
+            } else if (ui.view === 'pick') {
+              // F-76: the named global library. The row is the pick action and
+              // reuses the session pick list's selected highlight; the active
+              // wording is deliberately not shown because the library switch
+              // is the only thing that decides whether this layer takes part.
+              const rows = strategies.map((entry) => {
+                const selected = selectedId === entry.id;
+                const typeText = entry.type === 'fixed' ? t('typeFixed') : t('typeAuto');
+                const names = (entry.models || []).map((route) => route && route.model).filter(Boolean)
+                  .join(t('listSeparator')) || t('noModelsSelected');
+                return h('section', { key: entry.id, className: `lezsp-pick-row${selected ? ' on' : ''}` },
+                  h('button', {
+                    type: 'button', className: `lezsp-pick-entry${selected ? ' on' : ''}`,
+                    onClick: () => selectGlobal(entry.id), disabled: !editable, 'aria-pressed': selected,
+                  },
+                    h('span', { className: `lezsp-pick-mark${selected ? ' on' : ''}`, 'aria-hidden': true },
+                      selected ? h('span', { className: 'lezsp-check' }) : null),
+                    h('span', { className: 'lezsp-pick-body' },
+                      h('span', { className: 'lezsp-pick-name' }, entry.name,
+                        selected ? h('span', { className: 'lezsp-chip' }, t('chipPicked')) : null),
+                      h('span', { className: 'lezsp-muted' }, `${typeText} · ${names}`))),
+                  button(t('edit'), () => openGlobalEditor(entry), {
+                    disabled: !editable, className: 'lezsp-small', aria: fmt(t('editLabel'), { name: entry.name }),
+                  }));
+              });
+              body = h(React.Fragment, null, errorBlock, noticeBlock, readOnlyBlock,
+                h('div', { className: 'lezsp-row' },
+                  button(t('backPick'), backGlobalHome, { className: 'lezsp-link' })),
+                h('div', { className: 'lezsp-section-head' },
+                  h('h2', { tabIndex: -1 }, t('globalLibraryTitle')),
+                  button(t('newStrategy'), () => openGlobalEditor(null), {
+                    className: 'lezsp-small lezsp-primary', disabled: !editable,
+                  })),
+                strategies.length ? h('div', { className: 'lezsp-stack' }, rows)
+                  : h('div', { className: 'lezsp-empty' }, t('pickEmpty')));
             } else {
               body = h(React.Fragment, null, errorBlock, noticeBlock, readOnlyBlock,
                 h('section', { className: 'lezsp-switch-row' },
@@ -2293,32 +2405,36 @@ window.__ModuleLoader__.load({
                     h('div', { className: 'lezsp-stack' },
                       h('h3', null, t('globalEnableTitle')),
                       h('p', { className: 'lezsp-muted' }, t('globalEnableHint')),
-                      configured ? null : h('p', { className: 'lezsp-muted' }, t('globalEnableFirstHint'))),
-                    switchControl('globalToggle', enabled, !editable || !configured,
+                      usable ? null : h('p', { className: 'lezsp-muted' }, t('globalEnableFirstHint'))),
+                    switchControl('globalToggle', enabled, !editable || !usable,
                       t('globalEnableTitle'), toggleGlobal))),
                 h('section', { className: 'lezsp-scope-row' },
                   h('div', { className: 'lezsp-between lezsp-row' },
                     h('div', { className: 'lezsp-stack' },
                       h('h3', null, t('globalStatusTitle')),
-                      configured
+                      strategy
                         ? h('p', { className: 'lezsp-value' },
                           h('span', { className: 'lezsp-value-name' }, strategy.name),
                           h('span', { className: 'lezsp-value-models' }, modelsText),
                           enabled ? null : h('span', { className: 'lezsp-muted' }, t('scopeNotEnabled')))
                         : h('p', { className: 'lezsp-muted' }, t('globalUnconfigured'))),
                     h('div', { className: 'lezsp-row-actions' },
-                      configured ? button(t('stopUse'), clearGlobal, {
+                      strategy ? button(t('stopUse'), stopGlobal, {
                         className: 'lezsp-quiet', disabled: !editable, title: t('globalStopHint'),
                       }) : null,
-                      button(configured ? t('pickChange') : t('globalConfigure'), openGlobalEditor,
-                        { className: 'lezsp-small' + (configured ? '' : ' lezsp-primary'), disabled: !editable })))),
+                      button(strategy ? t('pickChange') : t('pickChoose'), openGlobalLibrary,
+                        { className: 'lezsp-small' + (strategy ? '' : ' lezsp-primary'), disabled: !editable }),
+                      button(t('globalLibraryTitle'), openGlobalLibrary, {
+                        className: 'lezsp-small', disabled: !editable, title: t('globalConfigure'),
+                      })))),
                 h('section', { className: 'lezsp-switch-row' },
                   h('div', { className: 'lezsp-between lezsp-row' },
                     h('div', { className: 'lezsp-stack' },
                       h('h3', null, t('globalCandidateTitle')),
                       h('p', { className: 'lezsp-muted' },
                         enabled ? t('globalCandidateIntro') : t('globalCandidateOff'))),
-                    h('span', { className: 'lezsp-badge' }, fmt(t('globalAuthorizedCount'), { count: authorized })))));
+                    h('span', { className: 'lezsp-badge' },
+                      fmt(t('globalAuthorizedCount'), { count: authorized })))));
             }
           }
           return h('div', {
