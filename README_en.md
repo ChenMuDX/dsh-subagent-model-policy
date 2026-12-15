@@ -14,6 +14,21 @@ Author: lez · DeepSeek Harness `^0.2.2-rc.1 || ^0.3.0-rc.1` (`0.2.2-rc.1` to `0
 
 Manage the model selection policy for subagents, the candidate model pool and execution evidence: each workspace has one shared strategy library, the session and the project each select one strategy, and the workspace layers take candidates only from the model pool. The global layer added in 0.6.0 is a cross-workspace fallback with its own strategy content and candidates drawn directly from Host-allowed models (an explicit exception to "the model pool is the single source"). Disabled by default; installing it does not change the main model, other sessions' model selection, or host authorization.
 
+## Global strategy (new in 0.6.0)
+
+The third scope layer added in 0.6.0: **cross-workspace fallback**. When neither the session nor the project has a usable strategy (including outside any registered workspace), it takes over; only when that is unavailable does the Host decide. It carries its own strategy content instead of pointing at a workspace strategy library, and its candidates come directly from **Host-allowed** models — no workspace model pool involved.
+
+- **Entry point**: the "Subagent model policy" item in the Host's left global-panel column (same column as "Plugins"); clicking expands it in the centre area; it is not in the session panel.
+- **Three rows**: ① enable global fallback ② global strategy status ③ candidate models (Host-allowed; no separate candidate list).
+- **Global strategy editor**: isomorphic to the workspace strategy editor (name, selection mode, referenced models, routing rules, fallback model); the only difference is that candidates come from the Host-allowed list.
+- **No "In effect" badge**: the global page has no session context; "In effect" only appears in the current session's resolution chain.
+- **Resolution order**: plugin switch → session → project → global → Host (see "Precedence" below).
+
+![Global strategy page (captured in a DSH 0.3.0-rc.2 Web instance): enable global fallback, global strategy status and candidates from Host-allowed models](docs/images/globalPolicy-v0.6.0.png)
+
+![Global strategy editor (captured in a DSH 0.3.0-rc.2 Web instance): isomorphic to the workspace strategy editor, with candidates from Host-allowed models](docs/images/globalStrategyEdit-v0.6.0.png)
+
+
 ## Install
 
 Enter this package specifier in the DeepSeek Harness plugin manager to install the latest stable version on npm. To install a specific version, check that it is available in the [npm version list](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy?activeTab=versions) before appending the version to the package name.
@@ -30,7 +45,7 @@ The `@lienze` scope is the publishing account's scope. Internal identifiers keep
 
 Follow these steps for a first complete setup; the sections below remain the source of truth for each behavior.
 
-The plugin screenshots below are from 0.5.0. They still show where to find the controls, but strategy state indicators and the new-strategy default templates look different now. The two images in the global fallback section come from the 0.6.0 design prototype: they only illustrate layout and fields and are not screenshots of a released build.
+The plugin screenshots below are from 0.5.0. They still show where to find the controls, but strategy state indicators and the new-strategy default templates look different now. The global section's images are actual UI captures from a 0.6.0 build on a DSH 0.3.0-rc.2 Web instance.
 
 1. **Install and enable the plugin**: follow the installation instructions above in the host's “Plugins” panel, then reload the plugin and page.
 
@@ -64,11 +79,7 @@ Sessions and projects are bound to a workspace. When a session is outside any re
 
 The global strategy editor is opened from the status row. It is isomorphic to the workspace strategy editor (name, selection mode, referenced models, routing rules, fallback model); the only difference is that candidates come from the Host-allowed list instead of the workspace model pool.
 
-![Global strategy page (captured in a DSH 0.3.0-rc.2 Web instance): enable global fallback, global strategy status and candidates from Host-allowed models](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/globalPolicy-v0.6.0.png)
-
-![Global strategy editor (captured in a DSH 0.3.0-rc.2 Web instance): isomorphic to the workspace strategy editor, with candidates from Host-allowed models](https://raw.githubusercontent.com/ChenMuDX/dsh-subagent-model-policy/main/docs/images/globalStrategyEdit-v0.6.0.png)
-
-Both images are actual UI captures from a DSH 0.3.0-rc.2 Web instance: the data comes from that instance's test setup (global strategy "全局-1" references two host-authorized models, 7 host-authorized in total); the actual UI prevails.
+Screenshots: see "Global strategy (new in 0.6.0)" above.
 
 ### Precedence (who decides this delegation)
 
@@ -157,8 +168,8 @@ Local creations through native `subagent`, `subagent_fork`, `workflow` and `spaw
 
 - Covers the workspace shared strategy library, model pool, capability cards and defaults, plus the cross-workspace global fallback layer added in 0.6.0. Sessions in the same registered workspace share the strategy library, model pool, capability cards and the project pointer; the global layer carries one strategy of its own (`domain.global.globalStrategy`, stored alongside the new-session default) and acts as the fallback when neither the session nor the project layer has a usable strategy. Does not modify host authorization, the main model, official profile configuration or native tool parameters.
 - After the host revokes authorization, subsequent requests of already-bound sub-agents are refused by the host; the plugin does not fall back silently.
-- Depth and liveness limit violations have not been exercised with real delegations. The global layer currently supports one global strategy plus one enable switch: multiple named global strategies are not supported, and the global strategy carries no limits of its own. Real-UI visual verification and real delegation readback are still pending. A 0.3.x storage migrates automatically on the first workspace read.
-- The 0.6.0 global strategy page and global strategy editor are to be visually verified in the real UI by the owner before release and recorded in `test/VISUAL-BASELINE.md`. The two global screenshots in this README come from the design prototype and only illustrate layout and fields; the actual UI prevails.
+- Depth and liveness limit violations have not been exercised with real delegations. The global layer currently supports one global strategy plus one enable switch: multiple named global strategies are not supported, and the global strategy carries no limits of its own. A 0.3.x storage migrates automatically on the first workspace read.
+- The 0.6.0 global strategy page, the global strategy editor, the left global entry and the real delegation readback have been verified in a DSH `0.3.0-rc.2` Web instance (see `test/VISUAL-BASELINE.md` §7). The two global screenshots in this README are captures from that instance.
 
 ## Uninstall
 
