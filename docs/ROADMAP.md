@@ -129,7 +129,7 @@ README 中三张全局界面图（全局策略页、全局策略库、全局策�
 - **已保存数据**：项目记录按工作区 ID 的 sha256 寻址，与目录无关。本机 4 个已保存项目记录的工作区 ID 与 `environments` 表中的主目录一一对应，修复后可直接重新匹配，不需要迁移。
 - **自动化**：`host.test.js` 新增 2 项 0.4.0 形状用例（无 `path` 时从环境解析；环境不可读时只丢弃该工作区、其余仍匹配）。两项在旧代码上均失败，改后通过。
 - **已实机验证（2026-12-28）**：0.7.1 本地构建装入本机 web profile 后，在独立 Web 0.4.0-rc.1 实例打开工作区 `dsh-subagent-model-policy` 下的会话，面板显示「当前生效 灵-1」「项目 生效中」「dsh-subagent-model-policy · 灵-1」；真实委派运行记录命中项目策略「灵-1」，请求与实际响应模型同为 `opencode-go/deepseek-v4.1-flash`。记录见 `test/VISUAL-BASELINE.md` §10 与 `docs/RELEASE.md`。
-- **发布（2026-12-28）**：PR #13 合并提交 `3602bcd` → `release/0.7.x` 清洗提交 `da8cb1b`，附注标签 `v0.7.1`，GitHub Release 已发布；npm 侧由负责人执行，以 registry 回读为准。记录见 [RELEASE.md](RELEASE.md) 的「0.7.1 发布记录」。
+- **发布（2026-12-28）**：PR #13 合并提交 `3602bcd` → `release/0.7.x` 清洗提交 `da8cb1b`，附注标签 `v0.7.1`，GitHub Release 已发布；npm 侧负责人已发布并回读一致（`latest=0.7.1`，registry tarball 与本地正式包 SHA-256 相同）。记录见 [RELEASE.md](RELEASE.md) 的「0.7.1 发布记录」。
 
 ## 4. 长期边界
 

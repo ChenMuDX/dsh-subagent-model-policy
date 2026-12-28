@@ -47,7 +47,7 @@ GitHub 侧已发布（2026-12-28）：PR #13 合并到 `main` 后，从合并提
 | Integrity | `sha512-TPcEyWBtl+x3qCXBstA4WdCsCTKLIe/zYK9+2eHf48ghtDMqebycsMaCuemycCRx6mJOiJe9tTthC7zh9KBcOw==` |
 | 测试 | `npm run check`、`npm run check:contract`、`git diff --check` 通过；全量 493 项：492 通过、0 失败、1 跳过（Windows 符号链接） |
 | 真实验证 | 独立 Web `0.4.0-rc.1` 实例：项目层面板显示「当前生效 灵-1」「项目 生效中」；真实委派运行记录 `strategyName=灵-1`，请求与实际响应均为 `opencode-go/deepseek-v4.1-flash`。详见 `test/VISUAL-BASELINE.md` §10 |
-| npm 侧 | 待负责人发布后回填 registry 摘要 |
+| npm 侧 | 已发布并回读（2026-12-28）：`dist-tags.latest=0.7.1`（registry 发布时间 `2026-12-28T03:15:04.249Z`）；registry tarball 下载后 SHA-256 与本地正式包相同（`2a49e7e3c67a82308fbb05667656b1eab3a556749bceb095be55dccb20f6e836`），integrity 与 shasum 一致，14 个文件、132512 字节 |
 
 ## 0.7.0 本地构建与发布记录
 
