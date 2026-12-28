@@ -2,11 +2,16 @@
 
 简体中文 · [English](https://github.com/ChenMuDX/dsh-subagent-model-policy/blob/main/README_en.md)
 
-[![npm](https://img.shields.io/npm/v/%40lienze%2Fdsh-subagent-model-policy.svg?style=flat-square)](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy) [![npm downloads](https://img.shields.io/npm/dm/%40lienze%2Fdsh-subagent-model-policy.svg?style=flat-square)](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy) [![GitHub](https://img.shields.io/badge/GitHub-ChenMuDX%2Fdsh--subagent--model--policy-blue.svg?style=flat-square&logo=github)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![GitHub stars](https://img.shields.io/github/stars/ChenMuDX/dsh-subagent-model-policy.svg?style=flat-square)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![DSH](https://img.shields.io/badge/DSH-0.3.0--rc.2-blue.svg?style=flat-square)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE) [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/chenmudx/dsh-subagent-model-policy)
+[![npm](https://img.shields.io/npm/v/%40lienze%2Fdsh-subagent-model-policy.svg?style=flat-square)](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy) [![npm downloads](https://img.shields.io/npm/dm/%40lienze%2Fdsh-subagent-model-policy.svg?style=flat-square)](https://www.npmjs.com/package/@lienze/dsh-subagent-model-policy) [![GitHub](https://img.shields.io/badge/GitHub-ChenMuDX%2Fdsh--subagent--model--policy-blue.svg?style=flat-square&logo=github)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![GitHub stars](https://img.shields.io/github/stars/ChenMuDX/dsh-subagent-model-policy.svg?style=flat-square)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![DSH](https://img.shields.io/badge/DSH-0.4.0--rc.1-blue.svg?style=flat-square)](https://github.com/ChenMuDX/dsh-subagent-model-policy) [![License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE) [![Listed on dsh-plugin.org](https://dsh-plugin.org/badges/listed.svg)](https://dsh-plugin.org/plugins/chenmudx/dsh-subagent-model-policy)
 
-作者：lez · DeepSeek Harness `^0.2.2-rc.1 || ^0.3.0-rc.1`（`0.2.2-rc.1` ～ `0.2.3-alpha.4` 实机验证；支持 `0.3.0-rc.1` 与 `0.3.0-rc.2`，其中 `0.3.0-rc.1` 实机验证过委派；声明区间同时覆盖 `0.3.1-rc.1`）· Node `^24.22.3 || >=26.13.1`。
+作者：lez · DeepSeek Harness `^0.2.2-rc.1 || ^0.3.0-rc.1 || ^0.4.0-rc.1`（`0.2.2-rc.1` ～ `0.2.3-alpha.4` 实机验证；支持 `0.3.0-rc.1` 与 `0.3.0-rc.2`，其中 `0.3.0-rc.1` 实机验证过委派；`0.4.0-rc.1` 已实机验证界面与委派；声明区间同时覆盖 `0.3.1-rc.1`）· Node `^24.22.3 || >=26.13.1`。
 
-> **0.6.0 更新要点**：
+> **0.7.0 更新要点**：
+> - **支持 DeepSeek Harness `0.4.0-rc.1`**：此前版本的宿主兼容声明只到 `0.3.x`，在 `0.4.0-rc.1` 上会被宿主以版本不兼容拒载。本版把声明扩展为 `^0.2.2-rc.1 || ^0.3.0-rc.1 || ^0.4.0-rc.1`。
+> - **运行逻辑不变**：策略、模型池、全局层、存储格式与界面都没有改动。按宿主升级指南逐项对照，并对照 `0.4.0-rc.1` 安装内的接口定义核对，插件用到的宿主服务、事件与界面槽位均未变化。
+> - **实机验证**：在独立的 DSH `0.4.0-rc.1` Web 实例上确认左侧入口、全局策略页、会话策略面板与洞察页正常；真实委派的实际响应模型与请求模型回读一致。
+>
+> **0.6.0 功能：全局模型策略**：
 > - **新增全局模型策略（第三个作用域层）**：跨工作区兜底。解析优先级为「插件开关 → 会话 → 项目 → 全局 → 宿主」，任一层没有可用策略时顺延到下一层，指针本身不回写。
 > - **入口在左侧全局面板列**：与「插件」同列的「子智能体策略」打开后，在中央区整屏展开。页内三行分别是「启用全局」「全局策略生效状态」「候选模型（引用宿主放行）」；全局策略编辑器与工作区策略编辑器同构，全局页不显示「生效中」。
 > - **候选来自宿主放行（明确例外）**：全局层不读取任何工作区的模型池，候选直接引用宿主放行的模型池；宿主已放行但不在工作区池内的模型也可以经全局层生效。模型池页不包含全局内容。
