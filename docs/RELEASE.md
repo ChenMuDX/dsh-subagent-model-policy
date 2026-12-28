@@ -9,6 +9,27 @@ GitHub `main` 是贡献与源码验证线；`release/<major>.<minor>.x` 是只�
 3. 用正式维护线保存清洗副本，不再手工另改运行时代码；核对清洗提交的树与导出一致。经负责人授权，才可在精确清洗提交上创建新标签与正式 Release；npm 发布另行授权。不能移动已发标签，也不能把公开 `main` 上的测试或 CI 配置带入正式发布树。
 4. 记录公开验证源码 SHA、正式清洗提交 SHA、标签、归一化文件核对结果和 npm tarball 摘要。线上验证分别对照 GitHub 标签指向与 npm registry 下载包。公开 PR 测试没有任何发布授权。
 
+## 0.7.0 本地构建与发布记录
+
+本版只扩展宿主兼容声明（`engines.dsh` 增加 `^0.4.0-rc.1`），运行代码未改动。
+
+| 项 | 值 |
+|---|---|
+| 公开验证源码 | `main` 的 PR #12 合并提交 `bafee3a` |
+| 清洗提交 | `2cab593`（`release/0.7.x`，提交信息 `release: 0.7.0`），27 个文件与导出逐文件一致 |
+| tag | `v0.7.0`（附注标签，指向 `2cab593`），不可移动 |
+| GitHub Release | https://github.com/ChenMuDX/dsh-subagent-model-policy/releases/tag/v0.7.0 （非 draft、非预发布，附件为同一 tarball） |
+| 干净导出 | 27 个文件，路径/凭据/台账扫描 0 命中，清单摘要 `41d547ae9f72624fcd5bfd01bc791acc4a04da36c31f21b9baf73f004307e366` |
+| npm 包 | 由导出副本 `npm pack --ignore-scripts` 生成，14 个文件，131562 字节 |
+| tarball | `lienze-dsh-subagent-model-policy-0.7.0.tgz` |
+| SHA-256 | `68eb275078b0087b861d18d722b768c2f8885256f0244ec8f9b78852424bbee4` |
+| SHA-1 | `6de33d6bd561d5e7b2d45a6699ba70981b416812` |
+| Integrity | `sha512-MEICNLaYPNuBDJmL4qy4IfzPCGVRZhAbCtEcriz/J7O0WbQSALv2MgfIi6PvIA+djm64mrDFStml+th7AI1YJQ==` |
+| 测试 | `npm run check`、`npm run check:contract`（0 failures / 1 既有 note）、`git diff --check` 通过；全量 491 项：490 通过、0 失败、1 跳过（Windows 符号链接） |
+| 真实验证（Web 0.4.0-rc.1 实例） | 版本闸门：旧声明的 0.6.0 被拒载，本版正常加载；左侧入口、全局策略页、会话策略面板、洞察页正常；真实委派的请求模型与实际响应模型回读一致。详见 `test/VISUAL-BASELINE.md` §9 |
+| 未复验 | 全局策略库的增删切换、启用开关、项目层与会话层交接未在 0.4.0-rc.1 上重新点验 |
+| npm 侧 | 待负责人发布后回填 registry 摘要 |
+
 ## 0.6.0 本地构建（供测试）
 
 | 项 | 值 |
