@@ -400,9 +400,25 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     try {
       const registry = ctx.get?.('workspaceRegistry');
       if(!registry) return null;
+      // DSH 0.4 moved the directory of a workspace into its environment
+      // (`Workspace.defaultEnvironmentId` + `registry.environments.mainDirectory`);
+      // 0.2.x/0.3.x carry it as `Workspace.path`. Both shapes resolve to the
+      // same directory; an environment that cannot be read drops that workspace
+      // instead of guessing a directory.
+      const directoryOf = workspace => {
+        if(typeof workspace.path === 'string' && workspace.path) return workspace.path;
+        try {
+          const directory = registry.environments?.mainDirectory?.(workspace.defaultEnvironmentId);
+          return typeof directory === 'string' && directory ? directory : null;
+        } catch { return null; }
+      };
       return registry.list()
-        .filter(workspace => typeof workspace?.id === 'string' && workspace.id && typeof workspace.path === 'string' && workspace.path)
-        .map(({id,path,title}) => ({id,path,title:String(title ?? '')}));
+        .map(workspace => {
+          if(typeof workspace?.id !== 'string' || !workspace.id) return null;
+          const path = directoryOf(workspace);
+          return path ? {id:workspace.id,path,title:String(workspace.title ?? '')} : null;
+        })
+        .filter(Boolean);
     } catch { return null; }
   }
   // The session's own working directory, canonicalized the same way the Host
