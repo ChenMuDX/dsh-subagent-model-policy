@@ -1,6 +1,6 @@
 # 路线图
 
-更新日期：2026-12-28（`0.7.0` 已发布：适配 DSH `0.4.0-rc.1`，运行逻辑不变；`0.6.0` 的全局模型策略与多条命名全局策略结论不变）。
+更新日期：2026-12-28（`0.7.0` 已发布：适配 DSH `0.4.0-rc.1`；`0.7.1` 修复 DSH 0.4.0 上的项目层匹配，已完成本机安装与实机验证，待提交、合并和发布；`0.6.0` 的全局模型策略与多条命名全局策略结论不变）。
 
 本文件回答两个问题：**现在代码里有什么**、**还欠什么**。每条状态都对应可在仓库中查到的证据（源码标记、测试用例、发布记录），不引用开发库台账或内部证据。
 
@@ -15,7 +15,7 @@
 | 面板配置 → 注入 → 委派 → 实际响应回读 | 已实现 | `index.js` 的 `delegate_with_policy`、`subagent_policy`；执行证据区分 `assistant/message` 与 `request/header` |
 | 自动化回归 | 通过 | 以本次运行为准，不写死总数，见 [测试路书](TESTING.md)；跳过项取决于环境（Windows 符号链接、缺 Bash 时的动态发布模拟） |
 | 契约自查与语法门禁 | 通过 | `npm run check`、`npm run check:contract` |
-| 宿主兼容声明 | 已对齐 | `engines.dsh: ^0.2.2-rc.1 \|\| ^0.3.0-rc.1 \|\| ^0.4.0-rc.1`、`engines.node: ^24.22.3 \|\| >=26.13.1`；`0.2.3-alpha.4` 与 `0.3.0-rc.1` 均已实机验证（后者见 F‑75）；`0.6.0` 支持 `0.3.0-rc.2`（独立 Web 0.3.0-rc.2 实例已实机验证）；`0.7.0` 支持 `0.4.0-rc.1`（独立 Web 0.4.0-rc.1 实例已验证界面与委派，见 §3.6）；`includePrerelease` 区间同时覆盖 `0.3.1-rc.1` |
+| 宿主兼容声明 | 已对齐 | `engines.dsh: ^0.2.2-rc.1 \|\| ^0.3.0-rc.1 \|\| ^0.4.0-rc.1`、`engines.node: ^24.22.3 \|\| >=26.13.1`；`0.2.3-alpha.4` 与 `0.3.0-rc.1` 均已实机验证（后者见 F‑75）；`0.6.0` 支持 `0.3.0-rc.2`（独立 Web 0.3.0-rc.2 实例已实机验证）；`0.7.0` 支持 `0.4.0-rc.1`（独立 Web 0.4.0-rc.1 实例已验证界面与委派，见 §3.6）；`0.7.1` 修复 0.4.0 上的项目层匹配（见 §3.7）；`includePrerelease` 区间同时覆盖 `0.3.1-rc.1` |
 | 真实 GUI 目视验收 | **部分完成**：F‑76 已完成，F‑54、F‑74 仍待做 | 见 §3；F‑76 记录见 [目视基线](../test/VISUAL-BASELINE.md) §7、§8 |
 | 深度/存活超限、策略版本切换等真实场景 | 暂缓 | 保留单测结论，不写成真实验证通过 |
 
@@ -34,7 +34,7 @@
 | F-54 | 路由模块：LLM 按任务、规则与能力卡选模型，选不出用默认模型 | `index.js` `judge` / `autoSelection`；`policy.js` `routingDefault` | `host.test.js`（5 项）、`client.test.js` |
 | F-56 | 新建策略按类型预填默认名（固-N / 灵-N） | `client.js` `namePrefixFixed` / `namePrefixAuto` | `client.test.js` |
 | F-57 | 模型池按 provider 分组 | `client.js` `poolGroupCount`、`.lezsp-pool-group` | `client.test.js` |
-| F-58 | 项目级作用域：按注册工作区路径判定 | `management.js` `resolveProjectScope`、`index.js` `effectiveScope` | `host.test.js` |
+| F-58 | 项目级作用域：按注册工作区路径判定；DSH 0.4.0 的目录改由工作区默认环境提供 | `management.js` `resolveProjectScope`、`index.js` `workspaceList` / `effectiveScope` | `host.test.js`（含 0.4.0 形状 2 项） |
 | F-59 | 池保存不再被启用中策略的引用阻塞 | `management.js` `recomputeActiveAfterPoolSave` / `applyPoolRemovalOutcome` | `host.test.js`、`client.test.js` |
 | F-61 | 工作区共享模型池与能力卡 | `index.js` `pools` 表 | `host.test.js` |
 | F-62 | 恢复某模型的默认能力卡 | `index.js` `pool.preset`、`management.js` `restorePresetCard` | `host.test.js`、`client.test.js` |
@@ -120,6 +120,16 @@ README 中三张全局界面图（全局策略页、全局策略库、全局策�
 - **接口核对**：按宿主升级指南 `v0.3.0-rc.3` 至 `v0.4.0-alpha.3` 逐项对照，并对照 `0.4.0-rc.1` 安装内的接口定义，确认本插件用到的宿主服务、事件与界面槽位全部存在、形状一致。其中「Cordis 关联服务键名改用冒号」一条，本插件保留点号写法 `remote.commands`：`0.4.0-rc.1` 仍接受，`0.2.x` 与 `0.3.x` 的既有验证结论不变。
 - **验证**：在独立 Web 0.4.0-rc.1 实例上确认左侧入口、全局策略页、会话策略面板与洞察页，并完成一次真实委派及实际响应模型回读，见 `test/VISUAL-BASELINE.md` §9。
 - **未做**：全局策略库的增删切换、启用开关、项目层与会话层交接未在 0.4.0-rc.1 上重新点验，沿用自动化测试与 0.3.0-rc.2 上的结论；`0.4.0` 正式版发布后需按新的升级指南再核对一次。
+
+### 3.7 0.7.1：修复 DSH `0.4.0` 上的项目层策略匹配（已实机验证，待发布）
+
+`0.7.0` 的适配核对只确认了宿主接口存在，没有覆盖 `Workspace` 实体字段的变化：DSH `0.4.0` 把工作区目录从 `Workspace.path` 移入默认环境（`Workspace.defaultEnvironmentId` + `registry.environments.mainDirectory`）。插件按 `workspace.path` 过滤工作区时把每个工作区都丢弃，项目层在 `0.4.0` 上始终提示「本会话不属于任何已注册工作区」。
+
+- **修复**：`index.js` `workspaceList` 同时接受两种形状——有 `path` 直接用（0.2.x/0.3.x），没有则调用 `registry.environments.mainDirectory(workspace.defaultEnvironmentId)` 读取目录（0.4.0）；环境读不出时丢弃该工作区，不猜测目录。宿主存储该目录时已做 `realpath`，与插件对会话 `cwd` 的规范化一致。
+- **已保存数据**：项目记录按工作区 ID 的 sha256 寻址，与目录无关。本机 4 个已保存项目记录的工作区 ID 与 `environments` 表中的主目录一一对应，修复后可直接重新匹配，不需要迁移。
+- **自动化**：`host.test.js` 新增 2 项 0.4.0 形状用例（无 `path` 时从环境解析；环境不可读时只丢弃该工作区、其余仍匹配）。两项在旧代码上均失败，改后通过。
+- **已实机验证（2026-12-28）**：0.7.1 本地构建装入本机 web profile 后，在独立 Web 0.4.0-rc.1 实例打开工作区 `dsh-subagent-model-policy` 下的会话，面板显示「当前生效 灵-1」「项目 生效中」「dsh-subagent-model-policy · 灵-1」；真实委派运行记录命中项目策略「灵-1」，请求与实际响应模型同为 `opencode-go/deepseek-v4.1-flash`。记录见 `test/VISUAL-BASELINE.md` §10 与 `docs/RELEASE.md`。
+- **待做**：提交分支、合并 `main`、走发布流程（npm 发布仍由负责人执行）。
 
 ## 4. 长期边界
 

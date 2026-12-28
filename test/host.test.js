@@ -31,7 +31,7 @@ function fixture(){
   const providerOf=id=>({...providerShape==='continuable'?{continuable:true}:{},
     ...providerShape==='prepare'?{prepareContinuable(){}}:{},
     capabilities:providerShape==='no-capabilities'?{}:{agentOptions:true,depthLimit:true},inheritsParentContext:id==='fork'});
-  const ctx={logger:{warn(){}},effect:f=>{const d=f();if(d)effects.push(d);return d;},on:(n,f)=>{if(!events.has(n))events.set(n,[]);events.get(n).push(f);return ()=>{};},get:name=>name==='workspaceRegistry'&&workspaces?{list:()=>structuredClone(workspaces)}:name==='settings'&&settingsPresent?settingsService:undefined,
+  const ctx={logger:{warn(){}},effect:f=>{const d=f();if(d)effects.push(d);return d;},on:(n,f)=>{if(!events.has(n))events.set(n,[]);events.get(n).push(f);return ()=>{};},get:name=>name==='workspaceRegistry'?(registryOverride||(workspaces?{list:()=>structuredClone(workspaces)}:undefined)):(name==='settings'&&settingsPresent?settingsService:undefined),
     agents:{get:k=>live.get(k),list:()=>[...live.values()],currentInitiator:()=>initiator},sessions:{get:k=>sessions.get(k)},
     storageDomain:{open:async()=>({table,global:{get:()=>globalValue,set:async v=>{globalValue=structuredClone(v);}},close:async()=>{}})},
     subagentModelSelection:{current:()=>({enabled:hostEnabled,allowedModels:hostRoutes})},subagents:{resolveMaxDepth:()=>2,getProvider:id=>providerPresent?providerOf(id):undefined,startActivation:async spec=>{started.push(spec);const child=add(spec.childId,'root',spec.agentOptions??a);await fire('agent/created',{agent:child,source:'startup'});return {childId:spec.childId};}},
@@ -50,7 +50,7 @@ function fixture(){
   // F-58: the Host workspace registry is optional. The fixture can carry a
   // list of `{id, path, title}` and a session working directory, so the
   // project scope can be exercised without a real Host.
-  let workspaces=null, sessionCwd=null;
+  let workspaces=null, sessionCwd=null, registryOverride=null;
   const add=(id,parent,options=a)=>{const agent={id,options:{...options}};const header={id,...parent?{origin:'subagent',parentSession:parent,delegationDepth:1}:{delegationDepth:0},...(sessionCwd?{cwd:sessionCwd}:{})};const s={header,requestHeader:()=>({config:{provider:options.provider,model:options.model}}),snapshotEvents:()=>descriptors.get(id)??[]};live.set(id,agent);sessions.set(id,s);return agent;};
   const root=add('root');
   const fire=async(n,...args)=>{for(const f of events.get(n)??[])await f(...args);};
@@ -60,7 +60,7 @@ function fixture(){
     setSettings:v=>{if(v==='missing'){settingsPresent=false;settingsThrow=false;return;}if(v==='throw'){settingsPresent=true;settingsThrow=true;return;}settingsPresent=true;settingsThrow=false;settingsDescriptors=Array.isArray(v)?v:[v];},
     setJudge:v=>{judgeAnswer=v;},judgeCalls,
     // F-58: install (or remove) the Host workspace registry and the session cwd.
-    setWorkspaces:v=>{workspaces=v;},setSessionCwd:v=>{sessionCwd=v;for(const s of sessions.values()){if(v)s.header.cwd=v;else delete s.header.cwd;}},
+    setWorkspaces:v=>{workspaces=v;},setWorkspaceRegistry:v=>{registryOverride=v;},setSessionCwd:v=>{sessionCwd=v;for(const s of sessions.values()){if(v)s.header.cwd=v;else delete s.header.cwd;}},
     setHostActive:n=>{settingsPresent=true;settingsThrow=false;settingsDescriptors=[descriptor(n)];},
     // F-75: emulate the Host's local-backend declaration shape.
     setProviderShape:v=>{providerShape=v;},
@@ -203,6 +203,29 @@ test('F-58: the project scope is unavailable without a workspace, and says why',
   const r=await f.command({action:'scope.save',expectedRevision:0,scope:'project'});
   assert.equal(r.kind,'error');
   assert.match(r.text,/工作区服务|工作目录|已注册工作区/);
+});
+test('0.4.0 contract: a workspace without path resolves its directory from the default environment',async()=>{
+  const f=fixture();
+  f.setWorkspaceRegistry({
+    list:()=>[{id:'w',defaultEnvironmentId:'e1',title:'demo'}],
+    environments:{mainDirectory:id=>id==='e1'?process.cwd():undefined},
+  });
+  f.setSessionCwd(process.cwd());
+  await apply(f.ctx);
+  const read=await f.command({action:'read'});
+  assert.equal(read.scope.available,true,'the 0.4 workspace is found through its environment directory');
+  assert.equal(read.scope.project?.id,'w');
+});
+test('0.4.0 contract: an unreadable environment drops only that workspace instead of guessing a directory',async()=>{
+  const f=fixture();
+  f.setWorkspaceRegistry({
+    list:()=>[{id:'broken',defaultEnvironmentId:'missing',title:'broken'},{id:'ok',defaultEnvironmentId:'e-ok',title:'demo'}],
+    environments:{mainDirectory:id=>{if(id==='e-ok')return process.cwd();throw new Error('environment not found');}},
+  });
+  f.setSessionCwd(process.cwd());
+  await apply(f.ctx);
+  const read=await f.command({action:'read'});
+  assert.equal(read.scope.project?.id,'ok','the readable environment still resolves; the broken one is dropped');
 });
 test('F-66: a workspace has one shared library; the session and the project only point at it',async()=>{
   const f=fixture();

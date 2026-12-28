@@ -2,6 +2,14 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的结构，版本号遵循 SemVer。
 
+## [0.7.1]
+
+本版修复 DSH `0.4.0` 上项目层策略全部失效的问题。发布状态以 npm `latest` 与 Git 标签的实际回读为准，不以本节或版本字段推断。
+
+### Fixed
+
+- **DSH `0.4.0` 项目层失效**：宿主 0.4.0 把工作区目录从 `Workspace.path` 移到工作区的默认环境（`Workspace.defaultEnvironmentId` + `registry.environments.mainDirectory`），插件仍按 `workspace.path` 过滤工作区，导致每个工作区都被丢弃、项目层永远提示「本会话不属于任何已注册工作区」。现在两种形状都能解析：有 `path` 直接用（0.2.x/0.3.x），没有则从默认环境读取目录（0.4.0）；环境读不出时丢弃该工作区而不是猜测目录。已保存的项目记录按工作区 ID 匹配，不受影响。
+
 ## [0.7.0]
 
 本版让插件能在 DeepSeek Harness `0.4.0-rc.1` 上加载。此前版本的宿主兼容声明只到 `0.3.x`，宿主会以版本不兼容拒载本插件。运行逻辑、存储格式与界面均无变化。发布状态以 npm `latest` 与 Git 标签的实际回读为准，不以本节或版本字段推断。
