@@ -147,3 +147,20 @@ F‑67 立项时记录的问题是「首页生效行只靠底色，对比约 1.1
 | 开关重开 + 切回 全局-1 | 开开关 → 列表点「全局-1」→ 首页显示 全局-1；读取会话：`effective.source=global`、`strategyName=全局-1`；最终 `global.json` revision 22 `enabled=true`、`strategies` 2 条、`activeStrategyId`=全局-1 |
 
 测试残留：`$DSH_HOME/storages/lez_subagent_policy/global.json` 多了一条测试策略「全局-2」（固定模型 qwen3.8-flash），当前选中 全局-1；可删除。web profile 的依赖指向 `release/lienze-dsh-subagent-model-policy-0.6.0-multi.tgz`（同内容副本，为让 pnpm 刷新）。
+
+## 9. DSH 0.4.0-rc.1 宿主适配验证（Web 0.4.0-rc.1，2026-12-28）
+
+独立 Web 实例（桌面安装包自带的 `dsh.cmd`，`--profile web --port 0`，宿主 `0.4.0-rc.1`），装入本分支 0.7.0 构建。本次通过浏览器无障碍文本树读取界面结构，未做像素级目视比对；配色、对比度与布局仍以 §7、§8 在 0.3.0-rc.2 上的结论为准，界面代码本版未改动。
+
+| 项 | 结果 |
+|---|---|
+| 版本闸门 | 同一实例上，0.6.0（`engines.dsh` 只到 `^0.3.0-rc.1`）被宿主报为与 `0.4.0-rc.1` 不兼容；换成 0.7.0（声明含 `^0.4.0-rc.1`）后不再报不兼容，启动日志的跳过清单中没有本插件 |
+| 左侧入口 | 全局面板列出现「子智能体模型策略」按钮（在「代码评审」之后） |
+| 全局策略页 | 点击后中央区展开：标题、版本胶囊 `0.7.0`、仓库链接；三行为「启用全局」「全局策略生效状态：全局-1 · qwen3.8-flash · deepseek-v4.1-flash」「候选模型：宿主授权 7 个」；带「停用」「更换」「全局策略库」按钮 |
+| 会话面板 | 会话头部出现「打开子智能体模型策略」；右侧标签页显示「策略 / 模型池 / 洞察」、「当前生效 全局-1」、插件策略开关 |
+| 真实委派 | 新建会话，让模型调用 `delegate_with_policy`（任务「只回复数字 42」）。工具返回后子智能体完成并回复 `42` |
+| 证据回读 | 洞察页当场列出 1 条记录（「全局-1 / 兼容性验证 / 已释放」）。独立回读 `storages/lez_subagent_policy/runs/` 下本次运行记录：`entry=delegate_with_policy`、`backend=spawn`、`strategyName=全局-1`、`routingSource=llm`，`evidenceSnapshot.requested` 与 `actual` 均为 `opencode-go/deepseek-v4.1-flash` |
+
+未复验（本版未改这些路径，沿用自动化测试与 §7、§8 结论）：全局策略库的新建/删除/切换、启用开关的开与关、项目层与会话层的优先级交接。
+
+测试残留：web profile 现安装 `@lienze/dsh-subagent-model-policy@0.7.0`（来自本地 `file:` 包）；留下一个用于委派验证的临时会话。

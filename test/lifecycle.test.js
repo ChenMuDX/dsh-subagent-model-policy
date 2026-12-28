@@ -474,7 +474,7 @@ function satisfiesLowerBound(version, range) {
 
 test('T4/T5 declaration boundary: DSH 0.2.2-rc.1 and Node 24.22.3 are the declared floors', () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(manifest.engines.dsh, '^0.2.2-rc.1 || ^0.3.0-rc.1', 'the tested lower bound must not be relaxed');
+  assert.equal(manifest.engines.dsh, '^0.2.2-rc.1 || ^0.3.0-rc.1 || ^0.4.0-rc.1', 'the tested lower bound must not be relaxed');
   assert.equal(manifest.engines.node, '^24.22.3 || >=26.13.1', 'the Node floor must follow the Host');
 
   // Declaration check only: no DSH 0.2.0/0.2.1 host and no older Node was executed here.
@@ -492,8 +492,14 @@ test('T4/T5 declaration boundary: DSH 0.2.2-rc.1 and Node 24.22.3 are the declar
   assert.equal(satisfiesLowerBound('0.3.0-rc.1', manifest.engines.dsh), true);
   assert.equal(satisfiesLowerBound('0.3.0-rc.2', manifest.engines.dsh), true);
   assert.equal(satisfiesLowerBound('0.3.0', manifest.engines.dsh), true);
+  // 0.7.0: the 0.4 line is declared from the release this plugin was verified on
+  // (isolated Web instance, panels plus a real delegation readback).
+  assert.equal(satisfiesLowerBound('0.4.0-rc.1', manifest.engines.dsh), true);
+  assert.equal(satisfiesLowerBound('0.4.0', manifest.engines.dsh), true);
   // Each caret stays bounded, and a prerelease below the verified one is excluded.
   assert.equal(satisfiesLowerBound('0.3.0-alpha.1', manifest.engines.dsh), false);
-  assert.equal(satisfiesLowerBound('0.4.0-rc.1', manifest.engines.dsh), false);
+  assert.equal(satisfiesLowerBound('0.4.0-alpha.1', manifest.engines.dsh), false);
+  assert.equal(satisfiesLowerBound('0.4.0-alpha.3', manifest.engines.dsh), false);
+  assert.equal(satisfiesLowerBound('0.5.0-rc.1', manifest.engines.dsh), false);
   assert.equal(satisfiesLowerBound('1.0.0', manifest.engines.dsh), false);
 });
