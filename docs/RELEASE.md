@@ -15,10 +15,10 @@ GitHub `main` 是贡献与源码验证线；`release/<major>.<minor>.x` 是只�
 
 | 项 | 值 |
 |---|---|
-| 版本 | `0.7.1`（分支 `fix/project-workspace-path`；尚未提交、合入、发布） |
+| 版本 | `0.7.1`（分支 `fix/project-workspace-path`；本地构建时尚未提交） |
 | 本地构建 | 2026-12-28，从分支工作树 `npm pack --pack-destination release` |
 | npm 包 | 14 个文件，132646 字节 |
-| tarball | `lienze-dsh-subagent-model-policy-0.7.1.tgz` |
+| 本地测试 tarball | `lienze-dsh-subagent-model-policy-0.7.1.tgz`（工作树构建，仓库 `release/` 中的文件随后已替换为正式导出包） |
 | SHA-256 | `1ad6a931b4ae774ca9db5fe362c0722d41b6551bf53d6206d8cb7324cec1fa17` |
 | SHA-1 | `5e39ff7972560ac47ebdfba989de4479eedc81b0` |
 | Integrity | `sha512-0i+K7oOeQsf5yw0lA8uuOjRyLuh7LR+HNxEAq9HX2LQoQvP9KydLzK0c0echOYOqQCk8A9wyqKw/dRL+qlovIQ==` |
@@ -26,6 +26,28 @@ GitHub `main` 是贡献与源码验证线；`release/<major>.<minor>.x` 是只�
 | 本机安装 | 装入本机 web profile（`dsh plugin --profile web add file:<tarball>`），安装后版本 `0.7.1`；独立 Web 0.4.0-rc.1 实例验证见 `test/VISUAL-BASELINE.md` §10 |
 | 真实界面与委派 | 项目层面板恢复：项目 `dsh-subagent-model-policy` 生效中，当前生效「灵-1」；真实委派运行记录 `strategyName=灵-1`，请求与实际响应模型同为 `opencode-go/deepseek-v4.1-flash` |
 | 测试残留 | web profile 现安装 0.7.1 本地 `file:` 包；测试会话新增一条委派消息与一条运行记录 |
+
+本地测试构建与正式导出包只差 `package.json`：公开导出脚本移除研发用 `scripts` 字段，其余 13 个包内文件逐字节相同。正式包的摘要见下。
+
+## 0.7.1 发布记录
+
+GitHub 侧已发布（2026-12-28）：PR #13 合并到 `main` 后，从合并提交 `3602bcd` 导出并在 `release/0.7.x` 提交清洗副本与标签；npm 侧由负责人执行，此处不写未回读的 registry 结论。
+
+| 项 | 值 |
+|---|---|
+| 公开验证源码 | `main` 的 PR #13 合并提交 `3602bcd` |
+| 清洗提交 | `da8cb1b`（`release/0.7.x`，提交信息 `release: 0.7.1`），27 个文件与导出逐文件一致 |
+| tag | `v0.7.1`（附注标签，指向 `da8cb1b`），不可移动 |
+| GitHub Release | https://github.com/ChenMuDX/dsh-subagent-model-policy/releases/tag/v0.7.1 （非 draft、非预发布，附件为同一 tarball） |
+| 干净导出 | 27 个文件，路径/凭据/台账扫描 0 命中，清单摘要 `d007304adfc7b3b846e525bb313a6e974b327bb01cd3a0705af313598aa50a06` |
+| npm 包 | 由导出副本 `npm pack --ignore-scripts` 生成，14 个文件，132512 字节 |
+| tarball | `lienze-dsh-subagent-model-policy-0.7.1.tgz` |
+| SHA-256 | `2a49e7e3c67a82308fbb05667656b1eab3a556749bceb095be55dccb20f6e836` |
+| SHA-1 | `f7f27e4654810dc6ce55f686f848d6b8486380f9` |
+| Integrity | `sha512-TPcEyWBtl+x3qCXBstA4WdCsCTKLIe/zYK9+2eHf48ghtDMqebycsMaCuemycCRx6mJOiJe9tTthC7zh9KBcOw==` |
+| 测试 | `npm run check`、`npm run check:contract`、`git diff --check` 通过；全量 493 项：492 通过、0 失败、1 跳过（Windows 符号链接） |
+| 真实验证 | 独立 Web `0.4.0-rc.1` 实例：项目层面板显示「当前生效 灵-1」「项目 生效中」；真实委派运行记录 `strategyName=灵-1`，请求与实际响应均为 `opencode-go/deepseek-v4.1-flash`。详见 `test/VISUAL-BASELINE.md` §10 |
+| npm 侧 | 待负责人发布后回填 registry 摘要 |
 
 ## 0.7.0 本地构建与发布记录
 
