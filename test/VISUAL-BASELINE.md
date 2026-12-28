@@ -164,3 +164,18 @@ F‑67 立项时记录的问题是「首页生效行只靠底色，对比约 1.1
 未复验（本版未改这些路径，沿用自动化测试与 §7、§8 结论）：全局策略库的新建/删除/切换、启用开关的开与关、项目层与会话层的优先级交接。
 
 测试残留：web profile 现安装 `@lienze/dsh-subagent-model-policy@0.7.0`（来自本地 `file:` 包）；留下一个用于委派验证的临时会话。
+
+## 10. 0.7.1 项目层修复真实界面复验（Web 0.4.0-rc.1，2026-12-28）
+
+独立 Web 实例（桌面安装包自带的 `dsh.cmd`，`--profile web --port 0`，宿主 `0.4.0-rc.1`），web profile 装入 `0.7.1` 本地构建。通过浏览器无障碍文本树读取界面，未做像素级目视比对（界面代码本版未改）。
+
+| 项 | 结果 |
+|---|---|
+| 版本与加载 | 会话策略面板显示包版本 `0.7.1`；启动日志的跳过清单中没有本插件 |
+| 项目层恢复 | 打开工作区 `dsh-subagent-model-policy` 下已有会话（自身没有策略指针）：面板显示「当前生效 编辑策略：灵-1」「本会话：跟随项目」「项目 生效中」「dsh-subagent-model-policy · 灵-1」（模型 `deepseek-v4.1-flash、hy4flash-free、gpt-6.3-astra、DeepSeek-Flash`） |
+| 修复前对照 | 同一会话在 0.7.0 上项目层不可用，只能落到全局层「全局-1」（§9 的委派即由全局策略路由） |
+| 真实委派 | 在同一会话让模型调用 `delegate_with_policy`（任务「只回复数字 7」，描述「项目层验证」）。子智能体完成并回复 7，助手报告与委派 prompt 一致 |
+| 证据回读 | 独立回读插件 `runs` 记录：`entry=delegate_with_policy`、`backend=spawn`、`strategyName=灵-1`、`strategyType=auto`、`routingSource=llm`；`evidenceSnapshot.requested` 与 `actual` 均为 `opencode-go/deepseek-v4.1-flash` |
+| 数据未改写 | 共享池记录的 `projectStrategyId` 仍指向「灵-1」，`global.json` 未被改写（revision 22、启用、选中「全局-1」） |
+
+未复验（本版未改这些路径，沿用自动化测试及 §7、§8）：全局策略库增删切换、启用开关、会话优先于项目的显式切换。测试残留：web profile 已升级为本地 `file:` 的 0.7.1 构建；测试会话新增一条委派消息，`runs` 目录新增一条记录。

@@ -6,6 +6,9 @@
 
 Author: lez · DeepSeek Harness `^0.2.2-rc.1 || ^0.3.0-rc.1 || ^0.4.0-rc.1` (`0.2.2-rc.1` to `0.2.3-alpha.4` verified on a real host; `0.3.0-rc.1` and `0.3.0-rc.2` supported, with delegation verified on `0.3.0-rc.1`; `0.4.0-rc.1` verified for the panels and delegation; the declared range also covers `0.3.1-rc.1`) · Node `^24.22.3 || >=26.13.1`.
 
+> **What's new in 0.7.1**:
+> - **Fixes the project layer on DSH `0.4.0`**: DSH 0.4.0 moved a workspace's directory from `Workspace.path` into its default environment (`Workspace.defaultEnvironmentId` + `registry.environments.mainDirectory`); matching on the old field made the project layer report that the session belongs to no registered workspace. Version 0.7.1 accepts both shapes: use `path` when present (0.2.x/0.3.x), otherwise read the default environment (0.4.0); a workspace whose environment cannot be read is dropped rather than guessed. Saved project records are matched by workspace id and are unaffected.
+>
 > **What's new in 0.7.0**:
 > - **Supports DeepSeek Harness `0.4.0-rc.1`**: earlier releases declared Host support only up to `0.3.x`, so `0.4.0-rc.1` refused to load the plugin as incompatible. The declaration is now `^0.2.2-rc.1 || ^0.3.0-rc.1 || ^0.4.0-rc.1`.
 > - **No change in behaviour**: strategies, the model pool, the global layer, the storage format and the interface are unchanged. Every Host upgrade-guide item was checked against the plugin, and each Host service, event and UI slot the plugin uses was confirmed against the interface definitions inside the `0.4.0-rc.1` installation; none changed.

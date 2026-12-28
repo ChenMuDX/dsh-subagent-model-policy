@@ -9,6 +9,24 @@ GitHub `main` 是贡献与源码验证线；`release/<major>.<minor>.x` 是只�
 3. 用正式维护线保存清洗副本，不再手工另改运行时代码；核对清洗提交的树与导出一致。经负责人授权，才可在精确清洗提交上创建新标签与正式 Release；npm 发布另行授权。不能移动已发标签，也不能把公开 `main` 上的测试或 CI 配置带入正式发布树。
 4. 记录公开验证源码 SHA、正式清洗提交 SHA、标签、归一化文件核对结果和 npm tarball 摘要。线上验证分别对照 GitHub 标签指向与 npm registry 下载包。公开 PR 测试没有任何发布授权。
 
+## 0.7.1 本地构建（供测试）
+
+本版修复 DSH `0.4.0` 上项目层策略因工作区目录字段变化而全部失效的问题；`engines.dsh` 不变（`^0.2.2-rc.1 || ^0.3.0-rc.1 || ^0.4.0-rc.1`）。
+
+| 项 | 值 |
+|---|---|
+| 版本 | `0.7.1`（分支 `fix/project-workspace-path`；尚未提交、合入、发布） |
+| 本地构建 | 2026-12-28，从分支工作树 `npm pack --pack-destination release` |
+| npm 包 | 14 个文件，132646 字节 |
+| tarball | `lienze-dsh-subagent-model-policy-0.7.1.tgz` |
+| SHA-256 | `1ad6a931b4ae774ca9db5fe362c0722d41b6551bf53d6206d8cb7324cec1fa17` |
+| SHA-1 | `5e39ff7972560ac47ebdfba989de4479eedc81b0` |
+| Integrity | `sha512-0i+K7oOeQsf5yw0lA8uuOjRyLuh7LR+HNxEAq9HX2LQoQvP9KydLzK0c0echOYOqQCk8A9wyqKw/dRL+qlovIQ==` |
+| 测试 | `npm run check`、`npm run check:contract`（0 failures / 1 既有 note）、`git diff --check` 通过；全量 493 项：492 通过、0 失败、1 跳过（Windows 符号链接）；新增 2 项 0.4.0 形状用例（旧代码上均失败、修复后通过） |
+| 本机安装 | 装入本机 web profile（`dsh plugin --profile web add file:<tarball>`），安装后版本 `0.7.1`；独立 Web 0.4.0-rc.1 实例验证见 `test/VISUAL-BASELINE.md` §10 |
+| 真实界面与委派 | 项目层面板恢复：项目 `dsh-subagent-model-policy` 生效中，当前生效「灵-1」；真实委派运行记录 `strategyName=灵-1`，请求与实际响应模型同为 `opencode-go/deepseek-v4.1-flash` |
+| 测试残留 | web profile 现安装 0.7.1 本地 `file:` 包；测试会话新增一条委派消息与一条运行记录 |
+
 ## 0.7.0 本地构建与发布记录
 
 本版只扩展宿主兼容声明（`engines.dsh` 增加 `^0.4.0-rc.1`），运行代码未改动。
