@@ -169,10 +169,10 @@ function createScope(backing) {
     },
     sessions: {get:(id) => scope.sessions.get(id)},
     storageDomain,
-    subagentModelSelection: {current:() => ({enabled:true, allowedModels:[ROUTE_A, ROUTE_B]})},
+    subagentModelSelection: {allowedRoutes:() => [ROUTE_A, ROUTE_B]},
     subagents: {
       resolveMaxDepth:() => 2,
-      getProvider:() => ({prepareContinuable() {}, capabilities:{agentOptions:true, depthLimit:true}}),
+      getProvider:() => ({continuable:true, capabilities:{agentOptions:true, depthLimit:true}}),
     },
     llm: {
       listProviders:() => [{id:'p'}],
@@ -472,26 +472,31 @@ function satisfiesLowerBound(version, range) {
   return range.split(' || ').some((branch) => satisfiesCaret(version, branch.trim()));
 }
 
-test('T4/T5 declaration boundary: DSH 0.2.2-rc.1 and Node 24.22.3 are the declared floors', () => {
+test('T4/T5 declaration boundary: DSH 0.3.0-rc.1 and Node 24.22.3 are the declared floors', () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.equal(manifest.engines.dsh, '^0.2.2-rc.1 || ^0.3.0-rc.1 || ^0.4.0-rc.1', 'the tested lower bound must not be relaxed');
+  assert.equal(manifest.engines.dsh, '^0.3.0-rc.1 || ^0.4.0-rc.1', 'the tested lower bound must not be relaxed');
   assert.equal(manifest.engines.node, '^24.22.3 || >=26.13.1', 'the Node floor must follow the Host');
 
-  // Declaration check only: no DSH 0.2.0/0.2.1 host and no older Node was executed here.
+  // Declaration check only: no DSH 0.2.x host and no older Node was executed here.
+  // 0.2.x is deliberately outside the declared range: the plugin no longer
+  // supports it, and the Host refuses to load the package there.
   assert.equal(satisfiesLowerBound('0.2.0', manifest.engines.dsh), false);
   assert.equal(satisfiesLowerBound('0.2.1', manifest.engines.dsh), false);
   assert.equal(satisfiesLowerBound('0.2.2-alpha.1', manifest.engines.dsh), false);
-  assert.equal(satisfiesLowerBound('0.2.2-rc.1', manifest.engines.dsh), true);
-  assert.equal(satisfiesLowerBound('0.2.2-rc.5', manifest.engines.dsh), true);
-  assert.equal(satisfiesLowerBound('0.2.2', manifest.engines.dsh), true);
-  // DSH 0.2.3-alpha.4 is the release this plugin was verified against.
-  assert.equal(satisfiesLowerBound('0.2.3-alpha.4', manifest.engines.dsh), true);
-  assert.equal(satisfiesLowerBound('0.2.9', manifest.engines.dsh), true);
+  assert.equal(satisfiesLowerBound('0.2.2-rc.1', manifest.engines.dsh), false);
+  assert.equal(satisfiesLowerBound('0.2.2-rc.5', manifest.engines.dsh), false);
+  assert.equal(satisfiesLowerBound('0.2.2', manifest.engines.dsh), false);
+  // DSH 0.2.3-alpha.4 was a release this plugin once verified against; 0.7.2
+  // drops the whole 0.2.x line on purpose.
+  assert.equal(satisfiesLowerBound('0.2.3-alpha.4', manifest.engines.dsh), false);
+  assert.equal(satisfiesLowerBound('0.2.9', manifest.engines.dsh), false);
   // F-75: the 0.3 line is declared from the release this plugin was verified on.
   // A caret range covers that line's eventual release, which no run has exercised.
   assert.equal(satisfiesLowerBound('0.3.0-rc.1', manifest.engines.dsh), true);
   assert.equal(satisfiesLowerBound('0.3.0-rc.2', manifest.engines.dsh), true);
   assert.equal(satisfiesLowerBound('0.3.0', manifest.engines.dsh), true);
+  // 0.7.2: 0.3.0-rc.5 is the last 0.3 release, checked against its source.
+  assert.equal(satisfiesLowerBound('0.3.0-rc.5', manifest.engines.dsh), true);
   // 0.7.0: the 0.4 line is declared from the release this plugin was verified on
   // (isolated Web instance, panels plus a real delegation readback).
   assert.equal(satisfiesLowerBound('0.4.0-rc.1', manifest.engines.dsh), true);

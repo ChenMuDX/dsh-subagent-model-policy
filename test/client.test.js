@@ -984,6 +984,45 @@ test('the home page keeps the list action and the stop action per scope row', as
   assert.equal(empty.harness.descendants(empty.harness.scopeRow('session')).filter((node) => node.type === 'button').length, 1);
 });
 
+test('the project row shows the name and models on one line and the path on its own line', async () => {
+  const base = {available: true, applied: true, reason: '', projectRevision: 2, libraryRevision: 4, sessionRevision: 6, sessionStrategyId: 's1', projectStrategyId: 's1', effectiveScope: 'session'};
+  const row = async (project) => {
+    const {harness} = await mount(snapshot({
+      management: management({strategies: [fixedStrategy(A)], pool: [poolEntry(A)]}),
+      candidates: [candidate(A)],
+      scope: {...base, project},
+    }));
+    const section = harness.scopeRow('project');
+    const classed = (className) => harness.descendants(section)
+      .find((node) => typeof node.props?.className === 'string' && node.props.className.split(/\s+/).includes(className)) || null;
+    return {
+      text: flat(textOf(section)),
+      name: flat(textOf(classed('lezsp-value-name'))),
+      models: flat(textOf(classed('lezsp-value-models'))),
+      path: classed('lezsp-value-path') ? flat(textOf(classed('lezsp-value-path'))) : '',
+    };
+  };
+  const multi = await row({id: 'w1', title: 'demo', path: 'G:/project', paths: ['G:/project', 'G:/shared', 'G:/docs']});
+  assert.equal(multi.name, 'demo · 实现', 'the project name and strategy stay on the value line');
+  assert.equal(multi.models, 'a', 'the models follow the strategy on the same line');
+  assert.equal(multi.path, 'G:/project · +2 more folders', 'the path and folder count are their own line');
+  assert.ok(multi.text.includes('demo · 实现 a G:/project · +2 more folders'), multi.text);
+  const single = await row({id: 'w1', title: 'demo', path: 'G:/project', paths: ['G:/project']});
+  assert.equal(single.name, 'demo · 实现');
+  assert.equal(single.path, 'G:/project');
+  assert.ok(!single.text.includes('+'), 'a single folder carries no extra count');
+  for (const project of [
+    {id: 'w1', title: 'demo', path: 'G:/project', paths: []},
+    {id: 'w1', title: 'demo', path: '', paths: ['G:/project']},
+  ]) {
+    const missing = await row(project);
+    assert.equal(missing.name, 'demo · 实现', missing.text);
+    assert.equal(missing.path, '', 'an unreadable directory adds no path line');
+    assert.ok(!missing.text.includes('G:/project'), 'an unreadable directory adds no path text');
+    assert.ok(!missing.text.includes('+'), 'an unreadable directory adds no extra count');
+  }
+});
+
 test('the pick list marks the decided entry, keeps the diagnostics and edits on its own', async () => {
   const strategies = [fixedStrategy(A), fixedStrategy(B, {id: 's2', name: '备用'})];
   const {harness} = await mount(snapshot({

@@ -11,7 +11,7 @@ import {
   readReasoning, noReasoning, assertHostActive,
   recomputeActiveAfterPoolSave, applyPoolRemovalOutcome, poolRemovalImpactCounts, poolImpactPreview,
   pruneLibraryToPool, pruneStrategyToPool, usableStrategy,
-  resolveProjectScope, isUnderDirectory, readProjectRecord,
+  readProjectRecord,
   readPresetCards, buildPresetIndex, resolveEntrySource,
   MAX_SKIPPED, MAX_CARDS, readCardEntries, setCard,
   readGlobalStrategy, globalLibraryView,
@@ -45,31 +45,6 @@ test('F-54: fallback is optional, exact and preserved across save, activation an
   const def=readDefault({default:defaultFromStrategy(saved,pool(a,b),null)});
   assert.deepEqual(importDefault(def,{id:'new',authorized:[a,b]}).strategies[0].routingDefault,b);
   assert.equal(importDefault(def,{id:'new',authorized:[a]}).strategies[0].routingDefault,undefined);
-});
-
-test('F-58: a session belongs to the project whose directory contains its own',()=>{
-  // The Host workspace directory and a subdirectory of it.
-  const workspaces=[{id:'w1',path:'G:/project',title:'project'},{id:'w2',path:'G:/project/sub',title:'sub'}];
-  assert.equal(resolveProjectScope('G:/project',workspaces).id,'w1');
-  // A directory below the workspace belongs to it (the user ruled S2).
-  assert.equal(resolveProjectScope('G:/project/src/deep',workspaces).id,'w1');
-  // The most specific project wins when two match.
-  assert.equal(resolveProjectScope('G:/project/sub',workspaces).id,'w2');
-  // A sibling with the same prefix is NOT inside the project.
-  assert.equal(resolveProjectScope('G:/project-2',workspaces),null);
-  assert.equal(isUnderDirectory('G:/project-2','G:/project'),false);
-  assert.equal(isUnderDirectory('G:/project','G:/project'),true);
-  assert.equal(resolveProjectScope('G:/elsewhere',workspaces),null);
-  assert.equal(resolveProjectScope('',workspaces),null);
-});
-
-test('F-58: canonical directory boundaries preserve roots and significant filename characters',()=>{
-  assert.equal(isUnderDirectory('/work/task','/','linux'),true);
-  assert.equal(isUnderDirectory('/work/a','/work/a ','linux'),false);
-  assert.equal(isUnderDirectory('/work/a\\b','/work/a','linux'),false);
-  assert.equal(isUnderDirectory('G:\\work','g:/','win32'),true);
-  assert.equal(isUnderDirectory('H:\\work','G:/','win32'),false);
-  assert.equal(isUnderDirectory('\\\\server\\share-two','\\\\server\\share','win32'),false);
 });
 
 test('F-58: a stored project record keeps its flag, path and revision',()=>{
