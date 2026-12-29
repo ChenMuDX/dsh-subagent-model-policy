@@ -1,6 +1,6 @@
 # 路线图
 
-更新日期：2026-12-28（`0.7.1` 已发布：修复 DSH 0.4.0 上的项目层匹配；`0.7.0` 适配 DSH `0.4.0-rc.1`；`0.6.0` 的全局模型策略与多条命名全局策略结论不变）。
+更新日期：2026-12-29（`0.7.1` 已发布：修复 DSH 0.4.0 上的项目层匹配；`0.7.2` 未发布：宿主兼容收敛到 0.3/0.4 双版本、项目层改为按宿主会话归属判定、项目行分两行显示名称与模型名和项目路径；`0.7.0` 适配 DSH `0.4.0-rc.1`；`0.6.0` 的全局模型策略与多条命名全局策略结论不变）。
 
 本文件回答两个问题：**现在代码里有什么**、**还欠什么**。每条状态都对应可在仓库中查到的证据（源码标记、测试用例、发布记录），不引用开发库台账或内部证据。
 
@@ -15,7 +15,7 @@
 | 面板配置 → 注入 → 委派 → 实际响应回读 | 已实现 | `index.js` 的 `delegate_with_policy`、`subagent_policy`；执行证据区分 `assistant/message` 与 `request/header` |
 | 自动化回归 | 通过 | 以本次运行为准，不写死总数，见 [测试路书](TESTING.md)；跳过项取决于环境（Windows 符号链接、缺 Bash 时的动态发布模拟） |
 | 契约自查与语法门禁 | 通过 | `npm run check`、`npm run check:contract` |
-| 宿主兼容声明 | 已对齐 | `engines.dsh: ^0.2.2-rc.1 \|\| ^0.3.0-rc.1 \|\| ^0.4.0-rc.1`、`engines.node: ^24.22.3 \|\| >=26.13.1`；`0.2.3-alpha.4` 与 `0.3.0-rc.1` 均已实机验证（后者见 F‑75）；`0.6.0` 支持 `0.3.0-rc.2`（独立 Web 0.3.0-rc.2 实例已实机验证）；`0.7.0` 支持 `0.4.0-rc.1`（独立 Web 0.4.0-rc.1 实例已验证界面与委派，见 §3.6）；`0.7.1` 修复 0.4.0 上的项目层匹配（见 §3.7）；`includePrerelease` 区间同时覆盖 `0.3.1-rc.1` |
+| 宿主兼容声明 | 已对齐 | `engines.dsh: ^0.3.0-rc.1 \|\| ^0.4.0-rc.1`、`engines.node: ^24.22.3 \|\| >=26.13.1`；不再支持 0.2.x；0.3 线最后一个 rc `0.3.0-rc.5` 已核对源码（未实机验证），`0.4.0-rc.1` 已实机验证界面与委派（见 §3.6）；0.7.2（未发布，见 §3.8）把项目层改为按宿主登记的工作区成员关系判定归属，0.3.x 与 0.4.x 共用同一套判定；`includePrerelease` 区间同时覆盖 `0.3.1-rc.1` |
 | 真实 GUI 目视验收 | **部分完成**：F‑76 已完成，F‑54、F‑74 仍待做 | 见 §3；F‑76 记录见 [目视基线](../test/VISUAL-BASELINE.md) §7、§8 |
 | 深度/存活超限、策略版本切换等真实场景 | 暂缓 | 保留单测结论，不写成真实验证通过 |
 
@@ -28,13 +28,13 @@
 | F-50 | 候选不可用时标记并沉底，刷新不删除 | `index.js` `pool.sync` | `host.test.js` |
 | F-52 | 预设能力卡随包发布并自动填充空白条目 | `presets/capability-cards.json`、`management.js` `buildPresetIndex` / `resolveEntrySource` | `host.test.js`、`management.test.js`、`client.test.js` |
 | F-74 | 策略默认配置：新建策略按类型预填内置模板（固定目标留空、自选候选取池中已授权且可用者、兜底留空） | `client.js` 纯函数块 `STRATEGY_TEMPLATES`、`strategyDraftOf`、`switchType` | `client.test.js` |
-| F-75 | 本地后端声明两代兼容：`continuable: true`（DSH `0.3.0-rc.1`）与 `prepareContinuable()`（`0.2.x`）都接受 | `index.js` `delegate_with_policy` 的后端能力判定 | `host.test.js`（4 项）、`lifecycle.test.js`（区间逐段求值） |
+| F-75 | 本地后端声明：接受 `continuable: true`（DSH `0.3.0-rc.1` 起）；0.7.2 移除旧版本地后端声明的兼容 | `index.js` `delegate_with_policy` 的后端能力判定 | `host.test.js`、`lifecycle.test.js`（区间逐段求值） |
 | F-77 | 导出的 CHANGELOG 必须保留上一版：`HISTORY_SECTIONS` 漏同步会让刚发布的版本整段消失 | `scripts/export-public.mjs` `HISTORY_SECTIONS` | `export.test.js` |
 | F-76 | 全局模型策略：第三个作用域层，跨工作区兜底；多条命名全局策略（`strategies[]` + `activeStrategyId` + 独立 `enabled`）；候选直接引用宿主放行；左侧全局面板入口、全局策略库与全局策略编辑器 | `management.js` / `index.js` / `client.js`（`0.6.0`） | `host.test.js`、`client.test.js` 的 F‑76 用例 |
 | F-54 | 路由模块：LLM 按任务、规则与能力卡选模型，选不出用默认模型 | `index.js` `judge` / `autoSelection`；`policy.js` `routingDefault` | `host.test.js`（5 项）、`client.test.js` |
 | F-56 | 新建策略按类型预填默认名（固-N / 灵-N） | `client.js` `namePrefixFixed` / `namePrefixAuto` | `client.test.js` |
 | F-57 | 模型池按 provider 分组 | `client.js` `poolGroupCount`、`.lezsp-pool-group` | `client.test.js` |
-| F-58 | 项目级作用域：按注册工作区路径判定；DSH 0.4.0 的目录改由工作区默认环境提供 | `management.js` `resolveProjectScope`、`index.js` `workspaceList` / `effectiveScope` | `host.test.js`（含 0.4.0 形状 2 项） |
+| F-58 | 项目级作用域：0.7.2 起按宿主登记的工作区成员关系判定会话归属，0.3.x 与 0.4.x 共用同一套判定（此前按注册工作区路径；0.4.0 的目录由工作区默认环境提供） | `management.js` `readProjectRecord`、`index.js` `workspaceList` / `effectiveScope` | `host.test.js` |
 | F-59 | 池保存不再被启用中策略的引用阻塞 | `management.js` `recomputeActiveAfterPoolSave` / `applyPoolRemovalOutcome` | `host.test.js`、`client.test.js` |
 | F-61 | 工作区共享模型池与能力卡 | `index.js` `pools` 表 | `host.test.js` |
 | F-62 | 恢复某模型的默认能力卡 | `index.js` `pool.preset`、`management.js` `restorePresetCard` | `host.test.js`、`client.test.js` |
@@ -130,6 +130,16 @@ README 中三张全局界面图（全局策略页、全局策略库、全局策�
 - **自动化**：`host.test.js` 新增 2 项 0.4.0 形状用例（无 `path` 时从环境解析；环境不可读时只丢弃该工作区、其余仍匹配）。两项在旧代码上均失败，改后通过。
 - **已实机验证（2026-12-28）**：0.7.1 本地构建装入本机 web profile 后，在独立 Web 0.4.0-rc.1 实例打开工作区 `dsh-subagent-model-policy` 下的会话，面板显示「当前生效 灵-1」「项目 生效中」「dsh-subagent-model-policy · 灵-1」；真实委派运行记录命中项目策略「灵-1」，请求与实际响应模型同为 `opencode-go/deepseek-v4.1-flash`。记录见 `test/VISUAL-BASELINE.md` §10 与 `docs/RELEASE.md`。
 - **发布（2026-12-28）**：PR #13 合并提交 `3602bcd` → `release/0.7.x` 清洗提交 `da8cb1b`，附注标签 `v0.7.1`，GitHub Release 已发布；npm 侧负责人已发布并回读一致（`latest=0.7.1`，registry tarball 与本地正式包 SHA-256 相同）。记录见 [RELEASE.md](RELEASE.md) 的「0.7.1 发布记录」。
+
+### 3.8 0.7.2：项目层会话归属与 0.3/0.4 双版本兼容（未发布）
+
+- **宿主兼容范围收敛**：`engines.dsh` 由 `^0.2.2-rc.1 || ^0.3.0-rc.1 || ^0.4.0-rc.1` 收敛为 `^0.3.0-rc.1 || ^0.4.0-rc.1`，不再支持 `0.2.x`。0.3 线最后一个 rc 是 `0.3.0-rc.5`（2026-12-23 发布），其宿主接口面已覆盖本插件所需：模型选择授权、子智能体容量与创建、会话投影、存储域，以及本地后端的续接声明。`0.3.0-rc.5` 已核对源码（未实机验证）；`0.4.0-rc.1` 已实机验证界面与委派（见 §3.6）。
+- **项目层改为按宿主会话归属判定**：项目作用域不再按会话工作目录匹配，改为按宿主登记的工作区成员关系判定会话归属，0.3.x 与 0.4.x 共用同一套判定。依据：0.4.0 的工作区支持多个文件夹（第一个是主目录），成员归属不再取决于会话目录；两个工作区主目录可以相同，目录还可以互相包含，目录匹配在这种模型下不再成立；宿主文档明确工作区归属以登记的成员关系为准，不从会话目录派生。
+- **多目录工作区的界面显示**：项目作用域行分两行显示：第一行是工作区标题、当前项目策略名与模型名，第二行是主目录与其余目录数量；目录读不出时只显示第一行。
+- **用户可见的行为收窄（0.3.x）**：宿主 0.3.x 的账本要求会话 `cwd` 的 realpath **严格等于**工作区路径才算成员，因此位于工作区子目录下的会话自 0.7.2 起不再算作该项目成员（0.7.1 的前缀匹配会算）。这与宿主口径一致，属于行为收窄，不写成「行为不变」。
+- **移除的 0.2.x 兼容分支**：旧版宿主的授权契约与按会话固化的授权快照读取、旧版本地后端的续接声明、旧版嵌套的激活参数形状。
+- **清理已从宿主移除的入口**：注入文案与覆盖说明里删掉宿主已移除的两个原生入口，只保留 `subagent` 与 `subagent_fork`（宿主自 `0.2.1-rc.2` 起移除其中一个；另一个工具已移除，仅保留旧日志事件）。
+- **验证状态**：自动测试已过（`npm run check`、`npm run check:contract`、`git diff --check`；全量 493 项 454 通过、0 失败、7 跳过，32 项失败为本机会话沙箱禁止子进程管道捕获所致，失败集合与改动前逐条一致）。真实界面已在独立 Web `0.4.0-rc.1` 实例复验：面板版本 `0.7.2`，工作区 `06-chat` 下一个既有会话显示「当前生效 灵-1」「项目 生效中」，项目层归属正确；该工作区加入第二个目录后复验，项目作用域行显示「06-chat · G:\03-workSpace\06-chat · +1 个目录 · 灵-1」，多目录显示正确。随后项目行改为第一行显示项目名称、当前项目策略名与模型名，第二行显示主目录与其余目录数量；代码、原型与 README 已同步，新布局的真实界面待复验。记录见 [RELEASE.md](RELEASE.md) 的「0.7.2 本地构建（供测试）」与 `test/VISUAL-BASELINE.md` §11、§11.1。
 
 ## 4. 长期边界
 

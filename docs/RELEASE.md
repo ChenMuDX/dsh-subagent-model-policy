@@ -9,6 +9,19 @@ GitHub `main` 是贡献与源码验证线；`release/<major>.<minor>.x` 是只�
 3. 用正式维护线保存清洗副本，不再手工另改运行时代码；核对清洗提交的树与导出一致。经负责人授权，才可在精确清洗提交上创建新标签与正式 Release；npm 发布另行授权。不能移动已发标签，也不能把公开 `main` 上的测试或 CI 配置带入正式发布树。
 4. 记录公开验证源码 SHA、正式清洗提交 SHA、标签、归一化文件核对结果和 npm tarball 摘要。线上验证分别对照 GitHub 标签指向与 npm registry 下载包。公开 PR 测试没有任何发布授权。
 
+## 0.7.2 本地构建（供测试）
+
+本版把宿主兼容范围收敛到 DSH `0.3.x` 与 `0.4.x` 两个大版本，并把项目层改为按宿主登记的工作区成员关系判定会话归属；同时移除 0.2.x 兼容分支与已从宿主移除的入口文案。本节只记录本地构建占位，不表示已发布，不写未回读的 registry 结论，未创建 tag 或 Release。
+
+| 项 | 值 |
+|---|---|
+| 版本 | `0.7.2`（分支 `feat/workspace-membership`；本地构建时尚未提交） |
+| 宿主兼容 | `engines.dsh: ^0.3.0-rc.1 \|\| ^0.4.0-rc.1`；不再支持 `0.2.x`；`engines.node` 保持 `^24.22.3 \|\| >=26.13.1` |
+| 改动摘要 | 项目层按宿主登记的工作区成员关系判定归属（0.3.x 与 0.4.x 共用）；移除旧版宿主的授权契约与按会话固化快照、旧版本地后端的续接声明、旧版嵌套的激活参数形状；注入文案与覆盖说明只保留 `subagent` 与 `subagent_fork`；项目作用域行分两行：第一行显示工作区标题、当前项目策略名与模型名，第二行显示主目录与其余目录数量；README 顶部只保留最近两次发布更新，DSH 徽章改为适配区间，正文去掉内部标识 |
+| 测试结论 | `npm run check`、`npm run check:contract` 通过（0 failures / 1 既有 note）；`git diff --check` 干净；全量 493 项：454 通过、0 失败、7 跳过。32 项失败全部是本机会话沙箱禁止子进程管道捕获所致（`spawnSync` 返回 EPERM），失败用例集合与改动前逐条一致，非仓库缺陷；改动相关的 405 项定向测试（host/management/lifecycle/client/panel/policy/export/manifest）全绿 |
+| 真实验证 | 独立 Web `0.4.0-rc.1` 实例（web profile 装入本分支 0.7.2 本地构建）：面板版本胶囊显示 `0.7.2`，启动日志跳过清单中没有本插件；工作区 `06-chat` 下一个既有会话显示「当前生效 灵-1」「本会话 跟随项目」「项目 生效中」，项目层归属正确。该工作区加入第二个目录后复验，项目作用域行显示「06-chat · G:\03-workSpace\06-chat · +1 个目录 · 灵-1」，目录数量显示正确（该次记录为项目行两行布局调整前；新布局待复验）。详见 `test/VISUAL-BASELINE.md` §11 与 §11.1 |
+| 本地构建 | 由 `npm run export:public -- --out <目录>` 生成清洗副本后 `npm pack --ignore-scripts` 打包：14 个文件、131725 字节；SHA-256 `b5bfe30c308106dc86068e87e1a82a5be2906acdcc36ddd31a39429254a58362`、SHA-1 `a5034c55884ae477afa5d3eb6cbad7c8a54f0eb4`、Integrity `sha512-kFOqBB/AdiZVqty0JVP4se1/ja/hQseLugyChRaauUQAy2eup6agcrOAbv9fSs/Z0lNT+6+s7LLYYBqFVu/p0A==`；导出扫描 0 命中（路径 / 凭据 / 台账），清单摘要 `f4e3fd4cfa342a357a2b0a3c44c4025a4207d6f868ef871abc37ae7955f92d5c`；该构建含项目行两行布局（第一行名称、策略名与模型名，第二行项目路径），本地 tarball 位于仓库 `release/`（已被 `.gitignore` 忽略） |
+
 ## 0.7.1 本地构建（供测试）
 
 本版修复 DSH `0.4.0` 上项目层策略因工作区目录字段变化而全部失效的问题；`engines.dsh` 不变（`^0.2.2-rc.1 || ^0.3.0-rc.1 || ^0.4.0-rc.1`）。

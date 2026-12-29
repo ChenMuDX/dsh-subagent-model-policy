@@ -13,7 +13,7 @@ function descriptor(maxActiveSubagents, over={}){
 }
 function fixture(){
   const events=new Map(),tools=new Map(),commands=new Map(),contexts=[],live=new Map(),sessions=new Map(),tables=new Map(),defs=new Map(),effects=[];
-  let initiator, hostRoutes=[a,b], frozen=[a,b], hostEnabled=true;
+  let initiator, hostRoutes=[a,b], hostEnabled=true;
   const started=[];
   let globalValue={revision:0,default:null};
   let failPut=false;
@@ -24,17 +24,27 @@ function fixture(){
   // returns one descriptor per active plugin instance, whose `value` is the
   // resolved live Config. `base`/`user` must never be used as the effective value.
   const settingsService={describe(options){assert.equal(options?.redactSecrets,true,'settings capacity read must redact secrets');if(settingsThrow)throw new Error('settings unavailable');return structuredClone(settingsDescriptors);}};
-  // F-75: the local backend's declaration moved from a `prepareContinuable()`
-  // method (0.2.x) to `continuable: true` (0.3.0-rc.1). The fixture can carry
-  // either shape, neither, or a provider that is absent altogether.
-  let providerShape='prepare', providerPresent=true;
+  // F-75: a local backend declares `continuable: true` (0.3.0-rc.1 and later).
+  // The fixture can carry that shape, none, or a provider that is absent.
+  let providerShape='continuable', providerPresent=true;
   const providerOf=id=>({...providerShape==='continuable'?{continuable:true}:{},
-    ...providerShape==='prepare'?{prepareContinuable(){}}:{},
     capabilities:providerShape==='no-capabilities'?{}:{agentOptions:true,depthLimit:true},inheritsParentContext:id==='fork'});
-  const ctx={logger:{warn(){}},effect:f=>{const d=f();if(d)effects.push(d);return d;},on:(n,f)=>{if(!events.has(n))events.set(n,[]);events.get(n).push(f);return ()=>{};},get:name=>name==='workspaceRegistry'?(registryOverride||(workspaces?{list:()=>structuredClone(workspaces)}:undefined)):(name==='settings'&&settingsPresent?settingsService:undefined),
+  const ctx={logger:{warn(){}},effect:f=>{const d=f();if(d)effects.push(d);return d;},on:(n,f)=>{if(!events.has(n))events.set(n,[]);events.get(n).push(f);return ()=>{};},get:name=>{
+      if(name==='workspaceRegistry') {
+        if(registryOverride) return registryOverride;
+        if(!workspaces) return undefined;
+        return {
+          // The Host's membership truth is the ordered sessionIds ledger. A
+          // fixture workspace without an explicit ledger owns every session.
+          list:()=>structuredClone(workspaces).map(workspace=>({...workspace,sessionIds:Array.isArray(workspace.sessionIds)?workspace.sessionIds:[...sessions.keys()]})),
+          environments:environments ?? {get:()=>undefined,mainDirectory:()=>undefined},
+        };
+      }
+      return name==='settings'&&settingsPresent?settingsService:undefined;
+    },
     agents:{get:k=>live.get(k),list:()=>[...live.values()],currentInitiator:()=>initiator},sessions:{get:k=>sessions.get(k)},
     storageDomain:{open:async()=>({table,global:{get:()=>globalValue,set:async v=>{globalValue=structuredClone(v);}},close:async()=>{}})},
-    subagentModelSelection:{current:()=>({enabled:hostEnabled,allowedModels:hostRoutes})},subagents:{resolveMaxDepth:()=>2,getProvider:id=>providerPresent?providerOf(id):undefined,startActivation:async spec=>{started.push(spec);const child=add(spec.childId,'root',spec.agentOptions??a);await fire('agent/created',{agent:child,source:'startup'});return {childId:spec.childId};}},
+    subagentModelSelection:{allowedRoutes:()=>hostEnabled?hostRoutes:undefined},subagents:{resolveMaxDepth:()=>2,getProvider:id=>providerPresent?providerOf(id):undefined,startActivation:async spec=>{started.push(spec);const child=add(spec.childId,'root',spec.agentOptions??a);await fire('agent/created',{agent:child,source:'startup'});return {childId:spec.childId};}},
     llm:{listProviders:()=>[{id:'p'}],resolveModelInfo:async(p,m)=>({provider:p,id:m,name:m}),resolveCallConfig:async c=>c,
       // The auxiliary routing call: an async iterable of stream chunks, exactly
       // like the Host service. `judgeAnswer` is the text the judge returns.
@@ -42,25 +52,26 @@ function fixture(){
         if(typeof text==='string'&&text)yield{type:'text-delta',index:0,text};
         yield{type:'finish',reason:{kind:'stop'}};}},
     tools:{register:d=>{assert.equal(d.parameters.type,'object','registry requires raw object-rooted JSON Schema');assert.ok(d.parameters.properties);for(const v of Object.values(d.parameters.properties))assert.notEqual(typeof v.required,'boolean','author DSL was not compiled');tools.set(d.name,d);}},commands:{register:d=>commands.set(d.name,d)},systemPrompt:{context:c=>contexts.push(c)},
-    sessionProjections:{register:d=>defs.set(d.key,d),stateOf:(s,k)=>k==='subagentModelSelectionPolicy'?frozen:s.evidence ?? {floor:0}},
+    sessionProjections:{register:d=>defs.set(d.key,d),stateOf:(s,k)=>s.evidence ?? {floor:0}},
   };
   // The Host workspace service is optional; the fixture installs it on demand.
   Object.defineProperty(ctx,'workspaceRegistry',{get(){throw new Error('cannot get property "workspaceRegistry" without inject');}});
   const descriptors=new Map();
-  // F-58: the Host workspace registry is optional. The fixture can carry a
-  // list of `{id, path, title}` and a session working directory, so the
-  // project scope can be exercised without a real Host.
-  let workspaces=null, sessionCwd=null, registryOverride=null;
+  // F-58: the Host workspace registry is optional. The fixture can carry the
+  // 0.3 shape (`{id, path, title, sessionIds}`) or the 0.4 shape
+  // (`{id, title, sessionIds, defaultEnvironmentId}` plus `environments`), so
+  // both project-scope shapes can be exercised without a real Host.
+  let workspaces=null, sessionCwd=null, registryOverride=null, environments=null;
   const add=(id,parent,options=a)=>{const agent={id,options:{...options}};const header={id,...parent?{origin:'subagent',parentSession:parent,delegationDepth:1}:{delegationDepth:0},...(sessionCwd?{cwd:sessionCwd}:{})};const s={header,requestHeader:()=>({config:{provider:options.provider,model:options.model}}),snapshotEvents:()=>descriptors.get(id)??[]};live.set(id,agent);sessions.set(id,s);return agent;};
   const root=add('root');
   const fire=async(n,...args)=>{for(const f of events.get(n)??[])await f(...args);};
   const command=async(request,agent=root)=>{const r=await commands.get('subagent-policy').handler({agent,rawInput:JSON.stringify(request),signal:new AbortController().signal});return r.kind==='success'?JSON.parse(r.text):r;};
   const p={...defaults(2,[a,b]),enabled:true,mode:'auto',maxActive:1};
-  return {ctx,tools,commands,contexts,events,live,sessions,root,add,fire,command,p,table,started,setInitiator:v=>{initiator=v;},setChildDescriptor:(id,data)=>descriptors.set(id,[{type:'subagent/descriptor',seq:0,data}]),setRoutes:v=>{hostRoutes=v;},setFrozen:v=>{frozen=v;},setEnabled:v=>{hostEnabled=v;},effects,globalGet:()=>globalValue,setGlobal:v=>{globalValue=structuredClone(v);},failNextPut:()=>{failPut=true;},
+  return {ctx,tools,commands,contexts,events,live,sessions,root,add,fire,command,p,table,started,setInitiator:v=>{initiator=v;},setChildDescriptor:(id,data)=>descriptors.set(id,[{type:'subagent/descriptor',seq:0,data}]),setRoutes:v=>{hostRoutes=v;},setEnabled:v=>{hostEnabled=v;},effects,globalGet:()=>globalValue,setGlobal:v=>{globalValue=structuredClone(v);},failNextPut:()=>{failPut=true;},
     setSettings:v=>{if(v==='missing'){settingsPresent=false;settingsThrow=false;return;}if(v==='throw'){settingsPresent=true;settingsThrow=true;return;}settingsPresent=true;settingsThrow=false;settingsDescriptors=Array.isArray(v)?v:[v];},
     setJudge:v=>{judgeAnswer=v;},judgeCalls,
     // F-58: install (or remove) the Host workspace registry and the session cwd.
-    setWorkspaces:v=>{workspaces=v;},setWorkspaceRegistry:v=>{registryOverride=v;},setSessionCwd:v=>{sessionCwd=v;for(const s of sessions.values()){if(v)s.header.cwd=v;else delete s.header.cwd;}},
+    setWorkspaces:v=>{workspaces=v;},setWorkspaceRegistry:v=>{registryOverride=v;},setEnvironments:v=>{environments=v;},setSessionCwd:v=>{sessionCwd=v;for(const s of sessions.values()){if(v)s.header.cwd=v;else delete s.header.cwd;}},
     setHostActive:n=>{settingsPresent=true;settingsThrow=false;settingsDescriptors=[descriptor(n)];},
     // F-75: emulate the Host's local-backend declaration shape.
     setProviderShape:v=>{providerShape=v;},
@@ -131,6 +142,7 @@ test('model initiated policy edits are denied',async()=>{const f=fixture();await
 test('save child cannot widen root policy',async()=>{const f=fixture();await apply(f.ctx);const child=f.add('c','root');const r=await f.command({action:'save',expectedRevision:0,policy:f.p},child);assert.equal(r.kind,'error');});
 test('local sibling capacity rejects, disposal frees slot',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:f.p});const c=f.add('c','root');await f.fire('agent/created',{agent:c,source:'startup'});const d=f.add('d','root');await assert.rejects(f.fire('agent/created',{agent:d,source:'startup'}),/本地并发子智能体/);f.live.delete('d');await f.fire('agent/disposed',{agent:c});f.live.delete('c');const e=f.add('e','root');await f.fire('agent/created',{agent:e,source:'startup'});});
 test('creation rejection protects workflow local children too',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:{...f.p,maxDepth:0}});const c=f.add('workflow-child','root');await assert.rejects(f.fire('agent/created',{agent:c,source:'startup'}),/深度/);});
+test('snapshot coverage lists only the surviving native entries',async()=>{const f=fixture();await apply(f.ctx);const s=await f.command({action:'read'});const local=s.coverage.filter(row=>row.status==='local-admission');assert.deepEqual(local.map(row=>row.entry),['subagent','subagent_fork']);assert.ok(!/workflow|spawn_teammate|Teams/i.test(JSON.stringify(s.coverage)));});
 test('outbound check catches route changes after admission',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:{...f.p,models:[f.p.models[0]]}});const c=f.add('c','root');await f.fire('agent/created',{agent:c,source:'startup'});const stream=f.events.get('llm/stream')[0];assert.throws(()=>stream({sessionId:'c',...b},()=>[]),/授权/);assert.deepEqual(stream({sessionId:'c',...a},()=>['ok']),['ok']);});
 test('host revocation blocks subsequent model requests',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:f.p});const c=f.add('c','root');await f.fire('agent/created',{agent:c,source:'startup'});f.setRoutes([]);assert.throws(()=>f.events.get('llm/stream')[0]({sessionId:'c',...a},()=>[]),/撤销/);});
 test('pending request is not displayed as actual model',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:f.p});const c=f.add('c','root');await f.fire('agent/created',{agent:c,source:'startup'});f.sessions.get('c').evidence={requested:a};let s=await f.command({action:'read'});assert.equal(s.runs[0].actualModel,'');f.sessions.get('c').evidence={requested:a,actual:b};s=await f.command({action:'read'});assert.equal(s.runs[0].actualModel,'b');assert.equal(s.runs[0].evidence,'assistant/message');});
@@ -204,28 +216,62 @@ test('F-58: the project scope is unavailable without a workspace, and says why',
   assert.equal(r.kind,'error');
   assert.match(r.text,/工作区服务|工作目录|已注册工作区/);
 });
-test('0.4.0 contract: a workspace without path resolves its directory from the default environment',async()=>{
+test('0.4.0 contract: workspace membership comes from the sessionIds ledger, not the directory',async()=>{
   const f=fixture();
-  f.setWorkspaceRegistry({
-    list:()=>[{id:'w',defaultEnvironmentId:'e1',title:'demo'}],
-    environments:{mainDirectory:id=>id==='e1'?process.cwd():undefined},
+  f.setWorkspaces([{id:'w',title:'demo',defaultEnvironmentId:'e1',sessionIds:['root']}]);
+  f.setEnvironments({
+    get:id=>id==='e1'?{resources:[{kind:'dir',path:'G:/workspace-main'},{kind:'dir',path:'G:/workspace-extra'},{kind:'file',path:'G:/not-a-dir'}]}:undefined,
+    mainDirectory:id=>id==='e1'?'G:/workspace-main':undefined,
   });
-  f.setSessionCwd(process.cwd());
+  // The session cwd is outside the workspace: membership still holds through
+  // the Host's ledger, which is the single truth of project scope.
+  f.setSessionCwd('G:/somewhere-else');
   await apply(f.ctx);
   const read=await f.command({action:'read'});
-  assert.equal(read.scope.available,true,'the 0.4 workspace is found through its environment directory');
+  assert.equal(read.scope.available,true);
   assert.equal(read.scope.project?.id,'w');
+  assert.equal(read.scope.project?.path,'G:/workspace-main');
+  assert.deepEqual(read.scope.project?.paths,['G:/workspace-main','G:/workspace-extra']);
+  assert.equal(read.scope.reason,'');
+  assert.ok(!read.diagnostics.includes('本会话不属于任何已注册工作区，项目级不可用'));
 });
-test('0.4.0 contract: an unreadable environment drops only that workspace instead of guessing a directory',async()=>{
+test('0.3.x contract: path is the only directory and produces one path entry',async()=>{
   const f=fixture();
-  f.setWorkspaceRegistry({
-    list:()=>[{id:'broken',defaultEnvironmentId:'missing',title:'broken'},{id:'ok',defaultEnvironmentId:'e-ok',title:'demo'}],
-    environments:{mainDirectory:id=>{if(id==='e-ok')return process.cwd();throw new Error('environment not found');}},
-  });
-  f.setSessionCwd(process.cwd());
+  f.setWorkspaces([{id:'w',title:'demo',path:'G:/project',sessionIds:['root']}]);
+  f.setSessionCwd('G:/anywhere-else');
   await apply(f.ctx);
   const read=await f.command({action:'read'});
-  assert.equal(read.scope.project?.id,'ok','the readable environment still resolves; the broken one is dropped');
+  assert.equal(read.scope.available,true);
+  assert.equal(read.scope.project.id,'w');
+  assert.equal(read.scope.project.path,'G:/project');
+  assert.deepEqual(read.scope.project.paths,['G:/project']);
+});
+test('0.4.0 contract: an unreadable environment keeps membership with empty directories',async()=>{
+  const cases=[
+    {get:()=>undefined,mainDirectory:()=> 'G:/must-not-be-used'},
+    {get:()=>({resources:[{kind:'dir',path:'G:/workspace-main'}]}),mainDirectory:()=>{throw new Error('environment not found');}},
+  ];
+  for(const environments of cases){
+    const f=fixture();
+    f.setWorkspaces([{id:'w',title:'demo',defaultEnvironmentId:'e1',sessionIds:['root']}]);
+    f.setEnvironments(environments);
+    await apply(f.ctx);
+    const read=await f.command({action:'read'});
+    assert.equal(read.scope.available,true);
+    assert.equal(read.scope.project.id,'w');
+    assert.equal(read.scope.project.path,'');
+    assert.deepEqual(read.scope.project.paths,[]);
+  }
+});
+test('F-58: duplicate workspace membership takes the first list entry and says so',async()=>{
+  const f=fixture();
+  f.setWorkspaces([{id:'first',title:'A',path:'G:/a',sessionIds:['root']},{id:'second',title:'B',path:'G:/b',sessionIds:['root']}]);
+  await apply(f.ctx);
+  const read=await f.command({action:'read'});
+  assert.equal(read.scope.available,true);
+  assert.equal(read.scope.project.id,'first');
+  assert.match(read.scope.reason,/匹配到多个工作区，已取第一个/);
+  assert.ok(read.diagnostics.includes(read.scope.reason));
 });
 test('F-66: a workspace has one shared library; the session and the project only point at it',async()=>{
   const f=fixture();
@@ -1150,22 +1196,23 @@ test('F-58: re-registering the same directory does not inherit the former worksp
 });
 test('F-58: a session outside every workspace keeps its own scope',async()=>{
   const f=fixture();
-  f.setWorkspaces([{id:'w1',path:'G:/somewhere-else',title:'other'}]);
+  f.setWorkspaces([{id:'w1',path:process.cwd(),title:'other',sessionIds:['someone-else']}]);
   f.setSessionCwd(process.cwd());
   await apply(f.ctx);
   const s=await f.command({action:'read'});
   assert.equal(s.scope.available,false);
+  assert.equal(s.scope.project,null);
   assert.match(s.scope.reason,/已注册工作区/);
+  assert.ok(s.diagnostics.includes(s.scope.reason),'the unassigned reason is surfaced as a diagnostic');
 });
 test('entered but unadmitted sibling does not consume an admitted slot',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:f.p});const c=f.add('c','root');f.add('other-candidate','root');await f.fire('agent/created',{agent:c,source:'startup'});const s=await f.command({action:'read'});assert.equal(s.runs.length,1);});
 test('pre-enable child is not retroactively bound or shown as verified',async()=>{const f=fixture();const c=f.add('c','root');await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:f.p});assert.deepEqual(f.events.get('llm/stream')[0]({sessionId:'c',...b},()=>['unchanged']),['unchanged']);assert.equal((await f.command({action:'read'})).runs.length,0);});
 test('future grandchildren read latest root policy rather than parent creation snapshot',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:{...f.p,maxActive:2}});const c=f.add('c','root');await f.fire('agent/created',{agent:c,source:'startup'});await f.command({action:'save',expectedRevision:1,policy:{...f.p,maxActive:2,mode:'fixed',fixedProvider:'p',fixedModel:'b'}});const grandchild=f.add('grandchild','c');await assert.rejects(f.fire('agent/created',{agent:grandchild,source:'startup'}),/delegate_with_policy/);});
 test('model preflight cannot relabel a creation with a newer policy version',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:f.p});let release;f.ctx.llm.resolveCallConfig=async c=>{await new Promise(r=>{release=r;});return c;};let started=false;f.ctx.subagents.startActivation=async()=>{started=true;throw new Error('must not start');};const pending=f.tools.get('delegate_with_policy').execute({prompt:'task',description:'test',reason:'simple',...a},{agent:f.root,signal:new AbortController().signal});await f.command({action:'save',expectedRevision:1,policy:{...f.p,mode:'fixed',fixedProvider:'p',fixedModel:'b'}});release();await assert.rejects(pending,/策略已更新/);assert.equal(started,false);});
-test('delegate_with_policy passes a dual-shape activation spec (rc.1 nested request + rc.2 flat fields)',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:{...f.p,maxActive:2,models:[f.p.models[0]]}});const child=f.add('c','root');await f.fire('agent/created',{agent:child,source:'startup'});let delegateError=null;try{await f.tools.get('delegate_with_policy').execute({prompt:'task',description:'test',reason:'simple',...a},{agent:f.root,signal:new AbortController().signal});}catch(e){delegateError=e;}const spec=f.started[0];assert.ok(!delegateError,'delegate should reach startActivation'+(delegateError?': '+delegateError.message:''));assert.ok(spec,'startActivation was called');assert.equal(spec.parent,f.root,'parent belongs on the top level');assert.deepEqual(spec.prompt,[{type:'text',text:'task'}],'prompt belongs on the top level');assert.equal(spec.provider,'spawn');assert.equal(spec.label,'test');assert.ok(spec.agentOptions,'agentOptions resolved onto the spec');assert.ok(spec.maxDepth>=1,'depth limit on the top level');assert.ok(spec.signal instanceof AbortSignal);assert.ok(spec.request&&typeof spec.request==='object','0.2.2-rc.1 hosts read spec.request, so the nested shape must be present too');assert.equal(spec.request.parent,f.root,'nested parent agrees with the flat field');assert.deepEqual(spec.request.prompt,[{type:'text',text:'task'}],'nested prompt agrees with the flat field');assert.equal(spec.request.agentOptions,spec.agentOptions,'nested agentOptions agrees with the flat field');assert.equal(spec.request.maxDepth,spec.maxDepth,'both shapes carry the same depth');assert.ok(!Object.hasOwn(spec.request,'signal'),'the nested shape omits signal, which stays top-level');});
-// F-75: DSH 0.3.0-rc.1 removed `SubagentProvider.prepareContinuable()` and a
-// local provider now declares `continuable: true`. The same build must serve
-// both declarations, and a backend that declares neither must be refused with
-// no activation side effect.
+test('delegate_with_policy passes a flat activation spec',async()=>{const f=fixture();await apply(f.ctx);await f.command({action:'save',expectedRevision:0,policy:{...f.p,maxActive:2,models:[f.p.models[0]]}});const child=f.add('c','root');await f.fire('agent/created',{agent:child,source:'startup'});let delegateError=null;try{await f.tools.get('delegate_with_policy').execute({prompt:'task',description:'test',reason:'simple',...a},{agent:f.root,signal:new AbortController().signal});}catch(e){delegateError=e;}const spec=f.started[0];assert.ok(!delegateError,'delegate should reach startActivation'+(delegateError?': '+delegateError.message:''));assert.ok(spec,'startActivation was called');assert.equal(spec.parent,f.root,'parent belongs on the top level');assert.deepEqual(spec.prompt,[{type:'text',text:'task'}],'prompt belongs on the top level');assert.equal(spec.provider,'spawn');assert.equal(spec.label,'test');assert.ok(spec.agentOptions,'agentOptions resolved onto the spec');assert.ok(spec.maxDepth>=1,'depth limit on the top level');assert.ok(spec.signal instanceof AbortSignal);assert.ok(!Object.hasOwn(spec,'request'),'the 0.2.2-rc.1 nested shape is no longer sent');});
+// F-75: a local provider declares `continuable: true` since 0.3.0-rc.1. A
+// backend that declares it must be admitted, and a backend without it must be
+// refused with no activation side effect.
 async function delegateOnce(f){
   await apply(f.ctx);
   await f.command({action:'save',expectedRevision:0,policy:{...f.p,maxActive:2,models:[f.p.models[0]]}});
@@ -1186,12 +1233,6 @@ test('F-75: a 0.3.0-rc.1 backend declaring `continuable: true` can be delegated 
   assert.ok(spec.agentOptions,'agentOptions resolved');
   assert.ok(spec.maxDepth>=1,'depth limit present');
 });
-test('F-75: a 0.2.x backend declaring prepareContinuable() still delegates',async()=>{
-  const f=fixture();f.setProviderShape('prepare');
-  const error=await delegateOnce(f);
-  assert.ok(!error,'prepareContinuable() must keep working'+(error?': '+error.message:''));
-  assert.equal(f.started.length,1);
-});
 test('F-75: a backend declaring neither shape is refused before any activation',async()=>{
   const f=fixture();f.setProviderShape('none');
   const error=await delegateOnce(f);
@@ -1209,10 +1250,10 @@ test('F-75: a missing provider and missing capabilities are also refused before 
   assert.match(e2?.message??'',/缺少所需能力/);
   assert.equal(noCaps.started.length,0);
 });
-test('unavailable subagent model selection: reads degrade to none, enabled saves are refused',async()=>{const f=fixture();await apply(f.ctx);f.ctx.subagentModelSelection={current:()=>{throw new Error('selection service unavailable');}};const s=await f.command({action:'read'});assert.equal(s.authorization.source,'none');assert.equal(s.authorization.hostEnabled,false);assert.equal(s.authorization.hostAllowed,0);const r=await f.command({action:'save',expectedRevision:0,policy:{...f.p,models:[f.p.models[0]]}});assert.equal(r.kind,'error');assert.match(r.text,/授权/);});
-// DSH 0.2.3-alpha.1 replaced `current()` with `allowedRoutes()` and dropped the
-// per-Session policy projection. The plugin must follow the running Host.
-test('DSH 0.2.3 contract: allowedRoutes() is the live authorization list, and the removed projection is never read',async()=>{
+test('unavailable subagent model selection: reads degrade to none, enabled saves are refused',async()=>{const f=fixture();await apply(f.ctx);f.ctx.subagentModelSelection={allowedRoutes:()=>{throw new Error('selection service unavailable');}};const s=await f.command({action:'read'});assert.equal(s.authorization.source,'none');assert.equal(s.authorization.hostEnabled,false);assert.equal(s.authorization.hostAllowed,0);const r=await f.command({action:'save',expectedRevision:0,policy:{...f.p,models:[f.p.models[0]]}});assert.equal(r.kind,'error');assert.match(r.text,/授权/);});
+// DSH 0.3.0-rc.1 exposes `allowedRoutes()` and keeps no per-Session policy
+// projection. The plugin must follow the running Host.
+test('DSH 0.3 contract: allowedRoutes() is the live authorization list, and the removed projection is never read',async()=>{
   const f=fixture();
   f.ctx.subagentModelSelection={allowedRoutes:()=>[{provider:'p',model:'a'},{provider:'p',model:'b'}]};
   let policyReads=0;
@@ -1225,7 +1266,7 @@ test('DSH 0.2.3 contract: allowedRoutes() is the live authorization list, and th
   assert.equal(policyReads,0,'the removed projection must not be read');
   assert.match(s.diagnostics[0],/实时显示/);
 });
-test('DSH 0.2.3 contract: a disabled setting authorizes nothing and is not reported as a failed read',async()=>{
+test('DSH 0.3 contract: a disabled setting authorizes nothing and is not reported as a failed read',async()=>{
   const f=fixture();
   f.ctx.subagentModelSelection={allowedRoutes:()=>undefined};
   await apply(f.ctx);
@@ -1235,7 +1276,7 @@ test('DSH 0.2.3 contract: a disabled setting authorizes nothing and is not repor
   assert.equal(s.authorization.hostAllowed,0);
   assert.ok(!s.diagnostics.some(d=>d.includes('读取失败')),'a disabled setting is not a failed read');
 });
-test('DSH 0.2.3 contract: an invalid Host setting is reported instead of being reported as disabled',async()=>{
+test('DSH 0.3 contract: an invalid Host setting is reported instead of being reported as disabled',async()=>{
   const f=fixture();
   f.ctx.subagentModelSelection={allowedRoutes:()=>{const error=new Error('enabled subagent model selection requires at least one allowed model');error.code='INVALID_MODEL_SELECTION_SETTINGS';throw error;}};
   await apply(f.ctx);
@@ -1245,7 +1286,7 @@ test('DSH 0.2.3 contract: an invalid Host setting is reported instead of being r
   assert.ok(s.diagnostics.some(d=>d.includes('INVALID_MODEL_SELECTION_SETTINGS')),JSON.stringify(s.diagnostics));
   assert.ok(!s.diagnostics.includes('官方子智能体模型选择未启用；当前只能使用跟随模式。'),'a broken setting must not be reported as disabled');
 });
-test('DSH 0.2.3 contract: the outbound gate follows the live allowed routes',async()=>{
+test('DSH 0.3 contract: the outbound gate follows the live allowed routes',async()=>{
   const f=fixture();
   f.ctx.subagentModelSelection={allowedRoutes:()=>[{provider:'p',model:'a'}]};
   await apply(f.ctx);
@@ -1259,48 +1300,47 @@ test('DSH 0.2.3 contract: the outbound gate follows the live allowed routes',asy
   f.ctx.subagentModelSelection={allowedRoutes:()=>[{provider:'p',model:'b'}]};
   assert.throws(()=>f.events.get('llm/stream')[0]({sessionId:'c',...a},()=>['unchanged']),/撤销授权/);
 });
-test('read uses the live host list for an eligible root even when a frozen snapshot exists',async()=>{const f=fixture();await apply(f.ctx);const s=await f.command({action:'read'});assert.deepEqual(s.authorization,{hostEnabled:true,hostAllowed:2,sessionFrozen:2,source:'host'});assert.deepEqual(s.candidates.map(c=>c.model).sort(),['a','b']);assert.match(s.diagnostics[0],/实时显示/);assert.match(s.diagnostics[0],/固化快照 2 条仅存记录/);});
-test('a newly enabled host route reaches candidates, save, pool and injection while the snapshot stays recorded',async()=>{
+test('read uses the live host list for a root session',async()=>{const f=fixture();await apply(f.ctx);const s=await f.command({action:'read'});assert.deepEqual(s.authorization,{hostEnabled:true,hostAllowed:2,sessionFrozen:null,source:'host'});assert.deepEqual(s.candidates.map(c=>c.model).sort(),['a','b']);assert.match(s.diagnostics[0],/实时显示/);});
+test('a newly enabled host route reaches candidates, save, pool and injection',async()=>{
   const f=fixture();await apply(f.ctx);
-  f.setRoutes([a,b]);f.setFrozen([a]);
+  f.setRoutes([a,b]);
   let s=await f.command({action:'read'});
-  assert.deepEqual(s.authorization,{hostEnabled:true,hostAllowed:2,sessionFrozen:1,source:'host'});
+  assert.deepEqual(s.authorization,{hostEnabled:true,hostAllowed:2,sessionFrozen:null,source:'host'});
   assert.deepEqual(s.candidates.filter(c=>c.authorized).map(c=>c.model).sort(),['a','b']);
-  // The saved policy can use the route the Host enabled after the snapshot was frozen.
+  // The saved policy can use any route the Host currently enables.
   s=await f.command({action:'save',expectedRevision:0,policy:{...f.p,mode:'fixed',fixedProvider:'p',fixedModel:'b',models:[f.p.models[1]]}});
   assert.equal(s.kind,undefined,JSON.stringify(s));
   assert.equal(s.revision,1);assert.deepEqual(s.policy.models.map(r=>r.model),['b']);
   assert.match(f.contexts[0].text({agent:f.root}),/"model":"b"/);
   s=await f.command({action:'pool.save',expectedRevision:1,pool:[{...b,purpose:'',note:''}]});
   assert.equal(s.kind,undefined,JSON.stringify(s));
-  // A route the Host revoked is no longer offered even though the snapshot still lists it.
-  f.setFrozen([a,b]);f.setRoutes([a]);
+  // A route the Host revoked is no longer offered.
+  f.setRoutes([a]);
   s=await f.command({action:'read'});
   assert.deepEqual(s.candidates.filter(c=>c.authorized).map(c=>c.model),['a']);
   const rejected=await f.command({action:'save',expectedRevision:2,policy:{...f.p,mode:'fixed',fixedProvider:'p',fixedModel:'b',models:[f.p.models[1]]}});
   assert.equal(rejected.kind,'error');assert.match(rejected.text,/未获/);
 });
-test('child, fork and seeded sessions keep the frozen intersection instead of the live list',async()=>{
+test('child and seeded sessions follow the live list like every other session',async()=>{
   const f=fixture();await apply(f.ctx);
-  f.setRoutes([a,b]);f.setFrozen([a]);
+  f.setRoutes([a,b]);
   const child=f.add('c','root');
   let s=await f.command({action:'read'},child);
-  assert.deepEqual(s.authorization,{hostEnabled:true,hostAllowed:2,sessionFrozen:1,source:'session'});
-  assert.deepEqual(s.candidates.map(c=>c.model),['a']);
-  // A seeded root sees the live catalog without widening its execution scope.
+  assert.deepEqual(s.authorization,{hostEnabled:true,hostAllowed:2,sessionFrozen:null,source:'host'});
+  assert.deepEqual(s.candidates.map(c=>c.model).sort(),['a','b']);
+  // A seeded root is authorized by the same live list.
   f.sessions.get('root').header.isSeeded=true;
   s=await f.command({action:'read'});
-  assert.equal(s.authorization.source,'session');
-  assert.deepEqual(s.candidates.map(c=>[c.model,c.authorized]),[['a',true],['b',false]]);
+  assert.equal(s.authorization.source,'host');
+  assert.deepEqual(s.candidates.map(c=>[c.model,c.authorized]),[['a',true],['b',true]]);
   f.setRoutes([b]);
   s=await f.command({action:'pool.sync',expectedRevision:s.revision});
-  assert.deepEqual(s.candidates.map(c=>[c.model,c.authorized]),[['b',false]]);
-  assert.equal(f.table('policies').get('root'),undefined);
+  assert.deepEqual(s.candidates.map(c=>[c.model,c.authorized]),[['b',true]]);
   const rejected=await f.command({action:'pool.save',expectedRevision:s.revision,pool:[b]});
-  assert.equal(rejected.kind,'error');
+  assert.equal(rejected.kind,undefined,JSON.stringify(rejected));
 });
-test('a disabled host selection yields no candidates even with a frozen snapshot',async()=>{
-  const f=fixture();await apply(f.ctx);f.setFrozen([a]);f.setEnabled(false);
+test('a disabled host selection yields no candidates',async()=>{
+  const f=fixture();await apply(f.ctx);f.setEnabled(false);
   const s=await f.command({action:'read'});
   assert.deepEqual(s.authorization,{hostEnabled:false,hostAllowed:0,sessionFrozen:null,source:'none'});
   assert.deepEqual(s.candidates,[]);
@@ -1309,7 +1349,7 @@ test('a disabled host selection yields no candidates even with a frozen snapshot
 test('F-64: the live host list is not truncated but a saved pool is capped at 24',async()=>{
   const f=fixture();await apply(f.ctx);
   const routes=Array.from({length:26},(_,i)=>({provider:'p',model:`m${i}`}));
-  f.setRoutes(routes);f.setFrozen(routes.slice(0,2));
+  f.setRoutes(routes);
   const s=await f.command({action:'read'});
   assert.equal(s.authorization.hostAllowed,26);
   assert.deepEqual(s.candidates.map(c=>c.model),routes.map(r=>r.model));
@@ -1320,9 +1360,8 @@ test('F-64: the live host list is not truncated but a saved pool is capped at 24
   const saved=await f.command({action:'pool.save',expectedRevision:s.revision,pool:[routes[25]]});
   assert.deepEqual(saved.management.pool.map(r=>r.model),['m25']);
 });
-test('read falls back to the host list for a root session without a frozen snapshot',async()=>{const f=fixture();await apply(f.ctx);f.setFrozen(null);const s=await f.command({action:'read'});assert.deepEqual(s.authorization,{hostEnabled:true,hostAllowed:2,sessionFrozen:null,source:'host'});assert.deepEqual(s.candidates.map(c=>c.model).sort(),['a','b']);assert.match(s.diagnostics[0],/固化快照/);});
-test('a seeded root without a snapshot displays the live list without authorizing it',async()=>{const f=fixture();await apply(f.ctx);f.setFrozen(null);f.sessions.get('root').header.isSeeded=true;const s=await f.command({action:'read'});assert.equal(s.authorization.source,'none');assert.deepEqual(s.candidates.map(c=>[c.model,c.authorized]),[['a',false],['b',false]]);});
-test('save accepts a host-fallback route',async()=>{const f=fixture();await apply(f.ctx);f.setFrozen(null);const s=await f.command({action:'save',expectedRevision:0,policy:{...f.p,mode:'fixed',fixedProvider:'p',fixedModel:'a'}});assert.equal(s.revision,1);assert.equal(s.authorization.source,'host');});
+test('a seeded root is authorized by the live list',async()=>{const f=fixture();await apply(f.ctx);f.sessions.get('root').header.isSeeded=true;const s=await f.command({action:'read'});assert.equal(s.authorization.source,'host');assert.deepEqual(s.candidates.map(c=>[c.model,c.authorized]),[['a',true],['b',true]]);});
+test('save accepts a host-authorized route',async()=>{const f=fixture();await apply(f.ctx);const s=await f.command({action:'save',expectedRevision:0,policy:{...f.p,mode:'fixed',fixedProvider:'p',fixedModel:'a'}});assert.equal(s.revision,1);assert.equal(s.authorization.source,'host');});
 
 function defaultValue(over={}){
   return {version:1,strategyId:'src',name:'默认',type:'fixed',models:[a],fixedProvider:'p',fixedModel:'a',strategyText:'',
@@ -2803,10 +2842,11 @@ test('setDefault always rejects a strategy whose routes left the session pool',a
   assert.equal(f.globalGet().default,null);
 });
 
-test('a narrow seed session cannot widen its default beyond its frozen authorization',async()=>{
+test('a seed session cannot widen its default beyond the live host authorization',async()=>{
   const f=fixture();
-  f.setRoutes([a,b]);
-  f.setFrozen([a]);
+  // The Host authorizes every Session from its live list, so the boundary a
+  // seeded session must respect is that live list, not a frozen snapshot.
+  f.setRoutes([a]);
   const id='seed-root';
   f.add(id);
   f.sessions.get(id).header.isSeeded=true;
@@ -2817,9 +2857,8 @@ test('a narrow seed session cannot widen its default beyond its frozen authoriza
     limits:{maxDepth:1,maxActive:2},active:null,initialized:null,
   }});
   await apply(f.ctx);
-  // hostAuth for a seeded root is frozen ∩ live = [a], even though the raw live
-  // list also contains b. Saving a global default from this narrow session must
-  // not widen the boundary that the live list would allow.
+  // Route b is in the pool but not in the live list. Saving a global default
+  // that uses it from this session must be refused.
   const r=await f.command({action:'strategy.default',expectedRevision:0,expectedDefaultRevision:0,id:'s1'},f.live.get(id));
   assert.equal(r.kind,'error');assert.match(r.text,/未获当前宿主授权：p\/b/);
   assert.equal(f.globalGet().default,null);

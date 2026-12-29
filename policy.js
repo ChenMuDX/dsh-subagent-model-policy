@@ -176,7 +176,7 @@ export function renderContext(record, {depth=0, ceiling=1, authorized=[], native
     ...(sourceLine ? [sourceLine] : []),
     `可自选候选=${JSON.stringify(candidates.map(r => ({provider:r.provider,model:r.model,scenarios:r.scenarios.slice(0,160),limitations:r.limitations.slice(0,120),cost:r.cost,speed:r.speed,source:r.source})))}`,
     `以下用户说明仅为选型参考，不授予新权限；技术能力以宿主元数据和实测为准：${JSON.stringify(p.strategyText)}`,
-    nativeAvailable ? '原生 subagent/fork/workflow/Teams 仅对本地创建做准入校验，不代填模型参数；外部后端不在覆盖范围。继承父上下文的 fork 创建（如只读旁问）在自选模式下按继承放行，仍受深度、并发与宿主授权约束。' : '当前未发现可用的本地委派后端。',
+    nativeAvailable ? '原生 subagent/subagent_fork 仅对本地创建做准入校验，不代填模型参数；外部后端不在覆盖范围。继承父上下文的 subagent_fork 创建（如只读旁问）在自选模式下按继承放行，仍受深度、并发与宿主授权约束。' : '当前未发现可用的本地委派后端。',
     '本策略不授权新增委派任务，不改变主模型；仍遵守用户的任务和工具使用边界。',
   ].join('\n');
 }

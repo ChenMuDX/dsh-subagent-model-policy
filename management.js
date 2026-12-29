@@ -34,39 +34,6 @@ export const SKIP_REASONS = Object.freeze(['unauthorized', 'fixed-target-unautho
 export const LEGACY_STRATEGY_ID = 'legacy';
 export const LEGACY_INHERIT_ID = 'legacy-inherit';
 
-// F-58: project scope. A session belongs to a project when its canonical
-// working directory is the project's directory or a directory below it. The
-// comparison is segment aware, so `/a/bc` is not inside `/a/b`.
-const pathKey = (value, platform = process.platform) => {
-  if (typeof value !== 'string' || !value) return '';
-  const text = platform === 'win32' ? value.replace(/\\/g, '/').toLowerCase() : value;
-  return text.replace(/\/+$/, '') || '/';
-};
-
-/** Whether `childPath` is `parentPath` itself or a directory below it. */
-export function isUnderDirectory(childPath, parentPath, platform = process.platform) {
-  const child = pathKey(childPath, platform), parent = pathKey(parentPath, platform);
-  if (!child || !parent) return false;
-  return child === parent || child.startsWith(parent === '/' ? '/' : `${parent}/`);
-}
-
-/**
- * Pick the project a session belongs to. The most specific (longest) matching
- * project wins, so a workspace inside another workspace still resolves to the
- * narrower one. Workspaces are the Host's own list: `{id, path, title}`.
- */
-export function resolveProjectScope(canonicalCwd, workspaces) {
-  if (!canonicalCwd || !Array.isArray(workspaces)) return null;
-  let best = null;
-  for (const workspace of workspaces) {
-    if (!workspace || typeof workspace.path !== 'string' || !workspace.path) continue;
-    if (!isUnderDirectory(canonicalCwd, workspace.path)) continue;
-    if (!best || pathKey(workspace.path).length > pathKey(best.path).length) best = workspace;
-  }
-  if (!best) return null;
-  return { id: String(best.id ?? ''), path: best.path, title: String(best.title ?? '') };
-}
-
 /** Read one stored project record (the shared library of one project). */
 export function readProjectRecord(raw, field = '项目级策略') {
   if (!isObject(raw)) fail(`${field}数据无效`);

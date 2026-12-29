@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { defaults, validatePolicy, renderContext, selectRoute, exactCandidate, checkAdmission, sameRoute, routeKey, fail, executionEvidence, readJudgeAnswer, MAX_DEPTH, MAX_MODELS } from './policy.js';
 import {
   readLibrary, readDefault, legacyLibrary, materializeLegacy, emptyLibrary, buildPolicy,
@@ -11,7 +11,7 @@ import {
   limitsConflict, readRoutes, LEGACY_STRATEGY_ID, LEGACY_INHERIT_ID,
   assertHostActive, PLUGIN_MAX_ACTIVE, refreshSnapshotInfo,
   recomputeActiveAfterPoolSave, applyPoolRemovalOutcome, poolRemovalImpactCounts,
-  resolveProjectScope, readProjectRecord, readPresetCards, buildPresetIndex, resolveEntrySource,
+  readProjectRecord, readPresetCards, buildPresetIndex, resolveEntrySource,
   cardOf, setCard, readCardEntries, readPoolEntriesLenient, applySubmittedCards, restorePresetCard,
   readStoredStrategies, readSavedLimits, readPointer, pruneLibraryToPool, pruneStrategyToPool,
   poolImpactPreview, usableStrategy, readReasoning, noReasoning, readGlobalStrategy, globalLibraryView,
@@ -93,7 +93,7 @@ const clone = v => structuredClone(v);
 const render = (_args,value)=>[{type:'text',text:JSON.stringify(value,null,2)}];
 const COVERAGE = [
   {entry:'delegate_with_policy',status:'managed-local',detail:'本插件工具：模型参数选择、深度、并发子智能体数量、路由预检；仅本地 spawn/fork。'},
-  ...['subagent','subagent_fork','workflow','spawn_teammate'].map(entry=>({entry,status:'local-admission',detail:'仅本地 Agent 创建及出站路由校验；不改写原生参数。入口未能指定目标模型时会拒绝，请改用策略工具。继承父上下文的 fork 类后端（如只读旁问）在子代路由未变时按继承放行。'})),
+  ...['subagent','subagent_fork'].map(entry=>({entry,status:'local-admission',detail:'仅本地 Agent 创建及出站路由校验；不改写原生参数。入口未能指定目标模型时会拒绝，请改用策略工具。继承父上下文的 subagent_fork 创建（如只读旁问）在子代路由未变时按继承放行。'})),
   {entry:'external backends',status:'not-covered',detail:'外部执行及其他插件直接调用模型不在本地 Agent 准入范围。'},
 ];
 const ACTIONS = new Set([
@@ -164,7 +164,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
   const presetIndex = buildPresetIndex(presetCards);
   const leases = new Map(), residents = new Map(), pending = new Map();
   let closed = false, writes = Promise.resolve();
-  ctx.effect(()=>()=>{closed=true; leases.clear(); residents.clear(); pending.clear(); cwdCache.clear();});
+  ctx.effect(()=>()=>{closed=true; leases.clear(); residents.clear(); pending.clear();});
   // F-72: the awaited registration yields the handle the Host now documents;
   // the legacy callable form and `stateOf(session, key)` are deprecated.
   const evidence = await ctx.sessionProjections.register(evidenceDefinition);
@@ -304,60 +304,20 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     }
     return id;
   }
-  // DSH 0.2.3-alpha.1 rewrote this surface: the Host stopped freezing an
-  // authorization snapshot into each Session and replaced `current()` with
-  // `allowedRoutes()`. Read whichever contract the running Host exposes and
-  // never guess the other one.
+  // DSH 0.3.0-rc.1 is the oldest supported Host. It authorizes every Session
+  // from the live allow-list and keeps no per-Session snapshot, so the only
+  // contract to read is `allowedRoutes()`.
   function selectionService() {
     try {
       const service=ctx.subagentModelSelection ?? ctx.get?.('subagentModelSelection');
       return service && typeof service==='object' ? service : null;
     } catch { return null; }
   }
-  function selectionContract() {
-    const service=selectionService();
-    if(!service) return 'none';
-    if(typeof service.current==='function') return 'current';
-    if(typeof service.allowedRoutes==='function') return 'allowedRoutes';
-    return 'none';
-  }
-  function frozenSnapshot(s) {
-    if(!s) return undefined;
-    // The 0.2.3 Host keeps no per-Session policy projection: the registry read
-    // would return undefined and log a deprecation warning.
-    if(selectionContract()!=='current') return undefined;
-    try {
-      const value=ctx.sessionProjections.stateOf(s,'subagentModelSelectionPolicy');
-      return Array.isArray(value) ? value : undefined;
-    } catch { return undefined; }
-  }
-  // Only a top-level, non-seeded Session re-reads the host's live allow-list. Under
-  // the 0.2.2 contract a child, fork or seed Session keeps its own frozen
-  // authorization snapshot, so a later host change never retroactively widens an
-  // inherited boundary. The 0.2.3 Host keeps no snapshot at all and authorizes every
-  // Session from the live list.
-  function liveRootSession(s) {
-    const header=s?.header;
-    return !!header && header.origin!=='subagent' && header.isSeeded!==true;
-  }
-  // Under the 0.2.2 contract the host freezes its global allow-list into each
-  // brand-new top-level session and never refreshes that projection, while its own
-  // settings keep changing. For an eligible top-level root the live list is the real
-  // upper bound, so it is used even when a snapshot exists; the snapshot is kept only
-  // as the recorded count. Child, fork and seed sessions still intersect their own
-  // snapshot.
+  // The Host authorizes every Session from its live allow-list, so no Session
+  // narrows it and no snapshot is kept.
   function authorization(agent, current=currentSelection()) {
     if(!current?.enabled) return {source:'none', routes:[], frozen:null};
-    const own=session(agent), root=ctx.sessions.get(rootId(agent));
-    const allowed=new Set(current.allowedModels.map(routeKey));
-    // The 0.2.3 Host authorizes the live list in every Session and records no
-    // per-Session snapshot, so no Session narrows the live list any more.
-    if(selectionContract()==='allowedRoutes') return {source:'host', frozen:null, routes:current.allowedModels.map(r=>({...r}))};
-    const frozen=frozenSnapshot(own) ?? frozenSnapshot(root);
-    if(frozen && liveRootSession(own)) return {source:'host', frozen:frozen.length, routes:current.allowedModels.map(r=>({...r}))};
-    if(frozen) return {source:'session', frozen:frozen.length, routes:frozen.filter(r=>allowed.has(routeKey(r))).slice(0,MAX_MODELS)};
-    if(liveRootSession(root)) return {source:'host', frozen:null, routes:current.allowedModels.map(r=>({...r}))};
-    return {source:'none', frozen:null, routes:[]};
+    return {source:'host', frozen:null, routes:current.allowedModels.map(r=>({...r}))};
   }
   function officialRoutes(agent, current) { return authorization(agent, current).routes; }
   // The live selection read must never break a read or a brand-new session: an
@@ -368,11 +328,6 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     const service=selectionService();
     if(!service) return null;
     try {
-      if(typeof service.current==='function') {
-        const value=service.current();
-        if(!value || typeof value!=='object') return null;
-        return {enabled:value.enabled===true, allowedModels:Array.isArray(value.allowedModels)?value.allowedModels.map(r=>({...r})):[], issue:null};
-      }
       if(typeof service.allowedRoutes==='function') {
         const routes=service.allowedRoutes();
         if(routes===undefined) return {enabled:false, allowedModels:[], issue:null};
@@ -394,60 +349,62 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
   }
   // F-58 project scope. The Host's workspace registry is optional: without it
   // the project switch stays unavailable and says why, never silently.
-  function workspaceList() {
-    // Do not cache membership: the same directory can be registered again
-    // under a new ID, which must never activate the former project record.
+  // Membership comes from the Host's ordered `sessionIds` ledger, never from a
+  // directory prefix: 0.3 and 0.4 each filter that ledger by their own rules.
+  function directoryInfo(registry, workspace) {
+    // 0.4 carries directories in the default environment (the first resource
+    // is the main directory); 0.3 carries the single `Workspace.path`.
     try {
-      const registry = ctx.get?.('workspaceRegistry');
-      if(!registry) return null;
-      // DSH 0.4 moved the directory of a workspace into its environment
-      // (`Workspace.defaultEnvironmentId` + `registry.environments.mainDirectory`);
-      // 0.2.x/0.3.x carry it as `Workspace.path`. Both shapes resolve to the
-      // same directory; an environment that cannot be read drops that workspace
-      // instead of guessing a directory.
-      const directoryOf = workspace => {
-        if(typeof workspace.path === 'string' && workspace.path) return workspace.path;
-        try {
-          const directory = registry.environments?.mainDirectory?.(workspace.defaultEnvironmentId);
-          return typeof directory === 'string' && directory ? directory : null;
-        } catch { return null; }
-      };
-      return registry.list()
-        .map(workspace => {
-          if(typeof workspace?.id !== 'string' || !workspace.id) return null;
-          const path = directoryOf(workspace);
-          return path ? {id:workspace.id,path,title:String(workspace.title ?? '')} : null;
-        })
-        .filter(Boolean);
-    } catch { return null; }
+      if(typeof workspace.defaultEnvironmentId === 'string') {
+        const environments = registry.environments;
+        if(!environments || typeof environments.get !== 'function' || typeof environments.mainDirectory !== 'function') return {path:'',paths:[]};
+        const environment = environments.get(workspace.defaultEnvironmentId);
+        if(!environment || !Array.isArray(environment.resources)) return {path:'',paths:[]};
+        const main = environments.mainDirectory(workspace.defaultEnvironmentId);
+        if(typeof main !== 'string' || !main) return {path:'',paths:[]};
+        const paths = environment.resources
+          .filter(item => item && item.kind === 'dir' && typeof item.path === 'string' && item.path)
+          .map(item => item.path);
+        return {path:main, paths};
+      }
+      if(typeof workspace.path === 'string' && workspace.path) return {path:workspace.path, paths:[workspace.path]};
+      return {path:'', paths:[]};
+    } catch { return {path:'', paths:[]}; }
   }
-  // The session's own working directory, canonicalized the same way the Host
-  // canonicalizes workspace paths (`fs.realpath`), so both compare exactly.
-  const cwdCache = new Map();
-  function canonicalCwd(sessionId) {
-    if(cwdCache.has(sessionId)) return cwdCache.get(sessionId);
-    // F-72: only a resolved directory is cached. A session that has no working
-    // directory yet (it was reported before its header existed) or a path that
-    // could not be resolved must be read again on the next call, otherwise the
-    // first early read would hide the project scope for the whole session.
-    const cwd = ctx.sessions.get(sessionId)?.header?.cwd;
-    if(typeof cwd !== 'string' || !cwd) return null;
-    let value = null;
-    try { value = realpathSync(cwd); } catch { return null; }
-    if(value) cwdCache.set(sessionId, value);
-    return value;
+  function workspaceList() {
+    let registry;
+    try { registry = ctx.get?.('workspaceRegistry'); } catch { return null; }
+    if(!registry || typeof registry.list !== 'function') return null;
+    const list = registry.list();
+    if(!Array.isArray(list)) return false;
+    const workspaces = [];
+    for(const workspace of list) {
+      if(typeof workspace?.id !== 'string' || !workspace.id) continue;
+      const sessionIds = Array.isArray(workspace.sessionIds)
+        ? workspace.sessionIds.filter(id => typeof id === 'string' && id)
+        : [];
+      const directories = directoryInfo(registry, workspace);
+      workspaces.push({id:workspace.id, title:String(workspace.title ?? ''), path:directories.path, paths:directories.paths, sessionIds});
+    }
+    return workspaces;
   }
-  // The project a session belongs to, or the reason there is none.
+  // The project a session belongs to, or the reason there is none. An
+  // unreadable environment keeps the workspace (membership still holds) with
+  // an empty directory list instead of dropping the workspace.
   function projectScopeFor(sessionId) {
-    const workspaces = workspaceList();
+    let workspaces;
+    try { workspaces = workspaceList(); }
+    catch(error) { return {available:false, applied:false, project:null, reason:`工作区列表读取失败：${reasonOf(error)}，项目级不可用`}; }
+    if(workspaces === false) return { available: false, applied: false, project: null, reason: '工作区列表读取失败：宿主返回的不是数组，项目级不可用' };
     if(!workspaces) return { available: false, applied: false, project: null, reason: '宿主未提供工作区服务，项目级不可用' };
-    const cwd = canonicalCwd(sessionId);
-    if(!cwd) return { available: false, applied: false, project: null, reason: '本会话没有可用的工作目录，项目级不可用' };
-    const project = resolveProjectScope(cwd, workspaces);
-    if(!project) return { available: false, applied: false, project: null, reason: '本会话不属于任何已注册工作区，项目级不可用' };
+    const matches = workspaces.filter(workspace => workspace.sessionIds.includes(sessionId));
+    if(!matches.length) return { available: false, applied: false, project: null, reason: '本会话不属于任何已注册工作区，项目级不可用' };
+    const match = matches[0];
+    const project = {id:match.id, title:match.title, path:match.path, paths:match.paths};
     const stored = projects.get(projectKey(project));
     const applied = Boolean(stored && stored.applied === true);
-    return { available: true, applied, project, reason: '' };
+    const reason = matches.length > 1 ? `匹配到多个工作区，已取第一个（共 ${matches.length} 个）` : '';
+    return { available: true, applied, project, reason };
   }
   // A per-record key becomes a filename. Lowercase hex preserves distinctions
   // between workspace IDs even on case-insensitive filesystems.
@@ -1022,11 +979,7 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     const rows=[...runs.entries()].map(([,r])=>r).filter(r=>r.rootId===id).sort((a,b)=>b.createdAt-a.createdAt).slice(0,50);
     const diagnostics=[];
     if(current?.issue) diagnostics.push(current.issue);
-    if(authz.source==='host') diagnostics.push(authz.frozen===null
-      ? (selectionContract()==='allowedRoutes'
-        ? '候选按宿主当前已启用列表实时显示；宿主已不再按会话固化授权，池新增与委派仍按发起瞬间实时校验。'
-        : '本会话没有官方固化快照；固定/自选按宿主当前已启用路由临时生效，原生 subagent 仍不带模型参数，请使用 delegate_with_policy。')
-      : `候选按宿主当前已启用列表实时显示；会话固化快照 ${authz.frozen} 条仅存记录；池新增与委派仍按发起瞬间实时校验。`);
+    if(authz.source==='host') diagnostics.push('候选按宿主当前已启用列表实时显示；宿主已不再按会话固化授权，池新增与委派仍按发起瞬间实时校验。');
     else if(!authz.routes.length && !current?.issue) diagnostics.push(current?.enabled
       ? '当前会话没有官方显式模型选择授权快照，且该会话不满足兜底条件（例如 fork/种子会话）；可使用跟随模式。'
       : '官方子智能体模型选择未启用；当前只能使用跟随模式。');
@@ -1037,12 +990,13 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
     if(libraryConflict?.activeOver) diagnostics.push(`已保存的本会话限制超出宿主并发子智能体数量 ${Math.min(PLUGIN_MAX_ACTIVE,ceilings.maxActive)}；按宿主上限生效（限制跟随宿主），已启用内容继续运行。`);
     if(!ceilings.maxActiveKnown) diagnostics.push(`无法确认宿主并发子智能体数量（${ceilings.maxActiveReason}）；新的限制保存与启用/保存生效会被拒绝，已启用内容继续运行。`);
     const scope = projectScopeFor(id);
+    if(scope?.reason) diagnostics.push(scope.reason);
     const sessionRec=sessionRecordOf(id);
     const pointer=sessionPointerOf(id);
     const scopeView = {
       available: Boolean(scope?.available),
       applied: Boolean(scope?.applied),
-      project: scope?.project ? {id:scope.project.id, path:scope.project.path, title:scope.project.title} : null,
+      project: scope?.project ? {id:scope.project.id, path:scope.project.path, title:scope.project.title, paths:Array.isArray(scope.project.paths) ? [...scope.project.paths] : []} : null,
       reason: scope?.reason ?? '',
       // F-66: the shared project record's own version. It is written for
       // compatibility only; the precedence never reads it.
@@ -2442,11 +2396,8 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       exec.signal.throwIfAborted();
       if(p.mode!=='inherit' && !officialRoutes(agent).some(r=>sameRoute(r,route))) fail('宿主授权已变更或当前会话未获得此模型授权');
       const backend=args.context==='fork'?'fork':'spawn', provider=ctx.subagents.getProvider(backend);
-      // F-75: 0.3.0-rc.1 removed `prepareContinuable()` and declares a local
-      // provider with `continuable: true`; 0.2.x only has the method. Accept
-      // either declaration so one build serves both Hosts. The capability
-      // fields are unchanged in both.
-      const continuable=provider?.continuable===true || typeof provider?.prepareContinuable==='function';
+      // A local provider declares `continuable: true` since 0.3.0-rc.1.
+      const continuable=provider?.continuable===true;
       const capabilities=provider?.capabilities ?? {};
       const capable=Boolean(capabilities.agentOptions) && Boolean(capabilities.depthLimit);
       if(!provider || !continuable || !capable) fail('此本地后端缺少所需能力');
@@ -2458,12 +2409,9 @@ export async function applyWithPackageMeta(ctx, packageMeta, presetCards = readP
       const childId=randomUUID();
       pending.set(childId,{record:clone(rec)});
       let started;
-      // Dual-shape activation spec: 0.2.2-rc.1 hosts read only `spec.request.*`,
-      // 0.2.2-rc.2 hosts read only the flat fields, and neither rejects the other
-      // shape's extra key. Passing both keeps one call valid on either host.
       const startRequest={parent:agent,prompt:[{type:'text',text:args.prompt}],agentOptions:selected,maxDepth:Math.min(p.maxDepth,hostDepth())};
       try {
-        started=await ctx.subagents.startActivation({childId,provider:backend,label:args.description,delivery:'parent',signal:exec.signal,...startRequest,request:startRequest});
+        started=await ctx.subagents.startActivation({childId,provider:backend,label:args.description,delivery:'parent',signal:exec.signal,...startRequest});
       } finally {pending.delete(childId);}
       const row=runs.get(started.childId);
       if(row) await runs.update(started.childId,current=>({...current,label:args.description,reason:args.reason,entry:'delegate_with_policy',...(routingSource?{routingSource}:{})})).catch(e=>ctx.logger.warn(`child started; audit label save failed: ${String(e)}`));
