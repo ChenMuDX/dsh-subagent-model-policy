@@ -22,6 +22,26 @@ GitHub `main` 是贡献与源码验证线；`release/<major>.<minor>.x` 是只�
 | 真实验证 | 独立 Web `0.4.0-rc.1` 实例（web profile 装入本分支 0.7.2 本地构建）：面板版本胶囊显示 `0.7.2`，启动日志跳过清单中没有本插件；工作区 `06-chat` 下一个既有会话显示「当前生效 灵-1」「本会话 跟随项目」「项目 生效中」，项目层归属正确。该工作区加入第二个目录后复验，项目作用域行显示「06-chat · G:\03-workSpace\06-chat · +1 个目录 · 灵-1」，目录数量显示正确（该次记录为项目行两行布局调整前；新布局待复验）。详见 `test/VISUAL-BASELINE.md` §11 与 §11.1 |
 | 本地构建 | 由 `npm run export:public -- --out <目录>` 生成清洗副本后 `npm pack --ignore-scripts` 打包：14 个文件、131725 字节；SHA-256 `b5bfe30c308106dc86068e87e1a82a5be2906acdcc36ddd31a39429254a58362`、SHA-1 `a5034c55884ae477afa5d3eb6cbad7c8a54f0eb4`、Integrity `sha512-kFOqBB/AdiZVqty0JVP4se1/ja/hQseLugyChRaauUQAy2eup6agcrOAbv9fSs/Z0lNT+6+s7LLYYBqFVu/p0A==`；导出扫描 0 命中（路径 / 凭据 / 台账），清单摘要 `f4e3fd4cfa342a357a2b0a3c44c4025a4207d6f868ef871abc37ae7955f92d5c`；该构建含项目行两行布局（第一行名称、策略名与模型名，第二行项目路径），本地 tarball 位于仓库 `release/`（已被 `.gitignore` 忽略） |
 
+## 0.7.2 发布记录
+
+GitHub 侧已发布（2026-12-29）：PR #14 合并到 `main` 后，从合并提交 `f2f9aac` 导出并在 `release/0.7.x` 提交清洗副本与标签；npm 侧由负责人发布，registry 回读见下表。
+
+| 项 | 值 |
+|---|---|
+| 公开验证源码 | `main` 的 PR #14 合并提交 `f2f9aacd41b94afbd3c8cebcfd80b9d6cedff6b9`（树与 `b401bee` 相同） |
+| 清洗提交 | `1bb5410a32db22d6412c001eb0e0faff4b429fad`（`release/0.7.x`，提交信息 `release: 0.7.2`），27 个文件与导出逐文件一致 |
+| tag | `v0.7.2`（附注标签 `fa6cc1be35c5c0297d7e0823605bd7dee12d79db`，指向 `1bb5410`），不可移动 |
+| GitHub Release | https://github.com/ChenMuDX/dsh-subagent-model-policy/releases/tag/v0.7.2 （非 draft、非预发布、Latest，附件为同一 tarball；发布时间 `2026-12-29T08:44:03Z`） |
+| 干净导出 | 27 个文件，路径/凭据/台账扫描 0 命中，清单摘要 `f4e3fd4cfa342a357a2b0a3c44c4025a4207d6f868ef871abc37ae7955f92d5c` |
+| npm 包 | 由导出副本 `npm pack --ignore-scripts` 生成，14 个文件，131725 字节 |
+| tarball | `lienze-dsh-subagent-model-policy-0.7.2.tgz` |
+| SHA-256 | `b5bfe30c308106dc86068e87e1a82a5be2906acdcc36ddd31a39429254a58362` |
+| SHA-1 | `a5034c55884ae477afa5d3eb6cbad7c8a54f0eb4` |
+| Integrity | `sha512-kFOqBB/AdiZVqty0JVP4se1/ja/hQseLugyChRaauUQAy2eup6agcrOAbv9fSs/Z0lNT+6+s7LLYYBqFVu/p0A==` |
+| 测试 | `npm run check`、`npm run check:contract`、`git diff --check` 通过；改动相关的 405 项定向测试全部通过（host / management / lifecycle / client / panel / policy / export / manifest） |
+| 真实验证 | 见上方「0.7.2 本地构建（供测试）」：独立 Web `0.4.0-rc.1` 实例已验证项目层归属与多目录显示；项目行两行布局调整后的真实界面仍待复验 |
+| npm 侧 | 已发布并回读（`2026-12-29T08:33:20.455Z`）：`dist-tags.latest=0.7.2`；registry tarball SHA-256 与本地正式包相同（`b5bfe30c…58362`），SHA-1 / integrity 与本地一致，14 个文件、131725 字节 |
+
 ## 0.7.1 本地构建（供测试）
 
 本版修复 DSH `0.4.0` 上项目层策略因工作区目录字段变化而全部失效的问题；`engines.dsh` 不变（`^0.2.2-rc.1 || ^0.3.0-rc.1 || ^0.4.0-rc.1`）。
