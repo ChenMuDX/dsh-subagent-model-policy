@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
       resultOff: 'DSH default', resultHost: 'Decided by the Host',
       scopeSessionTitle: 'This session', scopeProjectTitle: 'Project',
       scopeFollowOff: 'DSH default', scopeFollowProject: 'Follows the project', scopeNoChoice: 'No separate choice',
-      scopeNoProject: 'No registered workspace', scopeNotEnabled: 'Not enabled',
+      scopeNoProject: 'No registered workspace', scopeNotEnabled: 'Not enabled', scopeMorePaths: '+{count} more folders',
       scopeUnavailable: 'This session belongs to no registered workspace, so the project scope is unavailable.',
       pickChoose: 'Choose', pickChange: 'Change',
       pluginTitle: 'Plugin', pluginOnHint: 'This plugin configures subagent model selection.', pluginOffHint: 'DSH default (usually follows the parent model): the plugin steps aside and the Host decides.',
@@ -146,7 +146,7 @@ window.__ModuleLoader__.load({
       resultOff: 'DSH默认', resultHost: '由宿主决定',
       scopeSessionTitle: '本会话', scopeProjectTitle: '项目',
       scopeFollowOff: '按 DSH 默认', scopeFollowProject: '跟随项目', scopeNoChoice: '未单独选择',
-      scopeNoProject: '未归属已注册项目', scopeNotEnabled: '未启用',
+      scopeNoProject: '未归属已注册项目', scopeNotEnabled: '未启用', scopeMorePaths: '+{count} 个目录',
       scopeUnavailable: '本会话不属于任何已注册工作区，项目级不可用。',
       pickChoose: '选择', pickChange: '更换',
       pluginTitle: '插件', pluginOnHint: '使用本插件配置子代理模型选择', pluginOffHint: 'DSH默认（通常跟随父模型）：插件不介入，交给宿主决定',
@@ -398,6 +398,7 @@ window.__ModuleLoader__.load({
       .lezsp .lezsp-value{display:flex;align-items:baseline;gap:6px;min-width:0;margin:5px 0 0;color:var(--dsw-alias-label-primary);font-size:13px}
       .lezsp .lezsp-value-name{flex:none}
       .lezsp .lezsp-value-models{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-secondary)}
+      .lezsp .lezsp-value-path{min-width:0;margin:3px 0 0;color:var(--dsw-alias-label-secondary);font-size:12px;overflow-wrap:anywhere}
       .lezsp .lezsp-chip{display:inline-flex;align-items:center;padding:0 7px;border:1px solid var(--dsw-alias-state-business-primary);border-radius:999px;background:transparent;color:var(--dsw-alias-label-primary);font-size:11px;font-weight:600;line-height:18px;white-space:nowrap}
       .lezsp .lezsp-chip.on{background:var(--dsw-alias-state-business-tertiary);font-weight:700}
       .lezsp .lezsp-quiet{padding:4px 2px;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px;font-weight:600}
@@ -1367,14 +1368,25 @@ window.__ModuleLoader__.load({
                 (effectiveSource === 'session' || effectiveSource === 'project') && effectiveOpenable
                   ? h('button', { type: 'button', className: 'lezsp-linkish', onClick: () => openEdit(effectiveId, effectiveSource), 'aria-label': editLabel, title: editLabel }, effectiveName)
                   : h('span', null, effectiveText)));
+            const projectInfo = () => {
+              const project = scopeView.project || {};
+              const paths = Array.isArray(project.paths) ? project.paths : [];
+              const mainPath = typeof project.path === 'string' ? project.path : '';
+              const dirs = mainPath && paths.length
+                ? [mainPath, ...(paths.length > 1 ? [fmt(t('scopeMorePaths'), { count: paths.length - 1 })] : [])]
+                : [];
+              return {title: project.title || '', dirs};
+            };
             const scopeRow = (scope) => {
               const lit = Boolean(activeLayer === scope && pluginOn);
               const pointerSet = Boolean(scope === 'session' ? scopeView.sessionStrategyId : scopeView.projectStrategyId);
               const strategy = scope === 'session' ? sessionStrategy : projectStrategy;
               const scopeLabel = scope === 'session' ? t('scopeSessionTitle') : t('scopeProjectTitle');
+              const project = scope === 'project' ? projectInfo() : null;
               const value = scope === 'session'
                 ? (strategy ? strategy.name : !pluginOn ? t('scopeFollowOff') : (inWorkspace && projectStrategy) ? t('scopeFollowProject') : t('scopeNoChoice'))
-                : (!inWorkspace ? t('scopeNoProject') : (strategy ? `${scopeView.project.title} · ${strategy.name}` : t('scopeNotEnabled')));
+                : (!inWorkspace ? t('scopeNoProject') : [project.title, strategy ? strategy.name : t('scopeNotEnabled')].filter(Boolean).join(' · '));
+              const pathText = scope === 'project' && inWorkspace ? project.dirs.join(' · ') : '';
               const canPick = editable && pluginOn && (scope === 'session' || inWorkspace);
               // F-67: the models follow the strategy name by model id (not the
               // display name of the ability card) and are cut with an ellipsis
@@ -1388,7 +1400,8 @@ window.__ModuleLoader__.load({
                     h('h3', null, scopeLabel, lit ? h('span', { className: 'lezsp-chip on' }, t('chipOn')) : null),
                     strategy
                       ? h('p', { className: 'lezsp-value' }, h('span', { className: 'lezsp-value-name' }, value), h('span', { className: 'lezsp-value-models' }, modelIds))
-                      : h('p', { className: 'lezsp-muted' }, value)),
+                      : h('p', { className: 'lezsp-muted' }, value),
+                    pathText ? h('p', { className: 'lezsp-value-path' }, pathText) : null),
                   h('div', { className: 'lezsp-row-actions' },
                     // F-67: releasing this layer's choice sits here, beside the
                     // list button; the list itself only picks and edits.
